@@ -8,7 +8,7 @@ use crate::travaux::{Demande, Fait, Travaux};
 use film::{Ou, Suivi};
 use projet::{Action, DUREE_MIN, Format, Genre, Historique, Id, Images, Piste, Projet, StyleTitre, Titre};
 use rune::{FileDialogOptions, Live, LiveText, Pixels, TextEdit, Tx, Waker};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -87,6 +87,10 @@ pub struct Etat {
     pub defile: f32,
     /// Largeur visible des pistes, connue quand la vue se dessine.
     pub largeur: Cell<f32>,
+    /// Taille et échelle de la fenêtre, pour le diagnostic.
+    pub ecran: RefCell<String>,
+    /// La fermeture a déjà été refusée une fois, faute d'avoir pu enregistrer.
+    pub prevenu: bool,
     pub tete: Live<[f32; 2]>,
     pub temps: LiveText,
     pub temps_court: LiveText,
@@ -134,6 +138,8 @@ impl Etat {
             echelle: 0.5,
             defile: 0.0,
             largeur: Cell::new(1190.0),
+            ecran: RefCell::default(),
+            prevenu: false,
             tete: Live::new([0.0, 0.0]),
             temps: LiveText::new(temps(0, true)),
             temps_court: LiveText::new(temps(0, false)),
@@ -163,6 +169,8 @@ impl Etat {
             self.jouer(true);
             return;
         }
+        // Jamais le nom d'un film existant : s'il est abîmé, on n'écrit pas par-dessus.
+        self.nom = dossier::nom_libre();
         // Les mises à jour ne remplacent que la version Windows du zip.
         if cfg!(windows)
             && let Some(t) = &self.travaux
@@ -191,12 +199,16 @@ impl Etat {
     }
 
     pub fn nouveau_film(&mut self) {
-        self.enregistrer();
+        if !self.enregistrer() {
+            return;
+        }
         self.remplacer(dossier::nom_libre(), Projet::nouveau(Format::Paysage));
     }
 
     fn remplacer(&mut self, nom: String, p: Projet) {
-        self.enregistrer();
+        if !self.enregistrer() {
+            return;
+        }
         self.jouer(false);
         self.film = Historique::nouveau(p);
         (self.nom, self.choix, self.position, self.fenetre) = (nom, None, 0, None);
@@ -205,15 +217,18 @@ impl Etat {
         self.montrer();
     }
 
-    pub fn enregistrer(&mut self) {
-        if !std::mem::take(&mut self.a_enregistrer) || self.essai.is_some() {
-            return;
+    /// Rend `false` si le film n'est pas à l'abri sur le disque.
+    pub fn enregistrer(&mut self) -> bool {
+        if !self.a_enregistrer || self.essai.is_some() {
+            return true;
         }
-        self.enregistrer_a = None;
         if let Err(e) = dossier::enregistrer(&self.nom, self.projet()) {
             dossier::noter(&format!("film non enregistré : {e}"));
-            self.dire("Le film n'a pas pu être enregistré. Faites de la place sur le disque.");
+            self.dire("Le film n'a pas pu être enregistré. Faites de la place sur le disque : Studio réessaie tout seul.");
+            return false;
         }
+        (self.a_enregistrer, self.enregistrer_a) = (false, None);
+        true
     }
 
     pub fn dire(&mut self, m: impl Into<String>) {
@@ -643,7 +658,7 @@ impl Etat {
 
     pub fn diagnostic(&mut self, tx: &mut Tx) {
         self.charge.relever();
-        let r = dossier::diagnostic(&format!("{:#}", self.compteurs.rapport(&self.charge, None)));
+        let r = dossier::diagnostic(&format!("{}\nFenêtre : {}\n{:#}", self.charge.pc(), self.ecran.borrow(), self.compteurs.rapport(&self.charge, None)));
         match r.map(|f| tx.reveal_path(&f)) {
             Ok(Ok(())) => self.dire("Le fichier « diagnostic-studio » est prêt. Rien n'a été envoyé : joignez-le à un message."),
             _ => self.dire(format!("Le diagnostic est dans le dossier {}", dossier::donnees().display())),
@@ -692,7 +707,10 @@ impl Etat {
         if self.a_enregistrer {
             let quand = *self.enregistrer_a.get_or_insert(t + 1.0);
             if t >= quand {
-                self.enregistrer();
+                if !self.enregistrer() {
+                    self.enregistrer_a = Some(t + 10.0);
+                    tx.wake_after(Duration::from_secs(10));
+                }
                 change = true;
             } else {
                 tx.wake_after(Duration::from_secs_f64(quand - t));
@@ -728,4 +746,36 @@ impl Etat {
 
 pub fn nom(f: &Path) -> String {
     f.file_stem().map_or_else(|| "Sans nom".into(), |n| n.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_film_abime_ou_un_disque_en_panne_ne_perd_rien() {
+        let d = std::env::temp_dir().join(format!("studio-etat-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("films")).unwrap();
+        let abime = d.join("films/Film 1.json");
+        std::fs::write(&abime, "{ coupé en plein mil").unwrap();
+        // SAFETY: seul test à lire ou écrire l'environnement.
+        unsafe { std::env::set_var("STUDIO_DONNEES", &d) };
+
+        let mut s = Etat::nouveau(Arc::default());
+        s.demarrer(Arc::new(|| {}));
+        assert!(s.message.is_some(), "le problème est dit");
+        s.agir(Action::ChangerFormat { format: Format::Portrait });
+        assert!(s.enregistrer() && s.enregistre());
+        assert_eq!(std::fs::read_to_string(&abime).unwrap(), "{ coupé en plein mil");
+        assert_eq!(dossier::ouvrir("Film 2").unwrap().format, Format::Portrait);
+
+        std::fs::rename(d.join("films"), d.join("parti")).unwrap();
+        s.agir(Action::ChangerFormat { format: Format::Paysage });
+        assert!(!s.enregistrer() && !s.enregistre(), "il reste à enregistrer");
+        s.nouveau_film();
+        assert_eq!(s.nom, "Film 2", "on ne quitte pas un film non enregistré");
+        std::fs::rename(d.join("parti"), d.join("films")).unwrap();
+        assert!(s.enregistrer());
+        std::fs::remove_dir_all(d).unwrap();
+    }
 }

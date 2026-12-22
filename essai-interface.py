@@ -110,6 +110,15 @@ attendre("les morceaux ont changé de place", lambda: [c["id"] for c in film()["
 touche(CTRL, ord("Z"))
 attendre("Annuler remet l'ordre", lambda: [c["id"] for c in film()["clips"]] == avant)
 
+# Raccourcit le premier morceau par son bord gauche : clic pour le choisir, puis on tire la poignée.
+duree = film()["clips"][0]["duree"]
+cliquer(260, H - 120)
+cliquer(193, H - 120, vers=(293, H - 120))
+f = attendre("le morceau est raccourci", lambda: film()["clips"][0]["duree"] < duree and film())
+assert f["clips"][0]["depuis"] == duree - f["clips"][0]["duree"], f["clips"]
+touche(CTRL, ord("Z"))
+attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
+
 touche(0x24)  # Début
 touche(ESPACE); time.sleep(2.5); capture("6-lecture"); touche(ESPACE)
 
@@ -121,6 +130,14 @@ time.sleep(1); capture("9-fini")
 infos = json.loads(subprocess.run([studio / "outils/ffprobe.exe", "-v", "error", "-of", "json", "-show_streams", video], capture_output=True, check=True).stdout)
 v = infos["streams"][0]
 assert (v["width"], v["height"], int(v["nb_frames"])) == (1920, 1080, 360), v
+
+touche(0x1B); time.sleep(0.5)
+cliquer(L - 157, 27); time.sleep(0.8); capture("9b-aide")
+cliquer(L // 2 - 187, H // 2 + 114)
+diagnostic = donnees / "diagnostic-studio.txt"
+attendre("le diagnostic est créé", diagnostic.exists)
+print(diagnostic.read_text("utf-8")[:900])
+time.sleep(2); capture("9c-diagnostic")
 
 # Fermer installe la mise à jour, et le film est toujours là après.
 u.PostMessageW(fenetre, 0x10, 0, 0)

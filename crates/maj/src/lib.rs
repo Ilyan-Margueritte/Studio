@@ -231,4 +231,31 @@ mod tests {
         assert_eq!(lire("outils/b.vieux"), None);
         std::fs::remove_dir_all(base).unwrap();
     }
+
+    /// Le vrai cas : Studio remplace son propre programme pendant qu'il tourne.
+    #[cfg(windows)]
+    #[test]
+    fn installer_remplace_un_programme_ouvert() {
+        let base = std::env::temp_dir().join(format!("studio-maj-ouvert-{}", std::process::id()));
+        let (prog, neuf) = (base.join("prog"), base.join("neuf"));
+        std::fs::create_dir_all(&prog).unwrap();
+        std::fs::create_dir_all(&neuf).unwrap();
+        let systeme = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        let exe = prog.join("studio.exe");
+        std::fs::copy(systeme.join("ping.exe"), &exe).unwrap();
+        std::fs::copy(systeme.join("where.exe"), neuf.join("studio.exe")).unwrap();
+        let mut ouvert = Command::new(&exe).args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+
+        installer(&Prete { version: "2".into(), dossier: neuf.clone() }, &prog).unwrap();
+        assert!(ouvert.try_wait().unwrap().is_none(), "le programme tourne encore");
+        assert_eq!(empreinte(&exe).unwrap(), empreinte(&neuf.join("studio.exe")).unwrap());
+        assert!(prog.join("studio.exe.vieux").exists());
+
+        ouvert.kill().unwrap();
+        ouvert.wait().unwrap();
+        nettoyer(&prog);
+        assert!(!prog.join("studio.exe.vieux").exists());
+        std::fs::remove_dir_all(base).unwrap();
+    }
 }

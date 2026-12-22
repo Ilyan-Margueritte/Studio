@@ -57,9 +57,6 @@ impl Compteurs {
             d.dessins.push(Instant::now());
         }
     }
-    pub fn affichees(&self) -> u64 {
-        self.detail.lock().unwrap().dessins.len() as u64
-    }
     pub fn dessin(&self) -> &'static str {
         match self.detail.lock().unwrap().mode {
             Some(RenderTier::HardwareGpu) => "carte graphique",
@@ -146,8 +143,17 @@ impl Charge {
         self.total_max = self.total_max.max(self.total);
         self.coeurs.push(cpu);
     }
-    pub fn memoire_mo(&self) -> f64 {
-        self.total
+
+    /// Description du PC, pour le diagnostic.
+    pub fn pc(&mut self) -> String {
+        let systeme = System::long_os_version().unwrap_or_else(|_| "système inconnu".into());
+        let coeurs = std::thread::available_parallelism().map_or(0, |n| n.get());
+        let Some(s) = &mut self.systeme else { return format!("{systeme}\n{coeurs} cœurs") };
+        s.refresh_memory();
+        s.refresh_cpu_all();
+        let nom = s.cpus().first().map_or("", |c| c.brand());
+        let go = |o: u64| o as f64 / 1_073_741_824.0;
+        format!("{systeme}\nProcesseur : {nom}, {coeurs} cœurs\nMémoire : {:.1} Go, dont {:.1} Go libres", go(s.total_memory()), go(s.available_memory()))
     }
 }
 

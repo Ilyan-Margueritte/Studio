@@ -23,11 +23,15 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let son = |piste| lignes(p.musiques.iter().filter(|m| m.piste == piste).map(|m| (m.id, m.debut, m.duree)));
     let (sons, musique) = (son(Piste::Sons), son(Piste::Musique));
 
+    // Petit écran : les pistes laissent plus de place à l'image.
+    let petit = cx.window_size().1 < 640.0;
+    *s.ecran.borrow_mut() = format!("{:?} points", cx.window_size());
+    let (hv, hs) = if petit { (50.0, 32.0) } else { (66.0, 40.0) };
     let pistes = [
         (Piste::Titres, "Titres", 34.0, th.titre, &ic::TEXTE, titres.1),
-        (Piste::Video, "Vidéo", 66.0, th.encre, &ic::FILM, 1),
-        (Piste::Sons, "Sons", 40.0, th.son, &ic::SON, sons.1),
-        (Piste::Musique, "Musique", 40.0, th.musique, &ic::MUSIQUE, musique.1),
+        (Piste::Video, "Vidéo", hv, th.encre, &ic::FILM, 1),
+        (Piste::Sons, "Sons", hs, th.son, &ic::SON, sons.1),
+        (Piste::Musique, "Musique", hs, th.musique, &ic::MUSIQUE, musique.1),
     ];
     let mut noms = col().w(NOMS).gap(ECART).pt(REGLE + ECART);
     let mut fonds = col().w_full().gap(ECART).pt(REGLE + ECART);
@@ -299,7 +303,7 @@ fn vignettes(s: &Etat, m: &projet::Media, debut: Images, duree: Images, depuis: 
     fond.children(((a / L) as usize..(b / L).ceil() as usize).map(|i| {
         let t = depuis as f32 + (i as f32 + 0.5) * L / s.echelle;
         let n = if m.genre == Genre::Image { 0 } else { t as usize / (30 * media::VIGNETTE_TOUTES_LES as usize) };
-        el().absolute(i as f32 * L, 0.0).size(L, 64.0).pixels_fit(&v[n.min(v.len() - 1)], SurfaceFit::Fill)
+        el().absolute(i as f32 * L, 0.0).w(L).h_full().pixels_fit(&v[n.min(v.len() - 1)], SurfaceFit::Fill)
     }))
 }
 

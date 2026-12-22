@@ -84,7 +84,7 @@ fn main() {
     let compteurs = Arc::new(Compteurs::default());
     let (pour_etat, pour_images) = (compteurs.clone(), compteurs);
     let spec = AppSpec {
-        min_size: Some((1100.0, 680.0)),
+        min_size: Some((900.0, 520.0)),
         setup: Some(|s: &mut Etat, reveil| s.demarrer(reveil)),
         poll: Some(Etat::battre),
         on_key: Some(touche),
@@ -104,11 +104,16 @@ fn main() {
         }
         s
     })
+    // Les petits écrans n'ont pas la place d'une fenêtre de 1366 x 768 avec ses barres.
+    .maximized(!essai)
     // Mesuré sur un PC sans carte graphique : plus fluide et sans blocage que la carte simulée.
     .cpu_first(CpuFirst::Only)
     .on_quit_request(|s: &mut Etat, _| {
         s.arreter_export();
-        s.enregistrer();
+        if !s.enregistrer() && !std::mem::replace(&mut s.prevenu, true) {
+            s.dire("Le film n'est pas enregistré : le disque est plein ou bloqué. Fermez encore une fois pour quitter sans enregistrer.");
+            return QuitResponse::Defer;
+        }
         s.installer_maj();
         QuitResponse::Quit
     })
