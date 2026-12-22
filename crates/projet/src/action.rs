@@ -234,7 +234,8 @@ impl Projet {
             }
             Action::ModifierCalque { calque } => {
                 calque.verifier()?;
-                *self.calque(calque.id)? = calque;
+                let place = self.calque(calque.id)?;
+                *place = calque;
             }
             Action::ReglerCalque { id, propriete, valeur, image } => {
                 let c = self.calque(id)?;
