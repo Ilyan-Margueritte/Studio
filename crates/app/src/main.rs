@@ -4,6 +4,7 @@
 
 mod demo;
 mod dossier;
+mod ecoute;
 mod etat;
 mod icones;
 mod lecture;
@@ -16,7 +17,7 @@ mod vue;
 
 use etat::{Etat, Page};
 use mesures::Compteurs;
-use projet::{Action, Format, Historique, Projet, StyleTitre};
+use projet::{Action, Format, Forme, Historique, Modele, Projet, StyleTitre};
 use rune::{App, AppSpec, CpuFirst, Key, KeyEvent, QuitResponse, Tx};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -44,7 +45,11 @@ fn film_d_essai(fichiers: &[PathBuf]) -> Result<Projet, Box<dyn std::error::Erro
     for f in fichiers {
         p.appliquer(film::importer(f)?)?;
     }
-    for debut in (0..p.duree()).step_by(120) {
+    let duree = p.duree();
+    let fond = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Carre })?.expect("un calque est créé");
+    p.appliquer(Action::AnimerCalque { id: fond, modele: Modele::Tourne })?;
+    p.appliquer(Action::AnimerCalque { id: fond, modele: Modele::Grossit })?;
+    for debut in (0..duree).step_by(120) {
         p.appliquer(Action::AjouterTitre { debut, texte: "Un titre animé".into(), style: StyleTitre::Grand })?;
     }
     Ok(p)
@@ -113,6 +118,7 @@ fn main() {
     .cpu_first(CpuFirst::Only)
     .on_quit_request(|s: &mut Etat, _| {
         s.arreter_export();
+        s.ecoute.arreter();
         if !s.enregistrer() && !std::mem::replace(&mut s.prevenu, true) {
             s.dire("Le film n'est pas enregistré : le disque est plein ou bloqué. Fermez encore une fois pour quitter sans enregistrer.");
             return QuitResponse::Defer;

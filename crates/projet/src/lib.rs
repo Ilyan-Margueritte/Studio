@@ -120,6 +120,13 @@ pub struct Titre {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SousTitre {
+    pub debut: Images,
+    pub duree: Images,
+    pub texte: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Musique {
     pub id: Id,
     /// `Sons` ou `Musique`.

@@ -22,6 +22,11 @@ env:
   FFMPEG_LINUX_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-21-12-44/ffmpeg-n8.1.4-43-gfc652537fd-linux64-lgpl-shared-8.1.tar.xz
   FFMPEG_LINUX_SHA256: f148ba8346da5d3bc2094c75c1835b2c43e782ec7e4484a20f115d6b2d325b3b
 
+  # Programmes officiels de whisper.cpp (MIT), version figée.
+  WHISPER: https://github.com/ggml-org/whisper.cpp/releases/download/b5907
+  WHISPER_WINDOWS_SHA256: ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b
+  WHISPER_LINUX_SHA256: a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd
+
 jobs:
   # Les moteurs seuls, sans l'interface : réponse en quelques minutes.
   moteurs:
@@ -33,7 +38,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p cli
+      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p parole -p cli
       - run: cargo build --locked --release -p cli
       - name: Exporter un film et le vérifier
         run: |
@@ -69,7 +74,7 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide motion motion-clair motion-vide; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
@@ -108,10 +113,18 @@ jobs:
           # Les programmes trouvent leurs bibliothèques à côté d'eux.
           patchelf --set-rpath '$ORIGIN' $P/outils/*
           cp ff/LICENSE.txt $P/outils/LICENCE-FFMPEG.txt
+          mkdir $P/outils/whisper wh
+          curl -sSfL "$WHISPER/whisper-bin-ubuntu-x64.tar.gz" -o wh.tgz
+          echo "$WHISPER_LINUX_SHA256  wh.tgz" | sha256sum -c
+          tar xzf wh.tgz -C wh --strip-components 1
+          cp wh/whisper-cli wh/libggml-cpu-*.so $P/outils/whisper
+          for l in libwhisper.so.1 libggml.so.1 libggml-base.so.1; do cp -L wh/$l $P/outils/whisper; done
+          cp wh/LICENSE $P/outils/whisper/LICENCE-WHISPER.txt
           cp target/release/studio target/release/studio-cli LICENCES.md NOTICE.txt NOTICE-LINUX.txt $P
           if $P/outils/ffmpeg -hide_banner -buildconf | grep -E 'enable-gpl|enable-nonfree'; then echo 'FFmpeg sous GPL'; exit 1; fi
           ldd $P/studio $P/outils/ffmpeg
           if ldd $P/studio $P/outils/* 2>/dev/null | grep 'not found'; then exit 1; fi
+          if ldd $P/outils/whisper/whisper-cli | grep 'not found'; then exit 1; fi
           tar czf Studio-Linux.tar.gz -C paquet Studio
       - name: Ouvrir le paquet dans une vraie fenêtre
         run: |
@@ -126,6 +139,26 @@ jobs:
             sleep 8; scrot captures/fenetre.png; wait $!'
           cat captures/fenetre.json
           jq -e '.erreur == null and .images_affichees > 200' captures/fenetre.json
+      - uses: actions/cache@v4
+        with:
+          path: modele
+          key: parole-small-q5_1
+          enableCrossOsArchive: true
+      - name: Écouter une vraie voix avec le paquet
+        run: |
+          export STUDIO_DONNEES="$PWD/donnees"
+          mkdir -p donnees/parole modele
+          if [ -f modele/modele.bin ]; then cp modele/modele.bin donnees/parole; fi
+          propre/Studio/studio-cli parole installer
+          cp donnees/parole/modele.bin modele
+          curl -sSfL https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.6/samples/jfk.wav -o jfk.wav
+          propre/Studio/outils/ffmpeg -v error -f lavfi -i color=gray:s=320x180:r=30:d=11 -i jfk.wav -c:v libopenh264 -c:a aac -shortest voix.mp4
+          propre/Studio/studio-cli nouveau voix
+          propre/Studio/studio-cli importer voix voix.mp4
+          time propre/Studio/studio-cli sous-titres voix
+          propre/Studio/studio-cli lire voix | jq -r '.titres[]|"\(.debut) \(.duree) \(.texte)"' | tee dit.txt
+          grep -qi 'country' dit.txt
+          propre/Studio/studio-cli voir voix captures 60
       - uses: actions/upload-artifact@v4
         with:
           name: Studio-Linux
@@ -134,7 +167,7 @@ jobs:
         if: always()
         with:
           name: captures-fenetre
-          path: captures/fenetre.*
+          path: captures
 
   windows:
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -162,6 +195,17 @@ jobs:
           Copy-Item "$f/bin/ffmpeg.exe","$f/bin/ffprobe.exe","$f/bin/*.dll" paquet/Studio/outils
           Copy-Item "$f/LICENSE.txt" paquet/Studio/outils/LICENCE-FFMPEG.txt
           Copy-Item target/release/studio.exe, target/release/studio-cli.exe, LICENCES.md, NOTICE.txt paquet/Studio
+          New-Item -ItemType Directory paquet/Studio/outils/whisper | Out-Null
+          Invoke-WebRequest "$env:WHISPER/whisper-bin-x64.zip" -OutFile wh.zip
+          if ((Get-FileHash wh.zip).Hash -ne $env:WHISPER_WINDOWS_SHA256) { throw 'Empreinte Whisper inattendue' }
+          Expand-Archive wh.zip wh
+          $w = 'paquet/Studio/outils/whisper'
+          Copy-Item wh/Release/whisper-cli.exe, wh/Release/whisper.dll, wh/Release/ggml.dll, wh/Release/ggml-base.dll, wh/Release/ggml-cpu-*.dll $w
+          Copy-Item essais/LICENCE-WHISPER.txt $w
+          # Fichiers Microsoft redistribuables : le PC n'a rien à installer.
+          $r = (Get-ChildItem 'C:/Program Files*/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64' -Directory | Sort-Object FullName | Select-Object -Last 1).FullName
+          Copy-Item "$r/Microsoft.VC*.CRT/msvcp140.dll", "$r/Microsoft.VC*.CRT/vcruntime140.dll", "$r/Microsoft.VC*.CRT/vcruntime140_1.dll", "$r/Microsoft.VC*.OpenMP/vcomp140.dll" $w
+          if ((Get-ChildItem $w/*140*.dll).Count -ne 4) { throw 'fichiers Microsoft absents' }
           $ff = "$PWD/paquet/Studio/outils/ffmpeg.exe"
           & $ff -hide_banner -version
           & $ff -hide_banner -encoders 2>$null | Select-String '264|aac|mpeg4'
@@ -186,6 +230,27 @@ jobs:
         with:
           name: essai-export-windows
           path: essai/**/*.png
+      - uses: actions/cache@v4
+        with:
+          path: modele
+          key: parole-small-q5_1
+          enableCrossOsArchive: true
+      - name: Écouter une vraie voix avec le paquet
+        shell: pwsh
+        run: |
+          $env:STUDIO_DONNEES = "$PWD/données d'été"
+          New-Item -ItemType Directory -Force "$env:STUDIO_DONNEES/parole", modele | Out-Null
+          if (Test-Path modele/modele.bin) { Copy-Item modele/modele.bin "$env:STUDIO_DONNEES/parole" }
+          $s = 'paquet/Studio/studio-cli.exe'
+          & $s parole installer; if ($LASTEXITCODE) { throw 'modèle' }
+          Copy-Item "$env:STUDIO_DONNEES/parole/modele.bin" modele
+          Invoke-WebRequest https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.6/samples/jfk.wav -OutFile jfk.wav
+          & paquet/Studio/outils/ffmpeg.exe -v error -f lavfi -i color=gray:s=320x180:r=30:d=11 -i jfk.wav -c:v libopenh264 -c:a aac -shortest voix.mp4
+          & $s nouveau voix; & $s importer voix voix.mp4
+          Measure-Command { & $s sous-titres voix | Out-Default } | Select-Object TotalSeconds
+          $dit = & $s lire voix | Select-String texte
+          $dit
+          if (-not ($dit -match 'country')) { throw 'rien entendu' }
       - uses: actions/upload-artifact@v4
         with:
           name: Studio-Windows

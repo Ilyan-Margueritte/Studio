@@ -65,6 +65,11 @@ pub fn commande(nom: &str) -> Result<Command, Erreur> {
     preparer(nom, false)
 }
 
+/// Comme `commande`, mais passe après tout le reste. `nom` peut contenir un sous-dossier d'`outils`.
+pub fn commande_de_fond(nom: &str) -> Result<Command, Erreur> {
+    preparer(nom, true)
+}
+
 /// `fond` : passe après tout le reste, pour ne pas gêner la lecture.
 fn preparer(nom: &str, fond: bool) -> Result<Command, Erreur> {
     let mut c = Command::new(outil(nom)?);

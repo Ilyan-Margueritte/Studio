@@ -18,6 +18,9 @@ studio-cli importer <film> <fichier>...
 studio-cli faire    <film> <action en JSON>...    toutes, ou aucune
 studio-cli lire     <film>                        le film en JSON
 studio-cli voir     <film> <dossier> <image>...   écrit image-000090.png
+studio-cli ecouter  <fichier>                     ce qui est dit : debut et fin en images du fichier
+studio-cli sous-titres <film>                     écoute les clips et pose les sous-titres
+studio-cli parole   installer                     télécharge le modèle (190 Mo), une fois
 studio-cli exporter <film> <video.mp4>
 studio-cli infos    <fichier>
 studio-cli copie    <fichier> <copie.mp4>";
@@ -43,6 +46,10 @@ fn agir(film: &Path, actions: Vec<Action>) -> Resultat<()> {
         println!("{id}");
     }
     Ok(())
+}
+
+fn parole() -> parole::Parole {
+    parole::Parole::nouveau(partage::donnees().join("parole"))
 }
 
 fn main() {
@@ -91,6 +98,17 @@ fn faire() -> Resultat<()> {
                 println!("{}", f.display());
             }
         }
+        (Some("ecouter"), []) => println!("{}", serde_json::to_string_pretty(&parole().ecouter(fichier, &AtomicBool::new(false))?)?),
+        (Some("sous-titres"), []) => {
+            let p = ouvrir(fichier)?;
+            let medias = p.medias.iter().filter(|m| m.a_du_son && p.clips.iter().any(|c| c.media == m.id));
+            let dit = medias.map(|m| Ok((m.id, parole().ecouter(&m.chemin, &AtomicBool::new(false))?))).collect::<Resultat<Vec<_>>>()?;
+            // Relu après l'écoute : le film a pu changer entre-temps.
+            let titres = parole::sous_titres(&ouvrir(fichier)?, &dit);
+            println!("{} sous-titres", titres.len());
+            agir(fichier, vec![Action::AjouterSousTitres { titres }])?;
+        }
+        (Some("parole"), []) if fichier.as_os_str() == "installer" => parole().installer(&AtomicBool::new(false))?,
         (Some("exporter"), [sortie]) => {
             let p = ouvrir(fichier)?;
             if p.medias.iter().any(|m| m.chemin == *sortie || std::path::absolute(sortie).is_ok_and(|s| m.chemin == s)) {

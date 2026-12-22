@@ -3,7 +3,7 @@
 use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::theme::{Allure, Curseur, Theme, appuyable, bouton, mot, temps};
-use crate::{dossier, motion, timeline};
+use crate::{dossier, ecoute, motion, timeline};
 use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
@@ -150,6 +150,7 @@ fn titres(s: &Etat) -> El {
         appuyable(e, &format!("titre/{titre}"), &format!("Ajouter un titre {titre}"), s.projet().duree() > 0, th, move |s: &mut Etat| s.ajouter_titre(style))
     };
     col()
+        .child(ecoute::bouton_sous_titres(s))
         .child(mot("Cliquez sur un modèle : il se pose à la tête de lecture.", 15.0, 500.0, th.attenue).wrap())
         .child(modele(StyleTitre::Simple, "Simple", 24.0, |e| e))
         .child(modele(StyleTitre::Bandeau, "Bandeau", 20.0, |e| e.fill(Color::srgb(0xf2542d))))
@@ -209,7 +210,7 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
             .child(bouton("debut", Some(&ic::DEBUT), "").aide("Revenir au début").actif(!vide).el(th, |s: &mut Etat| s.aller(0)))
             .child(lire.allure(Allure::Fort).actif(!vide).el(th, |s: &mut Etat| s.jouer(!s.joue)))
             .child(mot(temps(0, true), 18.0, 700.0, th.encre).w(84.0).live_text(&s.temps))
-            .child(mot(format!("sur {}", temps(duree, true)), 15.0, 500.0, th.attenue))
+            .children((cx.window_size().0 >= 1000.0).then(|| mot(format!("sur {}", temps(duree, true)), 15.0, 500.0, th.attenue)))
             .child(spacer())
             .child(format(Format::Paysage, "16:9", "Format large, pour YouTube"))
             .child(format(Format::Portrait, "9:16", "Format vertical, pour téléphone")),
@@ -347,13 +348,14 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                     .child(bouton("fini/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fenetre = None))))
         }
         Fenetre::Films => ("Vos films", films(s)),
+        Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
             .child(phrase("1. Importez vos vidéos et vos photos : elles se suivent toutes seules.".into()))
             .child(phrase("2. Placez la barre blanche où vous voulez, puis « Couper ici ». Cliquez sur un morceau et « Supprimer » pour l'enlever.".into()))
             .child(phrase("3. La page « Motion » ajoute des dessins et des textes animés sur la vidéo. Un losange garde un réglage à un moment ; entre deux losanges, ça bouge.".into()))
             .child(phrase("4. « Exporter » crée votre vidéo.".into()))
             .child(phrase("Touches : Espace pour lire, C pour couper, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
-            .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio n'envoie rien tout seul. Il contient le nom de vos fichiers.".into()))
+            .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio ne l'envoie pas tout seul. Il contient le nom de vos fichiers.".into()))
             .child(row().gap(8.0)
                 .child(bouton("aide/diagnostic", None, "Créer un diagnostic").el(th, |s: &mut Etat, tx: &mut rune::Tx| s.diagnostic(tx)))
                 .child(bouton("aide/fermer", None, "Fermer").allure(Allure::Fort).el(th, |s: &mut Etat| s.fenetre = None)))

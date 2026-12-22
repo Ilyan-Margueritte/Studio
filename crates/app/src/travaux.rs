@@ -2,7 +2,8 @@
 
 use crate::dossier;
 use film::Suivi;
-use projet::{Action, Genre, Projet};
+use parole::Phrase;
+use projet::{Action, Genre, Id, Projet};
 use rune::Waker;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -28,6 +29,10 @@ pub enum Fait {
     Exporte(PathBuf, Result<bool, String>),
     MiseAJour(maj::Prete),
     Demande(partage::Demande),
+    /// Film écouté, et ce qui est dit dans chacun de ses fichiers.
+    Paroles(String, Result<Vec<(Id, Vec<Phrase>)>, String>),
+    /// Modèle de parole téléchargé.
+    Modele(Result<(), String>),
 }
 
 pub struct Travaux {
@@ -139,12 +144,19 @@ impl Travaux {
         });
     }
 
-    pub fn exporter(&self, projet: Projet, taille: (u32, u32), sortie: PathBuf, suivi: Arc<Suivi>) {
+    /// Un travail long, seul sur son fil.
+    pub fn a_part(&self, f: impl FnOnce() -> Fait + Send + 'static) {
         let (envoi, reveil) = (self.envoi.clone(), self.reveil.clone());
         std::thread::spawn(move || {
-            let r = film::exporter(projet, taille, &sortie, &suivi).map_err(|e| e.to_string());
-            let _ = envoi.send(Fait::Exporte(sortie, r));
+            let _ = envoi.send(f());
             reveil();
+        });
+    }
+
+    pub fn exporter(&self, projet: Projet, taille: (u32, u32), sortie: PathBuf, suivi: Arc<Suivi>) {
+        self.a_part(move || {
+            let r = film::exporter(projet, taille, &sortie, &suivi).map_err(|e| e.to_string());
+            Fait::Exporte(sortie, r)
         });
     }
 }

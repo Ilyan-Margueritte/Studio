@@ -18,6 +18,10 @@ FAIRE UNE VIDEO
 EN PLUS
 - Un titre : « Ajouter un titre », tapez le texte à droite, choisissez une animation.
 - Une musique : onglet « Sons », en haut à gauche, puis « Importer une musique ».
+- Des sous-titres : onglet « Titres », puis « Sous-titres automatiques ». La première
+  fois, Studio télécharge de quoi écouter vos vidéos (190 Mo).
+- Un dessin animé : page « Motion », en haut. Ajoutez une forme ou un texte, puis
+  cliquez sur une animation.
 - Une vidéo pour téléphone : bouton « 9:16 » sous l'image.
 - Une erreur : « Annuler », en haut. Vous pouvez annuler autant de fois qu'il faut.
 
@@ -29,4 +33,5 @@ BON A SAVOIR
 UN PROBLEME ?
 Bouton « Aide », puis « Créer un diagnostic ». Un fichier est créé : envoyez-le-nous.
 Il contient le nom de vos fichiers et des informations sur le PC, jamais vos vidéos.
-Studio n'envoie rien tout seul.
+Studio n'envoie rien tout seul. Seule exception, si vous la choisissez : l'écoute par un
+service en ligne envoie le son de vos vidéos à ce service.

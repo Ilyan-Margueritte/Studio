@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 film.workspace = true
 media.workspace = true
+parole.workspace = true
 partage.workspace = true
 projet.workspace = true
 serde_json.workspace = true

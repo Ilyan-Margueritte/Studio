@@ -285,15 +285,15 @@ pub fn gauche(s: &Etat) -> El {
             .child(mot(titre, 15.0, 700.0, encre));
         appuyable(e, &format!("animer/{titre}"), &format!("Animation {titre}"), choisi, th, move |s: &mut Etat| s.animer(m))
     }));
-    let aide = if choisi { "Un clic ajoute l'animation au début du calque." } else { "Ajoutez un calque, ou cliquez dessus, pour l'animer." };
+    let aide = if choisi { "Un clic anime le début du calque." } else { "Choisissez d'abord un calque." };
+    let animations = animations.child(mot(aide, 14.0, 500.0, th.attenue).wrap().w(120.0));
     let contenu = col().w_full().padding(12.0).gap(12.0)
         .child(grand_titre(th, "Ajouter"))
         .child(row().w_full().flex_wrap().gap(6.0)
             .child(ajouter(Forme::Texte, "Texte", &ic::TEXTE)).child(ajouter(Forme::Fond, "Fond", &ic::FOND))
             .child(ajouter(Forme::Rond, "Rond", &ic::ROND)).child(ajouter(Forme::Carre, "Carré", &ic::CARRE)))
         .child(grand_titre(th, "Animations"))
-        .child(animations)
-        .child(mot(aide, 14.0, 500.0, th.attenue).wrap());
+        .child(animations);
     col().key("motion/gauche").w(GAUCHE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 
@@ -301,7 +301,7 @@ pub fn gauche(s: &Etat) -> El {
 fn bonds() -> Vec<[f32; 2]> {
     (0..=60).map(|i| {
         let t = i as f32 / 60.0 * 3.0;
-        [52.0 + t * 20.0, 34.0 - 26.0 / (1.0 + t.floor()) * (t.fract() * std::f32::consts::PI).sin()]
+        [52.0 + t * 20.0, 28.0 - 21.0 / (1.0 + t.floor()) * (t.fract() * std::f32::consts::PI).sin()]
     }).collect()
 }
 
@@ -496,8 +496,11 @@ fn cles(s: &Etat, k: &Calque, p: Propriete, debut: Images, y: f32) -> Vec<El> {
             dessin = dessin.fill(losange(m[0], m[1], 10.0), th.encre);
         }
         dessin = dessin.fill(losange(m[0], m[1], 7.0), if choisie { th.exporter } else { th.encre });
+        // Au tout début du calque, le losange reste entier au bord de la liste.
+        let x = place(c.t);
+        let gauche = if x > -1.0 { (x - L / 2.0).max(-3.0) } else { x - L / 2.0 };
         el().key(format!("losange/{id}/{}/{t}", nom(p))).role("button").label(format!("{} à {}", nom(p), temps(k.debut + t, true)))
-            .absolute(place(c.t) - L / 2.0, y).size(L, LIGNE).cursor(Cursor::Grab).shape(dessin)
+            .absolute(gauche, y).size(L, LIGNE).cursor(Cursor::Grab).shape(dessin)
             .on_drag(move |s: &mut Etat, d: &mut Drag, _| s.tirer_cle(d, id, p, t))
     }));
     r
@@ -551,6 +554,7 @@ mod tests {
     use std::sync::Arc;
 
     fn etat() -> Etat {
+        crate::etat::tests::dossier_d_essai();
         let mut s = Etat::nouveau(Arc::default());
         s.ouvrir_page(Page::Motion);
         s.ajouter_calque(Forme::Carre);

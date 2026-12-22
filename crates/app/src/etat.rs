@@ -42,6 +42,8 @@ pub enum Fenetre {
     Fini(PathBuf),
     Films,
     Aide,
+    /// Qui écoute les vidéos pour les sous-titres.
+    Parole,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -74,6 +76,7 @@ pub struct Etat {
     pub theme: Theme,
     pub page: Page,
     pub motion: crate::motion::Motion,
+    pub ecoute: crate::ecoute::Ecoute,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
     pub avance: bool,
@@ -108,7 +111,7 @@ pub struct Etat {
 
     pub fichiers: HashMap<PathBuf, Fichier>,
     copies: Arc<Mutex<HashMap<PathBuf, PathBuf>>>,
-    travaux: Option<Travaux>,
+    pub travaux: Option<Travaux>,
     reveil: Waker,
     pub imports: usize,
     piste_du_son: Piste,
@@ -133,6 +136,7 @@ impl Etat {
             theme: Theme::nouveau(true),
             page: Page::Montage,
             motion: Default::default(),
+            ecoute: crate::ecoute::Ecoute::nouveau(),
             onglet: Onglet::Medias,
             fenetre: None,
             avance: false,
@@ -528,6 +532,8 @@ impl Etat {
                 self.copies.lock().expect("jamais empoisonné").insert(f, copie);
             }
             Fait::Demande(d) => self.servir(d),
+            Fait::Paroles(film, r) => self.paroles_recues(&film, r),
+            Fait::Modele(r) => self.modele_recu(r),
             Fait::MiseAJour(p) => {
                 self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
                 self.maj = Some(p);
@@ -809,7 +815,7 @@ impl Etat {
                 tx.wake_after(Duration::from_secs_f64(quand - t));
             }
         }
-        if self.fenetre == Some(Fenetre::EnCours) {
+        if self.fenetre == Some(Fenetre::EnCours) || self.fenetre == Some(Fenetre::Parole) && self.ecoute.occupe() {
             tx.wake_after(Duration::from_millis(250));
             change = true;
         }
@@ -842,18 +848,26 @@ pub fn nom(f: &Path) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+
+    /// À appeler avant tout `Etat::nouveau` : les essais ne touchent jamais aux vrais films.
+    pub fn dossier_d_essai() -> PathBuf {
+        static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        D.get_or_init(|| {
+            let d = std::env::temp_dir().join(format!("studio-etat-{}", std::process::id()));
+            std::fs::create_dir_all(d.join("films")).unwrap();
+            // SAFETY: une seule fois, et avant que quiconque lise l'environnement.
+            unsafe { std::env::set_var("STUDIO_DONNEES", &d) };
+            d
+        }).clone()
+    }
 
     #[test]
     fn un_film_abime_ou_un_disque_en_panne_ne_perd_rien() {
-        let d = std::env::temp_dir().join(format!("studio-etat-{}", std::process::id()));
-        std::fs::create_dir_all(d.join("films")).unwrap();
+        let d = dossier_d_essai();
         let abime = d.join("films/Film 1.json");
         std::fs::write(&abime, "{ coupé en plein mil").unwrap();
-        // SAFETY: seul test à lire ou écrire l'environnement.
-        unsafe { std::env::set_var("STUDIO_DONNEES", &d) };
-
         let mut s = Etat::nouveau(Arc::default());
         s.demarrer(Arc::new(|| {}));
         assert!(s.message.is_some(), "le problème est dit");

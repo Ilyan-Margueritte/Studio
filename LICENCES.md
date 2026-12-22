@@ -5,6 +5,9 @@
 | Élément | Licence | Remarque |
 |---|---|---|
 | FFmpeg 8.1 (`ffmpeg.exe`, `ffprobe.exe` et leurs DLL) | LGPL | Processus séparé, version sans composant GPL. Compilée par [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), sources sur [ffmpeg.org](https://ffmpeg.org). Texte dans `outils/LICENCE-FFMPEG.txt`. |
+| Whisper (`outils/whisper`) | MIT | Processus séparé, programmes officiels de [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Texte dans `outils/whisper/LICENCE-WHISPER.txt`. |
+| Modèle Whisper « small » | MIT | Pas dans le paquet : téléchargé à la demande depuis [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp). |
+| `msvcp140`, `vcruntime140`, `vcruntime140_1`, `vcomp140` | Fichiers redistribuables de Microsoft Visual C++ | Windows seulement, à côté de Whisper |
 | Polices Inter, Jost, Bebas Neue et Caveat Brush | SIL Open Font License 1.1 | Textes dans `crates/rendu/polices/` |
 | Icônes Lucide | ISC, et MIT pour celles venues de Feather | Interface, `crates/app/src/icones.rs` |
 

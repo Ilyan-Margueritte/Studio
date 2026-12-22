@@ -46,6 +46,8 @@ pub enum Action {
     /// Masque ou rend muette une piste.
     CouperPiste { piste: Piste, coupee: bool },
     AjouterTitre { debut: Images, texte: String, style: StyleTitre },
+    /// Pose des sous-titres, tous ou aucun.
+    AjouterSousTitres { titres: Vec<SousTitre> },
     /// Remplace tout le contenu du titre qui a le même identifiant.
     ModifierTitre { titre: Titre },
     /// Ajoute un calque animable, au-dessus des autres.
@@ -97,6 +99,17 @@ pub(crate) fn verifier_titre(t: &Titre) -> Result<(), Refus> {
         return Err(Refus("Ce titre est trop long."));
     }
     Ok(())
+}
+
+fn titre_neuf(id: Id, debut: Images, duree: Images, texte: String, style: StyleTitre) -> Titre {
+    let blanc = [255, 255, 255];
+    let (taille, position, couleur, fond, animation) = match style {
+        StyleTitre::Simple => (0.09, (0.5, 0.82), blanc, None, Animation::Apparait),
+        StyleTitre::Bandeau => (0.08, (0.5, 0.84), [23, 24, 28], Some([249, 200, 14]), Animation::Glisse),
+        StyleTitre::Grand => (0.2, (0.5, 0.5), blanc, None, Animation::Rebondit),
+        StyleTitre::SousTitre => (0.055, (0.5, 0.92), blanc, Some([23, 24, 28]), Animation::Aucune),
+    };
+    Titre { id, debut, duree, texte, police: "Jost".into(), couleur, fond, taille, position, animation }
 }
 
 impl Projet {
@@ -197,27 +210,16 @@ impl Projet {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
                 }
-                let blanc = [255, 255, 255];
-                let (taille, position, couleur, fond, animation) = match style {
-                    StyleTitre::Simple => (0.09, (0.5, 0.82), blanc, None, Animation::Apparait),
-                    StyleTitre::Bandeau => (0.08, (0.5, 0.84), [23, 24, 28], Some([249, 200, 14]), Animation::Glisse),
-                    StyleTitre::Grand => (0.2, (0.5, 0.5), blanc, None, Animation::Rebondit),
-                    StyleTitre::SousTitre => (0.055, (0.5, 0.92), blanc, Some([23, 24, 28]), Animation::Aucune),
-                };
                 let id = self.id();
-                self.titres.push(Titre {
-                    id,
-                    debut,
-                    duree: DUREE_FIXE,
-                    texte,
-                    police: "Jost".into(),
-                    couleur,
-                    fond,
-                    taille,
-                    position,
-                    animation,
-                });
+                self.titres.push(titre_neuf(id, debut, DUREE_FIXE, texte, style));
                 return Ok(Some(id));
+            }
+            Action::AjouterSousTitres { titres } => {
+                let premier = self.prochain_id;
+                let neufs: Vec<_> = (premier..).zip(titres).map(|(id, t)| titre_neuf(id, t.debut, t.duree, t.texte, StyleTitre::SousTitre)).collect();
+                neufs.iter().try_for_each(verifier_titre)?;
+                self.prochain_id += neufs.len() as Id;
+                self.titres.extend(neufs);
             }
             Action::ModifierTitre { titre } => {
                 verifier_titre(&titre)?;
@@ -349,6 +351,7 @@ mod tests {
             Action::Deplacer { id: 99, debut: 0 },
             Action::ModifierTitre { titre: hors },
             Action::Supprimer { id: 99 },
+            Action::AjouterSousTitres { titres: vec![SousTitre { debut: 0, duree: 30, texte: "a".into() }, SousTitre { debut: 0, duree: 0, texte: "b".into() }] },
             Action::Poser { media: 99, debut: 0, piste: Piste::Video },
             Action::Poser { media: 1, debut: 0, piste: Piste::Musique },
             Action::ReglerClip { id: clip, zoom: 0.1, lumiere: 1.0 },

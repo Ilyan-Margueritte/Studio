@@ -119,6 +119,37 @@ assert f["clips"][0]["depuis"] == duree - f["clips"][0]["duree"], f["clips"]
 touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
 
+# Page Motion : un rond, une animation, la souris sur l'image, un losange.
+cliquer(584, 27)
+cliquer(72, 169)
+attendre("le rond est ajouté", lambda: film()["calques"][0]["forme"] == "rond")
+cliquer(72, 328)
+attendre("il rebondit", lambda: len(film()["calques"][0]["taille"]["cles"]) == 2)
+time.sleep(4); capture("5b-motion")
+milieu = 58 + (H - 54 - min(max(H * 0.4, 200), 310) - 8 - 54) / 2
+cliquer(682, round(milieu), vers=(782, round(milieu)))
+attendre("le rond suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.6)
+cliquer(1332, 133)
+attendre("un losange est posé", lambda: len(film()["calques"][0]["x"]["cles"]) == 1)
+capture("5c-losange")
+
+# Un agent travaille sur le film pendant qu'il est ouvert.
+env = {**os.environ, "STUDIO_DONNEES": str(donnees)}
+def agent(*a):
+    r = subprocess.run([studio / "studio-cli.exe", *a], env=env, capture_output=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    return r.stdout.split("\n")
+texte = agent("faire", "Film 1", json.dumps({"action": "ajouter_calque", "debut": 0, "forme": "texte"}))[0]
+assert [c["id"] for c in film()["calques"]][-1] == int(texte), "déjà enregistré par Studio"
+agent("faire", "Film 1", json.dumps({"action": "animer_calque", "id": int(texte), "modele": "glisse"}))
+agent("voir", "Film 1", str(sortie / "agent"), "60")
+capture("5d-agent")
+cliquer(200, H - 40)  # la liste, pour quitter les champs
+touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
+attendre("Annuler enlève ce que l'agent a fait", lambda: len(film()["calques"]) == 1)
+cliquer(465, 27)
+cliquer(L // 2, H - 224)
+
 touche(0x24)  # Début
 touche(ESPACE); time.sleep(2.5); capture("6-lecture"); touche(ESPACE)
 
