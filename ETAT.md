@@ -39,6 +39,7 @@
 - Un clip dont la vidéo d'origine a été déplacée ne se lit plus.
 - Studio se met à jour tout seul sous Windows seulement.
 - OpenAI retire son modèle `whisper-1` le 26 février 2027 : Groq est proposé d'abord.
+- Juste après un import, la lecture saccade sur un petit PC le temps de préparer la copie légère de la vidéo.
 - Les copies légères ne sont jamais effacées.
 
 ## À essayer sur un vrai PC
