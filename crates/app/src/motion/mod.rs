@@ -376,12 +376,12 @@ impl Etat {
             }
             Phase::Move => {
                 let Some(mut g) = self.motion.geste.filter(|g| g.bouge || d.dx.hypot(d.dy) > 4.0) else { return };
+                g.bouge = true;
+                self.motion.geste = Some(g);
                 let Some(c) = self.calque_choisi() else { return };
                 let (t, centre) = (self.moment(c), self.coins(c, d.w, d.h).1);
                 let [u, v] = local(d, centre, c.rotation.a(t));
                 let (ix, iy, il, ih) = self.cadre_image(d.w, d.h);
-                g.bouge = true;
-                self.motion.geste = Some(g);
                 let ancres = if self.aimant { self.ancres(c.id) } else { [vec![], vec![]] };
                 let (boite, ici) = (self.boite(c), [c.x.a(t), c.y.a(t)]);
                 // Un calque penché n'a pas de bord à coller.
