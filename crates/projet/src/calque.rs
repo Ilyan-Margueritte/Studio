@@ -273,7 +273,7 @@ impl Calque {
             (effet, f64::from(reste) / f64::from(duree))
         };
         let entree = self.entree.map(|p| part(p, t)).map(|(e, a)| (e, a, false));
-        let sortie = self.sortie.map(|p| part(p, self.duree.saturating_sub(t))).map(|(e, a)| (e, a, true));
+        let sortie = self.sortie.map(|p| part(p, self.duree.saturating_sub(t + 1))).map(|(e, a)| (e, a, true));
         entree.into_iter().chain(sortie)
     }
 
@@ -448,6 +448,16 @@ mod tests {
         assert_eq!((p.scenes.len(), p.bornes(p.scenes[0].id)), (1, (0, 150)));
         assert!(p.calques.iter().all(|c| c.scene == p.scenes[0].id && c.largeur.base == 1.0 && c.police == "Jost" && c.rotation.cles.len() == 1));
         assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
+    }
+
+    #[test]
+    fn une_sortie_est_finie_a_la_derniere_image() {
+        for effet in Effet::PASSAGES.into_iter().filter(|e| !e.decoupe()) {
+            let (mut p, id) = film(Forme::Carre);
+            p.appliquer(Action::AnimerCalque { id, moment: Moment::Sortie, effet: Some(effet), duree: None }).unwrap();
+            let c = &p.calques[0];
+            assert_eq!(c.mouvement(c.duree - 1), effet.passage(0.0, true), "{effet:?}");
+        }
     }
 
     #[test]

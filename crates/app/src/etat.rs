@@ -142,6 +142,7 @@ pub struct Etat {
     pub ecran: RefCell<String>,
     /// La fermeture a déjà été refusée une fois, faute d'avoir pu enregistrer.
     pub prevenu: bool,
+    pub export_prevenu: bool,
     pub tete: Live<[f32; 2]>,
     pub temps: LiveText,
     pub temps_court: LiveText,
@@ -211,6 +212,7 @@ impl Etat {
             largeur: Cell::new(1190.0),
             ecran: RefCell::default(),
             prevenu: false,
+            export_prevenu: false,
             tete: Live::new([0.0, 0.0]),
             temps: LiveText::new(temps(0, true)),
             temps_court: LiveText::new(temps(0, false)),
@@ -961,7 +963,7 @@ impl Etat {
     // ---- export
 
     pub fn choisir_sortie(&mut self, tx: &mut Tx) {
-        if let Some(m) = self.projet().medias.iter().find(|m| !m.chemin.is_file()) {
+        if let Some(m) = self.projet().medias_utiles().find(|m| !m.chemin.is_file()) {
             let n = nom(&m.chemin);
             self.fenetre = None;
             return self.dire(format!("Il manque le fichier {n}. Remettez-le à sa place, ou supprimez son clip."));
@@ -989,6 +991,7 @@ impl Etat {
         }
         self.jouer(false);
         self.suivi = Arc::default();
+        self.export_prevenu = false;
         self.fenetre = Some(Fenetre::EnCours);
         if let Some(t) = &self.travaux {
             let (l, h) = self.projet().format.taille_export();

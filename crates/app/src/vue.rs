@@ -476,7 +476,11 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             ("Création de la vidéo…", col().gap(14.0)
                 .child(el().w(480.0).h(14.0).fill(th.ligne).role("progressbar").label(format!("{:.0} %", part * 100.0))
                     .child(el().absolute(0.0, 0.0).size(480.0 * part, 14.0).fill(th.exporter)))
-                .child(phrase(format!("{:.0} % terminé. Laissez Studio ouvert.", part * 100.0)))
+                .child(phrase(if s.export_prevenu {
+                    "La vidéo n'est pas finie. Fermez encore une fois pour l'arrêter et quitter.".into()
+                } else {
+                    format!("{:.0} % terminé. Laissez Studio ouvert.", part * 100.0)
+                }))
                 .child(row().child(bouton("export/arreter", None, "Arrêter").el(th, |s: &mut Etat| s.arreter_export()))))
         }
         Fenetre::Fini(f) => {

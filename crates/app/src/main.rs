@@ -120,6 +120,9 @@ fn main() {
     // La puce graphique s'il y en a une. Sinon le processeur : plus fluide que la carte simulée.
     .cpu_first(CpuFirst::Gpu)
     .on_quit_request(|s: &mut Etat, _| {
+        if matches!(s.fenetre, Some(etat::Fenetre::EnCours)) && !std::mem::replace(&mut s.export_prevenu, true) {
+            return QuitResponse::Defer;
+        }
         s.arreter_export();
         s.ecoute.arreter();
         if !s.enregistrer() && !std::mem::replace(&mut s.prevenu, true) {

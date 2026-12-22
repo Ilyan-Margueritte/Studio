@@ -276,6 +276,15 @@ impl Projet {
         !self.coupees.contains(&piste)
     }
 
+    /// Les fichiers dont le film a vraiment besoin.
+    pub fn medias_utiles(&self) -> impl Iterator<Item = &Media> {
+        self.medias.iter().filter(|m| {
+            self.clips.iter().any(|c| c.media == m.id)
+                || self.musiques.iter().any(|s| s.media == m.id)
+                || self.calques.iter().any(|c| c.media == Some(m.id))
+        })
+    }
+
     pub fn media(&self, id: Id) -> Option<&Media> {
         self.medias.iter().find(|m| m.id == id)
     }

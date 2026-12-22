@@ -482,7 +482,9 @@ mod tests {
         assert_eq!(morceaux(&p), [(0, 100, 200), (200, 0, 100)]);
         p.appliquer(Action::Supprimer { id: droite }).unwrap();
         assert_eq!(morceaux(&p), [(0, 0, 100)], "le trou se referme");
-        assert_eq!(p.duree(), 100);
+        assert_eq!((p.duree(), p.medias_utiles().count()), (100, 1));
+        p.appliquer(Action::Supprimer { id: p.clips[0].id }).unwrap();
+        assert_eq!((p.medias.len(), p.medias_utiles().count()), (1, 0), "un fichier inutilisé ne bloque pas l'export");
     }
 
     #[test]

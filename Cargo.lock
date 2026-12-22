@@ -41,14 +41,14 @@ dependencies = [
 
 [[package]]
 name = "anim"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anim",
  "audio",
@@ -74,7 +74,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "audio"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cpal",
 ]
@@ -134,7 +134,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "film",
  "media",
@@ -295,7 +295,7 @@ dependencies = [
 
 [[package]]
 name = "film"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "media",
  "projet",
@@ -683,7 +683,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "maj"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rune-sha",
  "rune-update",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "media"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde_json",
 ]
@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "parole"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "media",
  "projet",
@@ -1049,7 +1049,7 @@ dependencies = [
 
 [[package]]
 name = "partage"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "projet",
  "serde",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "projet"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anim",
  "serde",
@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "rendu"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anim",
  "parley",
