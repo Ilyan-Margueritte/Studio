@@ -105,7 +105,7 @@ fn centile(v: &[f64], c: f64) -> Option<f64> {
 
 /// Mémoire et processeur du programme et de ses `ffmpeg`, relevés chaque seconde.
 pub struct Charge {
-    systeme: System,
+    systeme: Option<System>,
     total: f64,
     app_max: f64,
     ffmpeg_max: f64,
@@ -115,16 +115,17 @@ pub struct Charge {
 
 impl Default for Charge {
     fn default() -> Self {
-        Self { systeme: System::new(), total: 0.0, app_max: 0.0, ffmpeg_max: 0.0, total_max: 0.0, coeurs: vec![] }
+        Self { systeme: System::new().ok(), total: 0.0, app_max: 0.0, ffmpeg_max: 0.0, total_max: 0.0, coeurs: vec![] }
     }
 }
 
 impl Charge {
     pub fn relever(&mut self) {
-        self.systeme.refresh_processes(ProcessesToUpdate::All, true);
+        let Some(systeme) = &mut self.systeme else { return };
+        systeme.refresh_processes(ProcessesToUpdate::All, true);
         let moi = Pid::from_u32(std::process::id());
         let (mut app, mut ffmpeg, mut cpu) = (0.0, 0.0, 0.0);
-        for (pid, p) in self.systeme.processes() {
+        for (pid, p) in systeme.processes() {
             // Sous Linux, les fils d'exécution apparaissent aussi comme des processus.
             if p.thread_kind().is_some() {
                 continue;
