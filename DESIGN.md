@@ -43,7 +43,11 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. À droite, la courbe du losange choisi.
 - Losanges : `Shape` à plat de 14 points, blancs ; orange `#f2542d` quand il est choisi. Jamais un carré tourné.
 - Cadre de sélection sur l'image : trait de 2 bleu `#1e8bff`, poignées blanches de 10.
-- Sous 1000 points de large, Annuler et Refaire perdent leur texte et « Enregistré » disparaît.
+- Sous 1000 points de large, Annuler, Refaire et Lire perdent leur texte ; « Enregistré » et la durée totale disparaissent.
+
+## Écouter les vidéos
+- Onglet Titres : « Sous-titres automatiques » et « Régler l'écoute » avant les modèles. Pendant l'écoute, une phrase et « Arrêter l'écoute » les remplacent.
+- Fenêtre de 520 : le choix « Ce PC » ou « Un service en ligne » en premier, puis une phrase qui dit où va le son, puis les réglages. La clé est toujours masquée.
 
 ## Composants
 - `rune-kit` pour les champs de texte et les fenêtres ; `rune_kit::headless` pour les curseurs (poignée rectangulaire 16 x 20).
