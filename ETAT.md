@@ -1,13 +1,25 @@
 # Où on en est (22 décembre 2026)
 
-## Ce qui marche, essayé par GitHub
-- Import de vidéos, photos et sons ; copies légères en tâche de fond.
-- Couper, déplacer, raccourcir, supprimer, annuler et refaire.
-- Titres animés : texte, animation, couleur ; police, taille et place dans « Avancé ».
-- Volume, taille de l'image et lumière d'un clip ; pistes masquées ou muettes.
-- Export MP4 en 16:9 et 9:16, en 1080p ou 720p, vérifié avec `ffprobe`.
-- Lecture à 30 images par seconde sur un Windows à 2 cœurs sans carte graphique.
-- Enregistrement automatique, diagnostic, thème clair et sombre.
+## Essayé pour de vrai sous Windows, avec souris et clavier (`essai-interface.py`)
+- Importer une vidéo, la couper, déplacer un morceau, le raccourcir, annuler.
+- Ajouter un titre et changer son texte.
+- Lire le film ; exporter en MP4 1080p 16:9, vérifié avec `ffprobe`.
+- Enregistrement automatique : le film est là quand on rouvre Studio.
+- Créer un diagnostic.
+- Mise à jour signée : trouvée, téléchargée, installée à la fermeture.
+- Écran de 1366 x 768.
+
+## Essayé sans l'interface (tests et ligne de commande)
+- Photos, musique, vidéo verticale, export 9:16.
+- Volume, zoom, lumière, styles et animations des titres.
+- Film abîmé ou disque plein : rien n'est écrasé.
+- Remplacement du programme pendant qu'il tourne.
+- Lecture à 30 images par seconde sur 2 cœurs sans carte graphique, environ 210 Mo.
+
+## Écrit, mais pas encore essayé avec l'interface
+- Glisser des fichiers depuis un dossier.
+- Importer une musique ou un bruitage, export en 720p, arrêt d'un export.
+- Curseurs de réglage, pistes masquées, liste des films.
 
 ## Pas encore dans l'app
 - Page Motion (images clés et courbes) : étape 7.
