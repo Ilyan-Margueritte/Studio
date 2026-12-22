@@ -19,7 +19,7 @@ def attendre(quoi, condition, secondes=20):
     while time.time() < fin:
         try:
             r = condition()
-        except (OSError, ValueError, KeyError, IndexError):
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
             r = None
         if r:
             return r
