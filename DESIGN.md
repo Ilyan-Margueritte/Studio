@@ -35,11 +35,12 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Mise en page (1366 x 768)
 - 4 px entre les panneaux, 12 px dans les panneaux, boutons de 38 px de haut.
 - En-tête 54 px. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
+- Ces tailles sont celles de départ. On tire le bord entre deux zones pour les changer ; un trait gris de 3 x 36 marque la prise, un double-clic revient au départ. L'image garde au moins 340 x 130. Les tailles et le thème sont gardés d'une fois sur l'autre.
 - Timeline en bas : outils 46 px, règle 24 px, en-têtes de piste 172 px. Pistes : Titres 34, Vidéo 66 (vignettes), Sons 40 et Musique 40 (forme du son).
 
 ## Accueil
 - Premier écran. Gauche, 320 : le format, puis deux grands blocs de 116 de haut, Montage (vert) et Motion (rose).
-- Droite : les films en tuiles de 232, une vraie image du film, son nom, sa durée.
+- Droite : les films en tuiles de 232, une vraie image du film, son nom, sa durée, une corbeille. Supprimer demande confirmation, puis une ligne propose « Le remettre ».
 
 ## Page Motion
 - Une scène à la fois : règle à zéro, lecture limitée à la scène. « Film derrière » montre ou cache le montage dessous.
@@ -47,8 +48,11 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - Gauche : ajouter (Texte, Photo, Fond, formes), puis les animations du calque choisi en trois onglets, Entrée, Sortie, En continu. Boutons d'ajout de 57 x 50, quatre par rangée. Tuiles d'effet de 78 x 54, trois par rangée : trois instants de l'effet, calculés par le vrai moteur. L'effet en place est jaune.
 - Droite : réglages. Un clic sur une valeur changée la remet comme au départ. Losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
 - Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. Un trait de 5 en bas d'une barre rose montre l'entrée et la sortie. À droite, la courbe du losange choisi, à tirer par ses deux carrés.
+- Couleur : en premier dans les réglages, douze couleurs prêtes, « Autre… » ouvre trois curseurs avec leurs nuances en blocs à plat. Son losange fait changer la couleur dans le temps ; dans la timeline, il est rempli de sa couleur.
 - Losanges : `Shape` à plat de 14 points, blancs ; orange `#f2542d` quand il est choisi. Jamais un carré tourné.
-- Sur l'image : trait de 2 bleu `#1e8bff`, huit poignées blanches de 12, une poignée ronde pour tourner. La rotation colle à 0, 45, 90°. Un trait rose apparaît quand le calque est au milieu, et trace son chemin.
+- Sur l'image : trait de 2 bleu `#1e8bff`, huit poignées blanches de 12, une poignée ronde pour tourner. La rotation colle à 0, 45, 90°. Un trait rose trace son chemin.
+- Points d'ancrage : pendant qu'on tire un calque, des ronds roses marquent les coins, les milieux et le centre des autres. Il s'y colle à 8 points, et un trait rose de 2 montre où. Même trait dans la timeline, pour les bords, les losanges et la tête. Le bouton Aimant coupe tout.
+- Un calque non déplié montre ses losanges en petit, en bas de sa barre.
 - Sous 1000 points de large, Accueil, Annuler, Refaire et Lire perdent leur texte ; « Enregistré » et la durée totale disparaissent.
 
 ## Écouter les vidéos

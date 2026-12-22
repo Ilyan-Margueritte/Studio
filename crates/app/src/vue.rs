@@ -2,19 +2,20 @@
 
 use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
-use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, temps};
+use crate::dossier::Gouts;
+use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
 use crate::{accueil, ecoute, motion, timeline};
 use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
-use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
+use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
 use rune_kit::{Dialog, TextArea, headless};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-pub const GAUCHE: f32 = 270.0;
-pub const DROITE: f32 = 272.0;
-/// Largeur utile d'un panneau de côté.
-pub const DEDANS: f32 = 246.0;
+/// Marges et barre de défilement d'un panneau de côté.
+pub const MARGES: f32 = 26.0;
+/// Place laissée à l'image du film, au moins.
+const IMAGE: (f32, f32) = (340.0, 130.0);
 const COULEURS: [([u8; 3], &str); 12] = [
     ([255, 255, 255], "Blanc"),
     ([23, 24, 28], "Noir"),
@@ -32,6 +33,10 @@ const COULEURS: [([u8; 3], &str); 12] = [
 
 pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let th = &s.theme;
+    let ((gauche_n, droite_n), g, large) = ((Gouts::NORMAUX.gauche, Gouts::NORMAUX.droite), s.gouts, cx.window_size().0);
+    let l = g.gauche.min(large - droite_n - IMAGE.0).max(gauche_n);
+    let d = g.droite.min(large - l - IMAGE.0).max(droite_n);
+    s.cotes.set((l, d));
     let mut page = col().w_full().h_full().gap(4.0).fill(th.fond);
     if !s.accueil {
         page = page.child(entete(s, cx));
@@ -44,18 +49,70 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
         );
     }
     if s.accueil {
-        return headless::root(accueil::vue(s, page), vec![]);
+        let mut dessus = vec![];
+        fenetre(s, &mut dessus);
+        return headless::root(accueil::vue(s, page), dessus);
     }
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
         .child(if s.page == Page::Motion { motion::gauche(s) } else { gauche(s) })
         .child(ecran(s, cx))
-        .child(if s.page == Page::Motion { motion::reglages(s) } else { reglages(s) });
+        .child(if s.page == Page::Motion { motion::reglages(s) } else { reglages(s) })
+        .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
+        .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
     let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
+    let bas = col().w_full().shrink_by(0.0).child(bas).child(separation(s, "zone/bas", "Hauteur de la timeline", Cote::Bas).absolute(0.0, 0.0).w_full().h(8.0));
     let page = page.child(corps).child(bas)
         .on_drop_files(|s: &mut Etat, f: &[PathBuf], _| s.importer(f));
     let mut dessus = vec![];
     fenetre(s, &mut dessus);
     headless::root(page, dessus)
+}
+
+/// Part de la taille normale à donner au bas de la fenêtre. `fixe` : ses points qui ne changent pas ; `souple` : les autres.
+pub fn part_du_bas(s: &Etat, cx: &Cx<Etat>, fixe: f32, souple: f32) -> f32 {
+    // L'en-tête, la barre de lecture et deux séparations.
+    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - IMAGE.1 - fixe;
+    let part = s.gouts.bas.min((reste / souple).max(1.0)).max(0.7);
+    s.bas.set((souple, part));
+    part
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Cote {
+    Gauche,
+    Droite,
+    Bas,
+}
+
+/// Bord à tirer entre deux zones. Un double-clic remet la taille normale.
+fn separation(s: &Etat, cle: &'static str, nom: &'static str, cote: Cote) -> El {
+    let th = &s.theme;
+    let bas = cote == Cote::Bas;
+    let prise = if bas { el().size(36.0, 3.0) } else { el().size(3.0, 36.0) };
+    el().key(cle).role("separator").label(nom).center().hover(th.choix.alpha(0.45))
+        .cursor(if bas { Cursor::ResizeNs } else { Cursor::ResizeEw })
+        .child(prise.fill(th.attenue))
+        .on_drag(move |s: &mut Etat, d: &mut Drag, _| {
+            let (l, r) = s.cotes.get();
+            let (souple, part) = s.bas.get();
+            match d.phase {
+                Phase::Down if d.clicks == 2 => {
+                    let n = Gouts::NORMAUX;
+                    match cote {
+                        Cote::Gauche => (s.gouts.gauche, s.tenu) = (n.gauche, n.gauche),
+                        Cote::Droite => (s.gouts.droite, s.tenu) = (n.droite, n.droite),
+                        Cote::Bas => (s.gouts.bas, s.tenu) = (n.bas, n.bas),
+                    }
+                }
+                Phase::Down => s.tenu = match cote { Cote::Gauche => l, Cote::Droite => r, Cote::Bas => part },
+                Phase::Move => match cote {
+                    Cote::Gauche => s.gouts.gauche = (s.tenu + d.dx).clamp(Gouts::NORMAUX.gauche, 640.0),
+                    Cote::Droite => s.gouts.droite = (s.tenu - d.dx).clamp(Gouts::NORMAUX.droite, 640.0),
+                    Cote::Bas => s.gouts.bas = (s.tenu - d.dy / souple).clamp(0.7, 3.0),
+                },
+                Phase::Up => s.gouts.garder(),
+            }
+        })
 }
 
 fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
@@ -87,9 +144,9 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
         .child(bouton("entete/annuler", Some(&ic::ANNULER), if large { "Annuler" } else { "" }).aide("Annuler").actif(s.film.peut_annuler()).el(th, |s: &mut Etat| s.annuler()))
         .child(bouton("entete/retablir", Some(&ic::REFAIRE), if large { "Refaire" } else { "" }).aide("Refaire").actif(s.film.peut_retablir()).el(th, |s: &mut Etat| s.retablir()))
         .child(if th.sombre {
-            bouton("entete/theme", Some(&ic::SOLEIL), "Clair").el(th, |s: &mut Etat| s.theme = Theme::nouveau(false))
+            bouton("entete/theme", Some(&ic::SOLEIL), "Clair").el(th, |s: &mut Etat| s.changer_theme())
         } else {
-            bouton("entete/theme", Some(&ic::LUNE), "Sombre").el(th, |s: &mut Etat| s.theme = Theme::nouveau(true))
+            bouton("entete/theme", Some(&ic::LUNE), "Sombre").el(th, |s: &mut Etat| s.changer_theme())
         })
         .child(bouton("entete/aide", None, "Aide").el(th, |s: &mut Etat| s.fenetre = Some(Fenetre::Aide)))
         .child(
@@ -114,7 +171,7 @@ fn gauche(s: &Etat) -> El {
         Onglet::Titres => titres(s),
         Onglet::Sons => sons(s),
     };
-    col().w(GAUCHE).shrink_by(0.0).min_h(0.0).fill(th.panneau)
+    col().w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau)
         .child(row().w_full().shrink_by(0.0).child(onglet(Onglet::Medias, "Médias")).child(onglet(Onglet::Titres, "Titres")).child(onglet(Onglet::Sons, "Sons")))
         .child(
             col().key("gauche/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
@@ -162,7 +219,7 @@ fn titres(s: &Etat) -> El {
     let th = &s.theme;
     let modele = |style: StyleTitre, titre: &'static str, taille: f32, dessin: fn(El) -> El| {
         let apercu = dessin(row().px(10.0).py(4.0).child(mot(titre, taille, 700.0, Color::srgb(0xffffff))));
-        let e = col().w(DEDANS).h(76.0).center().fill(Color::srgb(0x17181c)).child(apercu);
+        let e = col().w(s.cotes.get().0 - MARGES).h(76.0).center().fill(Color::srgb(0x17181c)).child(apercu);
         let e = if style == StyleTitre::SousTitre { e.justify_end().pb(6.0) } else { e };
         appuyable(e, &format!("titre/{titre}"), &format!("Ajouter un titre {titre}"), s.projet().duree() > 0, th, move |s: &mut Etat| s.ajouter_titre(style))
     };
@@ -186,7 +243,7 @@ fn sons(s: &Etat) -> El {
         .children(attente(s));
     for m in s.projet().medias.iter().filter(|m| m.genre == Genre::Son) {
         let id = m.id;
-        let e = row().w(DEDANS).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ)
+        let e = row().w(s.cotes.get().0 - MARGES).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ)
             .child(icon(&ic::MUSIQUE, 18.0).color(th.encre))
             .child(mot(nom(&m.chemin), 15.0, 600.0, th.encre).single_line().grow(1.0).min_w(0.0))
             .child(mot(temps(m.duree, false), 13.0, 500.0, th.attenue));
@@ -249,15 +306,15 @@ fn reglages(s: &Etat) -> El {
         let (id, zoom, lumiere) = (x.id, x.zoom, x.lumiere);
         let m = p.media(x.media);
         let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin))));
-        let c = if m.is_some_and(|m| m.a_du_son) { c.child(volume(th, id, x.volume)) } else { c };
+        let c = if m.is_some_and(|m| m.a_du_son) { c.child(volume(s, id, x.volume)) } else { c };
         c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, unite: Unite::Pourcent, repos: Some(1.0) }
-            .el(th, DEDANS, move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
+            .el(th, s.dedans(), move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
-                .el(th, DEDANS, move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
-            .child(fondus(th, id, x.fondu, ["Vient du noir", "Finit au noir"]))
+                .el(th, s.dedans(), move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
+            .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"]))
     } else if let Some(m) = p.musiques.iter().find(|m| Some(m.id) == s.choix) {
-        c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).child(volume(th, m.id, m.volume))
-            .child(fondus(th, m.id, m.fondu, ["Monte doucement", "Baisse doucement"]))
+        c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).child(volume(s, m.id, m.volume))
+            .child(fondus(s, m.id, m.fondu, ["Monte doucement", "Baisse doucement"]))
     } else if let Some(x) = p.scenes.iter().find(|x| Some(x.id) == s.choix) {
         let id = x.id;
         let nombre = p.calques.iter().filter(|c| c.scene == id).count();
@@ -269,22 +326,24 @@ fn reglages(s: &Etat) -> El {
         c.child(grand_titre(th, "Réglages"))
             .child(mot("Cliquez sur un clip, un titre ou un son pour le régler ici.", 15.0, 500.0, th.attenue).wrap())
     };
-    col().key("reglages").w(DROITE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
+    col().key("reglages").w(s.cotes.get().1).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
 }
 
 pub fn grand_titre(th: &Theme, texte: &str) -> El {
-    mot(texte, 19.0, 800.0, th.encre).max_w(DEDANS).single_line()
+    mot(texte, 19.0, 800.0, th.encre).max_w(246.0).single_line()
 }
 
-fn volume(th: &Theme, id: projet::Id, valeur: f32) -> El {
+fn volume(s: &Etat, id: projet::Id, valeur: f32) -> El {
+    let th = &s.theme;
     Curseur { cle: "reglage/volume", nom: "Volume", valeur, min: 0.0, max: 2.0, unite: Unite::Pourcent, repos: Some(1.0) }
-        .el(th, DEDANS, move |s: &mut Etat, volume, fini| s.regler(id, "volume", Action::Volume { id, volume }, fini))
+        .el(th, s.dedans(), move |s: &mut Etat, volume, fini| s.regler(id, "volume", Action::Volume { id, volume }, fini))
 }
 
-fn fondus(th: &Theme, id: projet::Id, (debut, fin): (projet::Images, projet::Images), noms: [&'static str; 2]) -> El {
+fn fondus(s: &Etat, id: projet::Id, (debut, fin): (projet::Images, projet::Images), noms: [&'static str; 2]) -> El {
+    let th = &s.theme;
     let un = |cle, nom, valeur: projet::Images, au_debut: bool| {
         Curseur { cle, nom, valeur: valeur as f32 / 30.0, min: 0.0, max: 5.0, unite: Unite::Secondes, repos: Some(0.0) }
-            .el(th, DEDANS, move |s: &mut Etat, v: f32, fini| {
+            .el(th, s.dedans(), move |s: &mut Etat, v: f32, fini| {
                 let v = (v * 30.0).round() as projet::Images;
                 let (debut, fin) = if au_debut { (v, fin) } else { (debut, v) };
                 s.regler(id, nom, Action::Fondre { id, debut, fin }, fini);
@@ -297,19 +356,55 @@ pub fn bloc(th: &Theme, nom: &'static str, contenu: El) -> El {
     col().w_full().gap(6.0).child(mot(nom, 15.0, 600.0, th.encre)).child(contenu)
 }
 
-pub fn couleurs(th: &Theme, actuelle: [u8; 3], change: fn(&mut Etat, [u8; 3])) -> El {
-    row().w_full().flex_wrap().gap(6.0).children(COULEURS.into_iter().map(|(rvb, n)| {
+/// Couleurs prêtes, et trois curseurs pour toutes les autres. `en_tete` se met à droite du titre.
+pub fn couleurs(s: &Etat, actuelle: [u8; 3], en_tete: Option<El>, change: fn(&mut Etat, [u8; 3])) -> El {
+    let th = &s.theme;
+    let pretes = row().w_full().flex_wrap().gap(6.0).children(COULEURS.into_iter().map(|(rvb, n)| {
         let choisie = actuelle == rvb;
         let e = el().size(36.0, 36.0).fill(rgb(rvb)).border(if choisie { 4.0 } else { 1.0 }, if choisie { th.focus } else { th.attenue });
         appuyable(e, &format!("couleur/{n}"), n, true, th, move |s: &mut Etat| {
             change(s, rvb);
             s.film.finir();
         }).checked(choisie)
+    }));
+    let titre = row().w_full().h(38.0).gap(8.0).items_center()
+        .child(mot("Couleur", 15.0, 600.0, th.encre)).child(spacer())
+        .child(bouton("couleur/autre", None, "Autre…").aide("Choisir une autre couleur").fort_si(s.palette).el(th, |s: &mut Etat| s.palette = !s.palette))
+        .children(en_tete);
+    let c = col().w_full().gap(6.0).child(titre).child(pretes);
+    if !s.palette {
+        return c;
+    }
+    // Un gris n'a pas de teinte : on garde celle des curseurs tant qu'ils donnent cette couleur.
+    let tvc = if tvc_rvb(s.tvc) == actuelle { s.tvc } else { rvb_tvc(actuelle) };
+    c.children(["Teinte", "Vivacité", "Clarté"].into_iter().enumerate().map(|(i, nom)| {
+        // Sous chaque curseur, les couleurs qu'il donne d'un bout à l'autre.
+        const PAS: usize = 24;
+        let nuances = row().w(s.dedans()).h(10.0).children((0..PAS).map(|k| {
+            let mut ici = if i == 0 { [0.0, 1.0, 1.0] } else { tvc };
+            ici[i] = k as f32 / (PAS - 1) as f32;
+            el().grow(1.0).h_full().fill(rgb(tvc_rvb(ici)))
+        }));
+        let curseur = Curseur { cle: nom, nom, valeur: tvc[i], min: 0.0, max: 1.0, unite: Unite::Pourcent, repos: None }
+            .el(th, s.dedans(), move |s: &mut Etat, v: f32, fini| {
+                let mut neuve = tvc;
+                neuve[i] = v;
+                if i == 0 && tvc[1] < 0.05 {
+                    // Sur du blanc ou du noir, changer la teinte doit se voir.
+                    (neuve[1], neuve[2]) = (1.0, tvc[2].max(0.8));
+                }
+                s.tvc = neuve;
+                change(s, tvc_rvb(neuve));
+                if fini {
+                    s.film.finir();
+                }
+            });
+        col().gap(2.0).child(curseur).child(nuances)
     }))
 }
 
 pub fn champ_texte(s: &Etat, nom: &'static str, change: fn(&mut Etat, String)) -> El {
-    TextArea::new(&s.texte).label(nom).width(Some(DEDANS)).auto_grow(2, 4)
+    TextArea::new(&s.texte).label(nom).width(Some(s.dedans())).auto_grow(2, 4)
         .on_edit(|s: &mut Etat| &mut s.texte)
         .on_change(move |s: &mut Etat, _| change(s, s.texte.text.clone()))
         .build(&s.theme.kit)
@@ -325,13 +420,13 @@ fn reglages_titre(s: &Etat, t: &Titre, c: El) -> El {
             s.montrer_titre();
         })
     }));
-    let couleurs = couleurs(th, t.couleur, |s, rvb| s.modifier_titre("couleur", |t| t.couleur = rvb));
+    let couleurs = couleurs(s, t.couleur, None, |s, rvb| s.modifier_titre("couleur", |t| t.couleur = rvb));
     let texte = champ_texte(s, "Texte du titre", |s, texte| s.modifier_titre("texte", |t| t.texte = texte));
     let c = c.child(grand_titre(th, "Titre"))
         .child(bloc("Texte", texte))
         .child(bloc("Animation", animations))
         .child(bouton("titre/revoir", Some(&ic::LIRE), "Revoir l'animation").el(th, |s: &mut Etat| s.montrer_titre()))
-        .child(bloc("Couleur", couleurs))
+        .child(couleurs)
         .child(bouton("titre/avance", Some(if s.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.avance = !s.avance));
     if !s.avance {
         return c;
@@ -343,7 +438,7 @@ fn reglages_titre(s: &Etat, t: &Titre, c: El) -> El {
         })
     }));
     let reglage = |cle: &'static str, nom: &'static str, valeur: f32, min: f32, max: f32, f: fn(&mut Titre, f32)| {
-        Curseur { cle, nom, valeur, min, max, unite: Unite::Pourcent, repos: None }.el(th, DEDANS, move |s: &mut Etat, v, fini| {
+        Curseur { cle, nom, valeur, min, max, unite: Unite::Pourcent, repos: None }.el(th, s.dedans(), move |s: &mut Etat, v, fini| {
             s.modifier_titre(cle, |t| f(t, v));
             if fini {
                 s.film.finir();
@@ -354,6 +449,13 @@ fn reglages_titre(s: &Etat, t: &Titre, c: El) -> El {
         .child(reglage("titre/taille", "Taille du texte", t.taille, 0.03, 0.4, |t, v| t.taille = v))
         .child(reglage("titre/x", "Position de gauche à droite", t.position.0, 0.0, 1.0, |t, v| t.position.0 = v))
         .child(reglage("titre/y", "Position de haut en bas", t.position.1, 0.0, 1.0, |t, v| t.position.1 = v))
+}
+
+impl Etat {
+    /// Largeur utile de la colonne de droite.
+    pub fn dedans(&self) -> f32 {
+        self.cotes.get().1 - MARGES
+    }
 }
 
 pub fn rgb([r, v, b]: [u8; 3]) -> Color {
@@ -389,6 +491,14 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
         Fenetre::Renommer => ("Nom du film", col().gap(14.0)
             .child(TextArea::new(&s.texte).label("Nom du film").width(Some(480.0)).auto_grow(1, 1).on_edit(|s: &mut Etat| &mut s.texte).build(&th.kit))
             .child(row().child(bouton("renommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.renommer())))),
+        Fenetre::Jeter(nom) => {
+            let n = nom.clone();
+            ("Supprimer ce film ?", col().gap(14.0)
+                .child(phrase(format!("« {nom} » disparaîtra de la liste. Vos vidéos et vos photos d'origine restent sur le PC.")))
+                .child(row().gap(8.0)
+                    .child(bouton("jeter/oui", Some(&ic::CORBEILLE), "Supprimer").allure(Allure::Exporter).el(th, move |s: &mut Etat| s.jeter(&n)))
+                    .child(bouton("jeter/non", None, "Garder").el(th, |s: &mut Etat| s.fenetre = None))))
+        }
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
             .child(phrase("1. Importez vos vidéos et vos photos : elles se suivent toutes seules.".into()))

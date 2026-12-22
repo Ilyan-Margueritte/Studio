@@ -16,7 +16,7 @@ use std::cell::RefCell;
 const POIGNEE: f32 = 12.0;
 /// Distance entre le bord du calque et la poignée qui tourne.
 const TIGE: f32 = 28.0;
-/// À cette distance du milieu de l'image, en points, un calque s'y colle.
+/// À cette distance d'un point d'ancrage, en points, un calque s'y colle.
 const COLLE: f32 = 8.0;
 /// Images montrées avant et après un effet qu'on revoit.
 const AUTOUR: Images = 12;
@@ -27,8 +27,11 @@ pub struct Motion {
     /// Où la souris emmène cette image clé.
     vers: Option<Images>,
     geste: Option<Geste>,
-    /// Le calque tenu est au milieu de l'image, en largeur et en hauteur.
-    milieu: [bool; 2],
+    /// Où le calque tenu vient de se coller, en part de la largeur et de la hauteur.
+    guides: [Option<f64>; 2],
+    /// Losange de couleur choisi, et son moment quand on l'attrape.
+    pub teinte: Option<usize>,
+    teinte_de: Images,
     pub moment: Moment,
     /// Poignée de la courbe tenue à la souris : la première ou la seconde.
     seconde: Option<bool>,
@@ -38,7 +41,7 @@ pub struct Motion {
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { cle: None, vers: None, geste: None, milieu: [false; 2], moment: Moment::Entree, seconde: None, moteur: RefCell::default() }
+        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, seconde: None, moteur: RefCell::default() }
     }
 }
 
@@ -59,6 +62,8 @@ enum Quoi {
 struct Geste {
     quoi: Quoi,
     bouge: bool,
+    /// Moitiés de la largeur et de la hauteur du calque, en points, au départ.
+    demi: [f32; 2],
 }
 
 /// La souris sur l'image, dans une zone de `w` sur `h` points.
@@ -127,6 +132,13 @@ fn oter_cle(c: &mut Calque, p: Propriete, t: Images) {
     }
 }
 
+fn oter_couleur(c: &mut Calque, i: usize) {
+    let otee = c.couleurs.remove(i);
+    if c.couleurs.is_empty() {
+        c.couleur = otee.couleur;
+    }
+}
+
 impl Etat {
     pub fn ouvrir_page(&mut self, p: Page) {
         if p != self.page {
@@ -149,6 +161,30 @@ impl Etat {
         (self.page, self.scene) = (Page::Motion, Some(id));
         self.voir_tout();
         self.aller(self.position);
+    }
+
+    pub fn supprimer_scene(&mut self) {
+        let Some(id) = self.scene else { return };
+        self.jouer(false);
+        self.choisir(None);
+        // Celle d'à côté prend sa place.
+        let toutes: Vec<_> = self.projet().scenes.iter().map(|s| s.id).collect();
+        let i = toutes.iter().position(|s| *s == id).unwrap_or(0);
+        let voisine = toutes.get(i + 1).or(i.checked_sub(1).and_then(|i| toutes.get(i))).copied();
+        self.agir(Action::Supprimer { id });
+        match voisine {
+            Some(v) => self.ouvrir_scene(v),
+            None => self.voir_tout(),
+        }
+        self.dire("La scène est supprimée. « Annuler » la remet.");
+    }
+
+    pub fn dupliquer_scene(&mut self) {
+        if let Some(id) = self.scene
+            && let Some(neuve) = self.agir(Action::Dupliquer { id })
+        {
+            self.ouvrir_scene(neuve);
+        }
     }
 
     pub fn nouvelle_scene(&mut self) {
@@ -222,6 +258,15 @@ impl Etat {
     }
 
     pub fn enlever_cle(&mut self) {
+        if let Some(i) = self.motion.teinte.take() {
+            self.modifier_calque("losange", |c| {
+                if i < c.couleurs.len() {
+                    oter_couleur(c, i);
+                }
+            });
+            self.film.finir();
+            return;
+        }
         if let Some((p, t)) = self.motion.cle.take() {
             self.modifier_calque("losange", |c| oter_cle(c, p, t));
             self.film.finir();
@@ -259,6 +304,29 @@ impl Etat {
         (coins, [ix + c.x.a(t) as f32 * il, iy + c.y.a(t) as f32 * ih])
     }
 
+    /// Gauche, haut, droite et bas d'un calque, en part de l'image.
+    fn boite(&self, c: &Calque) -> [f64; 4] {
+        self.cadre(c).into_iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, (x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
+    }
+
+    /// Les autres calques qu'on voit en ce moment dans la scène.
+    fn voisins(&self, id: Id) -> impl Iterator<Item = &Calque> {
+        self.projet().calques.iter().filter(move |c| {
+            c.id != id && c.visible && Some(c.scene) == self.scene && (c.debut..c.debut + c.duree).contains(&self.position)
+        })
+    }
+
+    /// Points d'ancrage en largeur et en hauteur : bords et milieux de l'image et des autres calques.
+    fn ancres(&self, id: Id) -> [Vec<f64>; 2] {
+        let mut a = [vec![0.5, 0.0, 1.0], vec![0.5, 0.0, 1.0]];
+        for b in self.voisins(id).map(|c| self.boite(c)) {
+            for i in 0..2 {
+                a[i].extend([(b[i] + b[i + 2]) / 2.0, b[i], b[i + 2]]);
+            }
+        }
+        a
+    }
+
     fn poignee_sous(&self, d: Souris) -> Option<(Poignee, [f32; 2])> {
         let c = self.calque_choisi()?;
         let (q, centre) = self.coins(c, d.w, d.h);
@@ -287,6 +355,9 @@ impl Etat {
                 }
                 self.motion.geste = self.calque_choisi().map(|c| {
                     let t = self.moment(c);
+                    let q = self.coins(c, d.w, d.h).0;
+                    let cote = |a: usize, b: usize| (q[a][0] - q[b][0]).hypot(q[a][1] - q[b][1]) / 2.0;
+                    let demi = [cote(0, 1), cote(1, 2)];
                     let (taille, large, rotation) = (c.taille.a(t), c.largeur.a(t), c.rotation.a(t));
                     let quoi = match tenue {
                         None => Quoi::Deplacer { x: c.x.a(t), y: c.y.a(t) },
@@ -300,7 +371,7 @@ impl Etat {
                             }
                         }
                     };
-                    Geste { quoi, bouge: false }
+                    Geste { quoi, bouge: false, demi }
                 });
             }
             Phase::Move => {
@@ -308,32 +379,60 @@ impl Etat {
                 let Some(c) = self.calque_choisi() else { return };
                 let (t, centre) = (self.moment(c), self.coins(c, d.w, d.h).1);
                 let [u, v] = local(d, centre, c.rotation.a(t));
-                let (_, _, il, ih) = self.cadre_image(d.w, d.h);
+                let (ix, iy, il, ih) = self.cadre_image(d.w, d.h);
                 g.bouge = true;
                 self.motion.geste = Some(g);
+                let ancres = if self.aimant { self.ancres(c.id) } else { [vec![], vec![]] };
+                let (boite, ici) = (self.boite(c), [c.x.a(t), c.y.a(t)]);
+                // Un calque penché n'a pas de bord à coller.
+                let droit = c.rotation.a(t).rem_euclid(360.0) == 0.0;
+                // Fait tomber un bord sur un point d'ancrage : la nouvelle échelle, et où il s'est collé.
+                let etirer = |axe: usize, sens: f32, fois: f32| {
+                    let (debut, cote) = [(ix, il), (iy, ih)][axe];
+                    let bord = centre[axe] + sens.signum() * g.demi[axe] * fois;
+                    let proche = ancres[axe].iter().map(|a| (*a, debut + *a as f32 * cote)).min_by(|a, b| (a.1 - bord).abs().total_cmp(&(b.1 - bord).abs()));
+                    match proche.filter(|p| droit && (p.1 - bord).abs() < COLLE && (p.1 - centre[axe]).abs() > 2.0 && g.demi[axe] > 1.0) {
+                        Some((a, x)) => ((x - centre[axe]).abs() / g.demi[axe], Some(a)),
+                        None => (fois, None),
+                    }
+                };
                 match g.quoi {
                     Quoi::Deplacer { x, y } => {
-                        let vise = [(x, d.dx, il), (y, d.dy, ih)].map(|(depart, tire, cote)| {
+                        let vise: [_; 2] = std::array::from_fn(|i| {
+                            let (depart, tire, cote) = [(x, d.dx, il), (y, d.dy, ih)][i];
                             let v = depart + f64::from(tire / cote);
-                            let colle = (v - 0.5).abs() * f64::from(cote) < f64::from(COLLE);
-                            (if colle { 0.5 } else { v }, colle)
+                            // Son milieu d'abord, puis ses deux bords.
+                            let points = [0.0, boite[i] - ici[i], boite[i + 2] - ici[i]];
+                            points.iter().flat_map(|p| ancres[i].iter().map(move |a| (a - p, Some(*a))))
+                                .min_by(|a, b| (a.0 - v).abs().total_cmp(&(b.0 - v).abs()))
+                                .filter(|p| (p.0 - v).abs() * f64::from(cote) < f64::from(COLLE))
+                                .unwrap_or((v, None))
                         });
-                        self.motion.milieu = vise.map(|v| v.1);
+                        self.motion.guides = vise.map(|v| v.1);
                         self.modifier_calque("souris", |c| {
                             mettre(c, Propriete::X, t, vise[0].0);
                             mettre(c, Propriete::Y, t, vise[1].0);
                         });
                     }
                     Quoi::Agrandir { taille, distance } => {
-                        let fois = f64::from((d.x - centre[0]).hypot(d.y - centre[1]) / distance);
+                        let fois = (d.x - centre[0]).hypot(d.y - centre[1]) / distance;
+                        let (a, b) = (etirer(0, u, fois), etirer(1, v, fois));
+                        // Un seul des deux bords se colle : le plus proche.
+                        let en_large = a.1.is_some() && (b.1.is_none() || (a.0 - fois).abs() <= (b.0 - fois).abs());
+                        let fois = f64::from(if en_large { a.0 } else { b.0 });
+                        self.motion.guides = if en_large { [a.1, None] } else { [None, b.1] };
                         self.modifier_calque("coin", |c| mettre(c, Propriete::Taille, t, (taille * fois).max(0.02)));
                     }
                     Quoi::Elargir { large, distance } => {
-                        self.modifier_calque("largeur", |c| mettre(c, Propriete::Largeur, t, large * f64::from(u.abs() / distance)));
+                        let (fois, guide) = etirer(0, u, u.abs() / distance);
+                        self.motion.guides = [guide, None];
+                        self.modifier_calque("largeur", |c| mettre(c, Propriete::Largeur, t, large * f64::from(fois)));
                     }
                     Quoi::Allonger { taille, large, distance } => {
                         // La taille est une hauteur : l'étirement compense pour garder la largeur.
-                        let fois = f64::from(v.abs() / distance).clamp(0.02 / taille.max(0.02), 5.0 / taille.max(0.02));
+                        let (fois, guide) = etirer(1, v, v.abs() / distance);
+                        self.motion.guides = [None, guide];
+                        let fois = f64::from(fois).clamp(0.02 / taille.max(0.02), 5.0 / taille.max(0.02));
                         self.modifier_calque("hauteur", |c| {
                             mettre(c, Propriete::Taille, t, taille * fois);
                             mettre(c, Propriete::Largeur, t, large / fois);
@@ -347,7 +446,7 @@ impl Etat {
                 }
             }
             Phase::Up => {
-                self.motion.milieu = [false; 2];
+                self.motion.guides = [None; 2];
                 let bouge = self.motion.geste.take().is_some_and(|g| g.bouge);
                 self.film.finir();
                 if bouge && d.annule {
@@ -361,7 +460,7 @@ impl Etat {
         match d.phase {
             Phase::Down => {
                 let Some(debut) = self.calque_choisi().filter(|c| c.id == id).map(|c| c.debut) else { return };
-                self.motion.cle = Some((p, t));
+                (self.motion.cle, self.motion.teinte) = (Some((p, t)), None);
                 self.motion.vers = Some(t);
                 self.jouer(false);
                 self.aller(debut + t);
@@ -374,10 +473,15 @@ impl Etat {
                 let bas = i.checked_sub(1).map_or(0, |i| cles[i].t as Images + 1);
                 let haut = cles.get(i + 1).map_or(c.duree - 1, |k| k.t as Images - 1).max(bas);
                 let vise = (t as f32 + d.dx / self.echelle).round().max(0.0) as Images;
-                self.motion.vers = Some(vise.clamp(bas, haut));
+                let debut = c.debut;
+                let ailleurs = self.reperes(None).into_iter().filter(|r| *r != debut + t && *r >= debut);
+                let colle = self.repere_pres(debut + vise, ailleurs).map(|r| r - debut).filter(|r| (bas..=haut).contains(r));
+                self.guide = colle.map(|c| debut + c);
+                self.motion.vers = Some(colle.unwrap_or(vise.clamp(bas, haut)));
             }
             Phase::Move => {}
             Phase::Up => {
+                self.guide = None;
                 let Some(vers) = self.motion.vers.take().filter(|v| *v != t && !d.cancelled()) else { return };
                 self.modifier_calque("losange", |c| {
                     if let Some(i) = cle_a(c, p, t) {
@@ -388,6 +492,42 @@ impl Etat {
                 self.motion.cle = Some((p, vers));
                 if let Some(debut) = self.calque_choisi().map(|c| c.debut) {
                     self.aller(debut + vers);
+                }
+            }
+        }
+    }
+}
+
+impl Etat {
+    /// Le losange de couleur `i` suit la souris, entre ses voisins.
+    fn tirer_teinte(&mut self, d: &Drag, i: usize) {
+        let Some(c) = self.calque_choisi() else { return };
+        let Some(ici) = c.couleurs.get(i).map(|k| k.t) else { return };
+        let debut = c.debut;
+        match d.phase {
+            Phase::Down => {
+                (self.motion.cle, self.motion.teinte, self.motion.teinte_de) = (None, Some(i), ici);
+                self.jouer(false);
+                self.aller(debut + ici);
+            }
+            Phase::Move if d.dx.abs() > 4.0 || ici != self.motion.teinte_de => {
+                let bas = i.checked_sub(1).map_or(0, |i| c.couleurs[i].t + 1);
+                let haut = c.couleurs.get(i + 1).map_or(c.duree - 1, |k| k.t - 1).max(bas);
+                let vise = (self.motion.teinte_de as f32 + d.dx / self.echelle).round().max(0.0) as Images;
+                let ailleurs = self.reperes(None).into_iter().filter(|r| *r != debut + ici && *r >= debut);
+                let colle = self.repere_pres(debut + vise, ailleurs).map(|r| r - debut).filter(|r| (bas..=haut).contains(r));
+                self.guide = colle.map(|c| debut + c);
+                let t = colle.unwrap_or(vise.clamp(bas, haut));
+                self.modifier_calque("teinte", |c| c.couleurs[i].t = t);
+            }
+            Phase::Move => {}
+            Phase::Up => {
+                self.guide = None;
+                self.film.finir();
+                if d.cancelled() && ici != self.motion.teinte_de {
+                    self.annuler();
+                } else {
+                    self.aller(debut + ici);
                 }
             }
         }
@@ -436,11 +576,20 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
     if let (Some(c), Some([l, h])) = (s.calque_choisi().filter(|_| !s.joue), cx.layout_size("ecran/zone")) {
         let blanc = Color::srgb(0xffffff);
         let (ix, iy, il, ih) = s.cadre_image(l, h);
-        if s.motion.milieu[0] {
-            forme = forme.rect([ix + il / 2.0 - 0.5, iy, 1.0, ih], th.motion);
+        if s.motion.geste.is_some_and(|g| g.bouge) {
+            for k in s.voisins(c.id) {
+                let (q, m) = s.coins(k, l, h);
+                let entre = |a: usize, b: usize| [(q[a][0] + q[b][0]) / 2.0, (q[a][1] + q[b][1]) / 2.0];
+                for [x, y] in q.into_iter().chain([m, entre(0, 1), entre(1, 2), entre(2, 3), entre(3, 0)]) {
+                    forme = forme.fill(rond(x, y, 4.5), blanc).fill(rond(x, y, 3.0), th.motion);
+                }
+            }
         }
-        if s.motion.milieu[1] {
-            forme = forme.rect([ix, iy + ih / 2.0 - 0.5, il, 1.0], th.motion);
+        if let Some(x) = s.motion.guides[0] {
+            forme = forme.rect([ix + il * x as f32 - 1.0, iy, 2.0, ih], th.motion);
+        }
+        if let Some(y) = s.motion.guides[1] {
+            forme = forme.rect([ix, iy + ih * y as f32 - 1.0, il, 2.0], th.motion);
         }
         forme = chemin(c, forme, th.motion, |x, y| [ix + x as f32 * il, iy + y as f32 * ih]);
         let (q, centre) = s.coins(c, l, h);
@@ -563,5 +712,55 @@ mod tests {
         assert_eq!(c.rotation.base, 90.0);
         let c = tirer((480.0, 270.0), (600.0, 274.0));
         assert!(c.x.base > 0.6 && c.y.base == 0.5, "la hauteur reste au milieu");
+    }
+
+    #[test]
+    fn un_calque_se_colle_aux_autres() {
+        let mut s = etat();
+        let premier = s.choix;
+        s.modifier_calque("x", |c| c.x.base = 0.25);
+        s.ajouter_calque(Forme::Rond);
+        assert_ne!(s.choix, premier);
+        // Le carré va de 132 à 348 points. Le rond, au milieu, fait 216 : son bord gauche vise le bord droit du carré.
+        let tirer = |s: &mut Etat, dx: f32| {
+            s.tirer(souris(Phase::Down, (480.0, 270.0), (0.0, 0.0)));
+            s.tirer(souris(Phase::Move, (480.0 + dx, 270.0), (dx, 0.0)));
+            let guide = s.motion.guides[0];
+            s.tirer(souris(Phase::Up, (480.0 + dx, 270.0), (dx, 0.0)));
+            (s.calque_choisi().unwrap().x.base * 960.0, guide.map(|g| g * 960.0))
+        };
+        let (x, guide) = tirer(&mut s, -20.0);
+        assert!((x - 456.0).abs() < 0.5 && guide.is_some_and(|g| (g - 348.0).abs() < 0.5), "{x} {guide:?}");
+        s.annuler();
+        s.aimant = false;
+        let (x, guide) = tirer(&mut s, -20.0);
+        assert!((x - 460.0).abs() < 0.5 && guide.is_none(), "{x}");
+    }
+
+    #[test]
+    fn supprimer_une_scene_ouvre_sa_voisine() {
+        let mut s = etat();
+        s.ouvrir_page(Page::Motion);
+        let premiere = s.scene;
+        s.nouvelle_scene();
+        assert_ne!(s.scene, premiere);
+        s.supprimer_scene();
+        assert_eq!((s.scene, s.projet().scenes.len(), s.projet().calques.len()), (premiere, 1, 1));
+        s.supprimer_scene();
+        assert!(s.scene.is_none() && s.projet().calques.is_empty());
+        s.annuler();
+        assert_eq!((s.scene, s.projet().calques.len()), (premiere, 1), "elle revient");
+    }
+
+    #[test]
+    fn supprimer_un_losange_de_couleur_garde_le_calque() {
+        let mut s = etat();
+        s.modifier_calque("c", |c| { c.poser_couleur(0, [1, 2, 3]); c.poser_couleur(30, [4, 5, 6]) });
+        for reste in [1, 0] {
+            s.motion.teinte = Some(0);
+            s.enlever_cle();
+            assert_eq!(s.calque_choisi().unwrap().couleurs.len(), reste);
+        }
+        assert_eq!(s.calque_choisi().unwrap().couleur, [4, 5, 6]);
     }
 }

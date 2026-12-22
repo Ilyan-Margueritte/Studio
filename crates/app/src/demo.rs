@@ -53,6 +53,28 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         motion(s);
         s.choisir(s.projet().calques.last().map(|c| c.id));
         s.motion.moment = Moment::Sortie;
+        s.palette = true;
+        s.modifier_calque("démo", |c| {
+            c.poser_couleur(20, [23, 24, 28]);
+            c.poser_couleur(90, [124, 77, 220]);
+        });
+        s.motion.teinte = Some(1);
+        s.position = 90;
+        s.guide = Some(90);
+    }),
+    ("grand", |s| {
+        motion(s);
+        s.gouts = crate::dossier::Gouts { gauche: 360.0, droite: 380.0, bas: 1.3, sombre: true };
+    }),
+    ("montage-grand", |s| {
+        montage(s);
+        s.gouts.bas = 1.4;
+    }),
+    ("jeter", |s| {
+        s.accueil = true;
+        s.films.push("Film 3".into());
+        s.jete = Some((Default::default(), "Vieil essai".into()));
+        s.fenetre = Some(Fenetre::Jeter("Film 3".into()));
     }),
     ("scene", |s| {
         montage(s);

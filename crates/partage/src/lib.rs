@@ -18,7 +18,7 @@ pub fn donnees() -> &'static Path {
             .or_else(|| var("LOCALAPPDATA").map(|d| d.join("Studio")))
             .or_else(|| var("HOME").map(|d| d.join(".local/share/Studio")))
             .unwrap_or_else(|| std::env::temp_dir().join("Studio"));
-        for sous in ["films", "copies"] {
+        for sous in ["films", "copies", "corbeille"] {
             let _ = std::fs::create_dir_all(d.join(sous));
         }
         d
@@ -37,6 +37,27 @@ pub fn films() -> Vec<String> {
         .collect();
     v.sort();
     v.into_iter().rev().map(|(_, n)| n).collect()
+}
+
+/// Met un film dans la corbeille de Studio. Rend le chemin où il attend.
+// shortcut: la corbeille n'est jamais vidée ; un film pèse quelques Ko, un ménage n'est pas encore utile.
+pub fn jeter(nom: &str) -> Result<PathBuf, String> {
+    let film = chemin(nom);
+    let Some(_verrou) = Verrou::prendre(&film).map_err(|e| e.to_string())? else {
+        return Err("Ce film est ouvert dans un autre programme.".into());
+    };
+    let quand = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis());
+    let jete = donnees().join("corbeille").join(format!("{nom} {quand}.json"));
+    std::fs::rename(&film, &jete).map_err(|e| e.to_string())?;
+    Ok(jete)
+}
+
+/// Remet un film jeté, sauf si son nom a été repris entre-temps.
+pub fn reprendre(jete: &Path, nom: &str) -> Result<(), String> {
+    if chemin(nom).exists() {
+        return Err("Un autre film porte maintenant ce nom.".into());
+    }
+    std::fs::rename(jete, chemin(nom)).map_err(|e| e.to_string())
 }
 
 /// Écrit à côté puis remplace : une coupure de courant laisse toujours une version entière.

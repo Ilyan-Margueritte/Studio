@@ -4,6 +4,7 @@ use crate::etat::{Etat, Glisse, Prise, nom};
 use crate::icones as ic;
 use crate::motion::nom_calque;
 use crate::theme::{Theme, appuyable, bouton, mot, temps};
+use crate::vue::part_du_bas;
 use projet::{Action, Genre, Id, Images, Piste, StyleTitre};
 use rune::{Cursor, Cx, Drag, El, Phase, Shape, SurfaceFit, Tx, WheelEvent, col, el, icon, row, spacer};
 
@@ -32,9 +33,12 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let petit = cx.window_size().1 < 640.0;
     *s.ecran.borrow_mut() = format!("{:?} points", cx.window_size());
     let (hv, hs) = if petit { (50.0, 32.0) } else { (66.0, 40.0) };
+    let souple = 34.0 * (titres.1 + scenes.1) as f32 + hv + hs * (sons.1 + musique.1) as f32;
+    let f = part_du_bas(s, cx, 54.0 + REGLE + ECART * 6.0 + 12.0, souple);
+    let (h, hv, hs) = (34.0 * f, hv * f, hs * f);
     let pistes = [
-        (Piste::Titres, "Titres", 34.0, th.titre, &ic::TEXTE, titres.1),
-        (Piste::Motion, "Motion", 34.0, th.motion, &ic::ANIMATION, scenes.1),
+        (Piste::Titres, "Titres", h, th.titre, &ic::TEXTE, titres.1),
+        (Piste::Motion, "Motion", h, th.motion, &ic::ANIMATION, scenes.1),
         (Piste::Video, "Vidéo", hv, th.encre, &ic::FILM, 1),
         (Piste::Sons, "Sons", hs, th.son, &ic::SON, sons.1),
         (Piste::Musique, "Musique", hs, th.musique, &ic::MUSIQUE, musique.1),
@@ -124,12 +128,13 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
                             s.choisir(None);
                         }
                     }
-                    s.aller(s.image_a(d.x));
+                    s.tirer_la_tete(d.x);
                 })
                 .child(regle(s)),
         )
         .children(clips)
         .children(voiles)
+        .children(guide(s, y))
         .child(
             el().key("timeline/tete").absolute(0.0, 0.0).size(2.0, y).fill(th.tete).live_offset(&s.tete)
                 .child(row().absolute(2.0, 0.0).h(20.0).px(6.0).items_center().fill(th.tete)
@@ -142,6 +147,11 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         .fill(th.timeline)
         .child(outils(s, cx.window_size().0 >= 1100.0))
         .child(row().w_full().px(12.0).pb(12.0).gap(ECART).child(noms.shrink_by(0.0)).child(zone))
+}
+
+/// Trait à l'endroit où ce qu'on tient vient de se coller.
+pub fn guide(s: &Etat, h: f32) -> Option<El> {
+    s.guide.map(|t| el().absolute(s.x(t), 0.0).size(2.0, h).fill(s.theme.motion))
 }
 
 fn cle(id: Id) -> String {

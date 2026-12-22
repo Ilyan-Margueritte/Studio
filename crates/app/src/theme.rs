@@ -171,6 +171,25 @@ pub fn aimanter(degres: f64) -> f64 {
     if (degres - rond).abs() <= 5.0 { rond } else { degres }
 }
 
+/// Teinte, vivacité et clarté, de 0 à 1, vers rouge, vert, bleu.
+pub fn tvc_rvb([t, v, c]: [f32; 3]) -> [u8; 3] {
+    [5.0, 3.0, 1.0].map(|n| {
+        let k = (n + t * 6.0) % 6.0;
+        ((c - c * v * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u8
+    })
+}
+
+pub fn rvb_tvc(rvb: [u8; 3]) -> [f32; 3] {
+    let [r, v, b] = rvb.map(|x| f32::from(x) / 255.0);
+    let (haut, bas) = (r.max(v).max(b), r.min(v).min(b));
+    let d = haut - bas;
+    if d == 0.0 {
+        return [0.0, 0.0, haut];
+    }
+    let t = if haut == r { (v - b) / d } else if haut == v { 2.0 + (b - r) / d } else { 4.0 + (r - v) / d };
+    [(t / 6.0).rem_euclid(1.0), d / haut, haut]
+}
+
 impl Curseur<'_> {
     pub fn el<S: 'static>(self, th: &Theme, large: f32, change: impl Fn(&mut S, f32, bool) + Clone + 'static) -> El {
         const POIGNEE: f32 = 16.0;
@@ -226,6 +245,13 @@ mod tests {
     #[test]
     fn la_rotation_colle_aux_angles_ronds() {
         assert_eq!([3.0, -4.0, 12.0, 47.0, 176.0, -91.0].map(super::aimanter), [0.0, 0.0, 12.0, 45.0, 180.0, -90.0]);
+    }
+
+    #[test]
+    fn les_couleurs_font_l_aller_retour() {
+        for c in [[255, 255, 255], [0, 0, 0], [249, 200, 14], [75, 123, 255], [24, 168, 119], [244, 154, 193]] {
+            assert_eq!(super::tvc_rvb(super::rvb_tvc(c)), c);
+        }
     }
 
     #[test]

@@ -70,7 +70,7 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
         _ if e.is_command('i') => s.demander_fichiers(projet::Piste::Video, tx),
         Key::Text(t) if t == " " => s.jouer(!s.joue),
         // Sur la page Motion, rien ne doit toucher à un clip qu'on ne voit pas.
-        Key::Delete | Key::Backspace if s.page == Page::Motion && s.motion.cle.is_some() => s.enlever_cle(),
+        Key::Delete | Key::Backspace if s.page == Page::Motion && (s.motion.cle.is_some() || s.motion.teinte.is_some()) => s.enlever_cle(),
         Key::Text(t) if s.page == Page::Montage && t.eq_ignore_ascii_case("c") => s.couper(),
         Key::Delete | Key::Backspace => s.supprimer(),
         Key::Left => s.aller(s.position.saturating_sub(pas)),

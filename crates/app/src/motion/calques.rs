@@ -5,8 +5,8 @@ use super::{cle_a, losange, nom, nom_calque};
 use crate::etat::Etat;
 use crate::icones as ic;
 use crate::theme::{Allure, appuyable, bouton, mot, temps};
-use crate::timeline::{REGLE, clip, regle};
-use crate::vue::{DEDANS, DROITE, grand_titre};
+use crate::timeline::{REGLE, clip, guide, regle};
+use crate::vue::{grand_titre, part_du_bas, rgb};
 use anim::Courbe;
 use projet::{Action, Calque, Forme, Images, Propriete};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, Shape, WheelEvent, col, el, icon, row, spacer};
@@ -21,7 +21,8 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         s.largeur.set(l.max(100.0));
     }
     *s.ecran.borrow_mut() = format!("{:?} points", cx.window_size());
-    let haut = (cx.window_size().1 * 0.4).clamp(200.0, 310.0);
+    let normal = (cx.window_size().1 * 0.4).clamp(200.0, 310.0);
+    let haut = normal * part_du_bas(s, cx, 0.0, normal);
 
     let mut noms = col().w(NOMS).shrink_by(0.0);
     let mut fonds = col().absolute(0.0, 0.0).w_full();
@@ -32,7 +33,7 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         noms = noms.child(entete(s, k, choisi));
         fonds = fonds.child(el().w_full().h(RANGEE).pb(1.0).child(el().w_full().h(RANGEE - 1.0).fill(th.piste)));
         let (d, l) = s.place(k.id, k.debut, k.duree);
-        let [r, v, b] = if k.forme == Forme::Image { [0.0; 3] } else { k.couleur.map(f32::from) };
+        let [r, v, b] = if k.forme == Forme::Image { [0.0; 3] } else { k.teinte(0).map(f32::from) };
         let encre = Color::srgb(if r * 0.3 + v * 0.59 + b * 0.11 > 110.0 { 0x17181c } else { 0xffffff });
         let barre = clip(s, k.id, d, l, (y, RANGEE), teinte(k, Color::srgb(0x505764)), encre, nom_calque(k), Some(zones(s, k, l)));
         dessus.push(if k.visible { barre } else { barre.opacity(0.4) });
@@ -44,6 +45,12 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
             noms = noms.child(row().w_full().h(LIGNE).pl(46.0).items_center().child(mot(nom(p), 14.0, 500.0, th.attenue)));
             fonds = fonds.child(el().w_full().h(LIGNE).child(el().absolute(0.0, LIGNE - 1.0).w_full().h(1.0).fill(th.ligne)));
             dessus.extend(cles(s, k, p, d, y));
+            y += LIGNE;
+        }
+        if k.forme != Forme::Image {
+            noms = noms.child(row().w_full().h(LIGNE).pl(46.0).items_center().child(mot("Couleur", 14.0, 500.0, th.attenue)));
+            fonds = fonds.child(el().w_full().h(LIGNE).child(el().absolute(0.0, LIGNE - 1.0).w_full().h(1.0).fill(th.ligne)));
+            dessus.extend(teintes(s, k, d, y));
             y += LIGNE;
         }
     }
@@ -66,7 +73,7 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         if d.phase == Phase::Down {
             s.jouer(false);
         }
-        s.aller(s.image_a(d.x));
+        s.tirer_la_tete(d.x);
     };
     let regle = row().w_full().h(REGLE).shrink_by(0.0).child(el().w(NOMS).shrink_by(0.0)).child(
         el().key("motion/regle").grow(1.0).min_w(0.0).h(REGLE).clip_soft(0.0).cursor(Cursor::Pointer).on_wheel(roue).on_drag(aller)
@@ -80,9 +87,10 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         .child(fonds)
         .child(el().key("motion/fond").absolute(0.0, 0.0).w_full().h(h).cursor(Cursor::Pointer).on_drag(aller))
         .children(dessus)
+        .children(guide(s, h))
         .child(el().absolute(0.0, 0.0).size(2.0, h).fill(th.tete).live_offset(&s.tete));
     let outils = row().w_full().h(54.0).shrink_by(0.0).gap(8.0).items_center()
-        .child(scenes(s))
+        .child(scenes(s, cx.window_size().0 - s.cotes.get().1 >= 1000.0))
         .child(spacer())
         .child(bouton("motion/derriere", Some(if s.derriere { &ic::OEIL } else { &ic::OEIL_BARRE }), if cx.window_size().0 >= 1200.0 { "Film derrière" } else { "" })
             .aide("Montrer le film derrière la scène")
@@ -91,6 +99,8 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
                 s.aller(s.position);
             })
             .checked(s.derriere))
+        .child(bouton("motion/aimant", Some(&ic::AIMANT), "").aide("Aimant : coller aux autres calques et aux losanges").fort_si(s.aimant)
+            .el(th, |s: &mut Etat| s.aimant = !s.aimant).checked(s.aimant))
         .child(bouton("motion/large", Some(&ic::ZOOM_MOINS), "").aide("Voir plus large").el(th, |s: &mut Etat| s.zoomer(0.7)))
         .child(bouton("motion/pres", Some(&ic::ZOOM_PLUS), "").aide("Voir de plus près").el(th, |s: &mut Etat| s.zoomer(1.4)))
         .child(bouton("motion/tout", None, "Tout voir").el(th, |s: &mut Etat| s.voir_tout()));
@@ -104,7 +114,7 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
 }
 
 /// Passer d'une scène à l'autre, en ajouter une.
-fn scenes(s: &Etat) -> El {
+fn scenes(s: &Etat, large: bool) -> El {
     let th = &s.theme;
     let toutes: Vec<_> = s.projet().scenes.iter().map(|x| x.id).collect();
     let ici = toutes.iter().position(|x| Some(*x) == s.scene);
@@ -126,10 +136,17 @@ fn scenes(s: &Etat) -> El {
     if toutes.len() > 1 {
         r = r.child(aller("scene/apres", &ic::DROITE, "Scène suivante", apres));
     }
-    r.child(bouton("scene/neuve", Some(&ic::PLUS), "Nouvelle scène").el(th, |s: &mut Etat| s.nouvelle_scene()))
+    r = r.child(bouton("scene/neuve", Some(&ic::PLUS), if large { "Nouvelle scène" } else { "" }).aide("Nouvelle scène").el(th, |s: &mut Etat| s.nouvelle_scene()));
+    if ici.is_some() && large {
+        r = r.child(bouton("scene/dupliquer", Some(&ic::COPIER), "").aide("Dupliquer cette scène").el(th, |s: &mut Etat| s.dupliquer_scene()));
+    }
+    if ici.is_some() {
+        r = r.child(bouton("scene/supprimer", Some(&ic::CORBEILLE), "").aide("Supprimer cette scène").el(th, |s: &mut Etat| s.supprimer_scene()));
+    }
+    r
 }
 
-/// En bas de la barre : la place de l'entrée et de la sortie.
+/// En bas de la barre : la place de l'entrée et de la sortie, et ses losanges quand il n'est pas déplié.
 fn zones(s: &Etat, k: &Calque, duree: Images) -> El {
     let large = |d: Images| d.min(duree / 2) as f32 * s.echelle;
     let mut forme = Shape::new();
@@ -139,7 +156,36 @@ fn zones(s: &Etat, k: &Calque, duree: Images) -> El {
     if let Some(p) = k.sortie {
         forme = forme.rect([duree as f32 * s.echelle - 1.0 - large(p.duree), RANGEE - 9.0, large(p.duree), 5.0], s.theme.motion);
     }
+    if s.choix != Some(k.id) {
+        let mut moments: Vec<_> = k.moments().filter(|t| *t < duree).collect();
+        moments.sort_unstable();
+        moments.dedup();
+        for t in moments {
+            let x = t as f32 * s.echelle;
+            forme = forme.fill(losange(x, RANGEE - 9.0, 6.0), s.theme.noir).fill(losange(x, RANGEE - 9.0, 4.5), Color::srgb(0xffffff));
+        }
+    }
     el().absolute(0.0, 0.0).w_full().h_full().shape(forme)
+}
+
+/// Les losanges de couleur, chacun rempli de sa couleur.
+fn teintes(s: &Etat, k: &Calque, debut: Images, y: f32) -> Vec<El> {
+    let th = &s.theme;
+    let mut r = vec![];
+    if let [a, .., b] = k.couleurs.as_slice() {
+        let (a, b) = (s.x(debut + a.t), s.x(debut + b.t));
+        r.push(el().absolute(a, y + LIGNE / 2.0 - 1.0).size((b - a).max(0.0), 2.0).fill(th.attenue));
+    }
+    r.extend(k.couleurs.iter().enumerate().map(|(i, c)| {
+        let choisie = s.motion.teinte == Some(i);
+        let dessin = Shape::new()
+            .fill(losange(11.0, LIGNE / 2.0, if choisie { 11.0 } else { 9.0 }), if choisie { th.exporter } else { th.encre })
+            .fill(losange(11.0, LIGNE / 2.0, 6.5), rgb(c.couleur));
+        el().key(format!("losange/{}/couleur/{i}", k.id)).role("button").label(format!("Couleur à {}", temps(c.t, true)))
+            .absolute((s.x(debut + c.t) - 11.0).max(-3.0), y).size(22.0, LIGNE).cursor(Cursor::Grab).shape(dessin)
+            .on_drag(move |s: &mut Etat, d: &mut Drag, _| s.tirer_teinte(d, i))
+    }));
+    r
 }
 
 fn entete(s: &Etat, k: &Calque, choisi: bool) -> El {
@@ -200,24 +246,24 @@ fn cles(s: &Etat, k: &Calque, p: Propriete, debut: Images, y: f32) -> Vec<El> {
 const HAUTEUR: f32 = 132.0;
 const DEPASSE: f32 = 0.45;
 
-fn point(x: f64, y: f64) -> [f32; 2] {
-    [10.0 + x as f32 * (DEDANS - 20.0), HAUTEUR * (1.0 + DEPASSE - y as f32) / (1.0 + 2.0 * DEPASSE)]
+fn point(l: f32, x: f64, y: f64) -> [f32; 2] {
+    [10.0 + x as f32 * (l - 20.0), HAUTEUR * (1.0 + DEPASSE - y as f32) / (1.0 + 2.0 * DEPASSE)]
 }
 
-fn valeur([x, y]: [f32; 2]) -> (f64, f64) {
+fn valeur(l: f32, [x, y]: [f32; 2]) -> (f64, f64) {
     let v = 1.0 + DEPASSE - y / HAUTEUR * (1.0 + 2.0 * DEPASSE);
-    (f64::from((x - 10.0) / (DEDANS - 20.0)).clamp(0.0, 1.0), f64::from(v.clamp(-DEPASSE, 1.0 + DEPASSE)))
+    (f64::from((x - 10.0) / (l - 20.0)).clamp(0.0, 1.0), f64::from(v.clamp(-DEPASSE, 1.0 + DEPASSE)))
 }
 
 /// Tire une des deux poignées de la courbe `i` du réglage `p`.
 fn tirer_courbe(s: &mut Etat, d: &Drag, p: Propriete, i: usize, c: Courbe) {
     if d.phase == Phase::Down {
-        let loin = |x, y| { let q = point(x, y); (q[0] - d.x).hypot(q[1] - d.y) };
+        let loin = |x, y| { let q = point(d.w, x, y); (q[0] - d.x).hypot(q[1] - d.y) };
         s.motion.seconde = Some(loin(c.2, c.3) < loin(c.0, c.1));
         return;
     }
     if d.phase == Phase::Move && let Some(seconde) = s.motion.seconde {
-        let (x, y) = valeur([d.x, d.y]);
+        let (x, y) = valeur(d.w, [d.x, d.y]);
         s.modifier_calque("courbe", |k| {
             if let Some(cle) = k.valeur_mut(p).cles.get_mut(i) {
                 let Courbe(a, b, c, d) = cle.courbe;
@@ -252,6 +298,8 @@ fn courbe(s: &Etat) -> El {
                 c.child(phrase("Avancez la barre blanche, puis changez ce réglage : un deuxième losange se pose et le calque bouge."))
             } else {
                 let actuelle = cles[i].courbe;
+                let large = s.dedans();
+                let point = |x, y| point(large, x, y);
                 let points: Vec<_> = (0..=48).map(|n| {
                     let x = f64::from(n) / 48.0;
                     point(x, actuelle.valeur(x))
@@ -260,7 +308,7 @@ fn courbe(s: &Etat) -> El {
                 let (a, b) = (point(actuelle.0, actuelle.1), point(actuelle.2, actuelle.3));
                 let carre = |[x, y]: [f32; 2]| [x - 6.0, y - 6.0, 12.0, 12.0];
                 let dessin = Shape::new()
-                    .rect([10.0, bas[1], DEDANS - 20.0, 1.0], th.ligne).rect([10.0, haut[1], DEDANS - 20.0, 1.0], th.ligne)
+                    .rect([10.0, bas[1], large - 20.0, 1.0], th.ligne).rect([10.0, haut[1], large - 20.0, 1.0], th.ligne)
                     .stroke([bas, a], 2.0, th.attenue).stroke([haut, b], 2.0, th.attenue)
                     .stroke(points, 4.0, th.exporter)
                     .rect(carre(a), th.encre).rect(carre(b), th.encre);
@@ -269,7 +317,7 @@ fn courbe(s: &Etat) -> El {
                     ("Ralentit", Courbe::SORTIE), ("Dépasse", Courbe::REBOND), ("Prend l'élan", Courbe::ELAN),
                 ];
                 c.child(el().key("motion/dessin").role("img").label("Courbe du mouvement, à tirer par ses deux carrés")
-                    .size(DEDANS, HAUTEUR).fill(th.champ).shape(dessin).cursor(Cursor::Grab).clip_soft(0.0)
+                    .size(large, HAUTEUR).fill(th.champ).shape(dessin).cursor(Cursor::Grab).clip_soft(0.0)
                     .on_drag(move |s: &mut Etat, d: &mut Drag, _| tirer_courbe(s, d, p, i, actuelle)))
                     .child(row().w_full().flex_wrap().gap(6.0).children(choix.into_iter().map(|(n, v)| {
                         bouton(n, None, n).allure(if v == actuelle { Allure::Fort } else { Allure::Normal }).el(th, move |s: &mut Etat| {
@@ -281,7 +329,7 @@ fn courbe(s: &Etat) -> El {
             c.child(bouton("losange/enlever", Some(&ic::CORBEILLE), "Enlever ce losange").el(th, |s: &mut Etat| s.enlever_cle()))
         }
     };
-    col().key("motion/courbe").w(DROITE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
+    col().key("motion/courbe").w(s.cotes.get().1).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
 }
 
 #[cfg(test)]
@@ -291,9 +339,9 @@ mod tests {
     #[test]
     fn la_souris_retrouve_le_point_de_la_courbe() {
         for (x, y) in [(0.0, 0.0), (0.3, 1.2), (1.0, 1.0)] {
-            let (a, b) = valeur(point(x, y));
+            let (a, b) = valeur(246.0, point(246.0, x, y));
             assert!((a - x).abs() < 1e-3 && (b - y).abs() < 1e-3, "{a} {b}");
         }
-        assert_eq!(valeur([-50.0, 99999.0]).0, 0.0);
+        assert_eq!(valeur(246.0, [-50.0, 99999.0]).0, 0.0);
     }
 }

@@ -1,10 +1,10 @@
 //! Les deux colonnes de la page Motion : ajouter et animer, puis régler.
 
-use super::{losange, mettre, nom, nom_calque, oter_cle, cle_a};
+use super::{cle_a, losange, mettre, nom, nom_calque, oter_cle, oter_couleur};
 use crate::etat::Etat;
 use crate::icones as ic;
 use crate::theme::{Allure, Curseur, Unite, appuyable, bouton, mot};
-use crate::vue::{DEDANS, DROITE, GAUCHE, bloc, champ_texte, couleurs, grand_titre, rgb};
+use crate::vue::{MARGES, champ_texte, couleurs, grand_titre, rgb};
 use projet::{Action, Calque, Effet, Forme, Moment, Piste, Propriete};
 use rune::{Color, El, ScrollSpec, Shape, Tx, col, el, icon, row};
 
@@ -93,7 +93,7 @@ pub fn gauche(s: &Etat) -> El {
             .child(ajouter(Forme::Etoile, "Étoile", &ic::ETOILE)).child(ajouter(Forme::Fleche, "Flèche", &ic::FLECHE)))
         .child(grand_titre(th, "Animations"))
         .child(animations(s));
-    col().key("motion/gauche").w(GAUCHE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
+    col().key("motion/gauche").w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 
 fn animations(s: &Etat) -> El {
@@ -121,7 +121,7 @@ fn animations(s: &Etat) -> El {
         if let Some(p) = s.passage() {
             let id = k.id;
             r = r.child(Curseur { cle: "passage/duree", nom: "Durée", valeur: p.duree as f32 / 30.0, min: 0.1, max: 3.0, unite: Unite::Secondes, repos: None }
-                .el(th, DEDANS - 88.0, move |s: &mut Etat, v: f32, fini| {
+                .el(th, s.cotes.get().0 - MARGES - 88.0, move |s: &mut Etat, v: f32, fini| {
                     let duree = Some((v * 30.0).round() as u32);
                     s.regler(id, "durée de l'effet", Action::AnimerCalque { id, moment: ouvert, effet: Some(p.effet), duree }, fini);
                     if fini {
@@ -155,7 +155,7 @@ pub fn reglages(s: &Etat) -> El {
         None => c.child(grand_titre(th, "Réglages"))
             .child(mot("Cliquez sur un calque, dans l'image ou dans la liste du bas, pour le régler ici.", 15.0, 500.0, th.attenue).wrap()),
     };
-    col().key("motion/reglages").w(DROITE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
+    col().key("motion/reglages").w(s.cotes.get().1).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
 }
 
 fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
@@ -171,6 +171,21 @@ fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
                 })
             })));
     }
+    if k.forme != Forme::Image {
+        let i = k.couleurs.iter().position(|c| c.t == t);
+        let losange = bouton_losange(s, "Couleur", i.is_some(), move |s: &mut Etat| {
+            s.modifier_calque("losange", |c| match i {
+                Some(i) => oter_couleur(c, i),
+                None => c.poser_couleur(t, c.teinte(t)),
+            });
+            s.film.finir();
+            (s.motion.cle, s.motion.teinte) = (None, None);
+        });
+        c = c.child(couleurs(s, k.teinte(t), Some(losange), |s, rvb| {
+            let Some(t) = s.calque_choisi().map(|c| s.moment(c)) else { return };
+            s.modifier_calque("couleur", |c| if c.couleurs.is_empty() { c.couleur = rvb } else { c.poser_couleur(t, rvb) });
+        }));
+    }
     for p in Propriete::TOUTES {
         let (min, max, repos) = match p {
             Propriete::X | Propriete::Y => (-0.5, 1.5, Some(0.5)),
@@ -181,26 +196,20 @@ fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
         };
         let unite = if p == Propriete::Rotation { Unite::Degres } else { Unite::Pourcent };
         let curseur = Curseur { cle: nom(p), nom: nom(p), valeur: k.valeur(p).a(t) as f32, min, max, unite, repos }
-            .el(th, DEDANS - 46.0, move |s: &mut Etat, v: f32, fini| {
+            .el(th, s.dedans() - 46.0, move |s: &mut Etat, v: f32, fini| {
                 s.modifier_calque(nom(p), |c| mettre(c, p, t, f64::from(v)));
                 if fini {
                     s.film.finir();
                 }
             });
         let posee = cle_a(k, p, t).is_some();
-        let dessin = if posee { Shape::new().fill(losange(19.0, 19.0, 8.0), th.sur_choix) } else {
-            let l = losange(19.0, 19.0, 7.0);
-            Shape::new().stroke([l[0], l[1], l[2], l[3], l[0], l[1]], 2.0, th.encre)
-        };
-        let bouton = el().size(38.0, 38.0).fill(if posee { th.choix } else { th.bouton }).shape(dessin);
-        let aide = format!("{} une image clé pour {}", if posee { "Enlever" } else { "Poser" }, nom(p));
-        let bouton = appuyable(bouton, &format!("losange/{}", nom(p)), &aide, true, th, move |s: &mut Etat| {
+        let bouton = bouton_losange(s, nom(p), posee, move |s: &mut Etat| {
             s.modifier_calque("losange", |c| {
                 if posee { oter_cle(c, p, t) } else { c.poser_cle(p, t, c.valeur(p).a(t)) }
             });
             s.film.finir();
-            s.motion.cle = (!posee).then_some((p, t));
-        }).checked(posee);
+            (s.motion.cle, s.motion.teinte) = ((!posee).then_some((p, t)), None);
+        });
         c = c.child(row().w_full().gap(8.0).items_end().child(curseur).child(bouton));
     }
     // Devant et derrière : parmi les calques de la même scène.
@@ -214,16 +223,25 @@ fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
             }
         })
     };
-    if k.forme != Forme::Image {
-        c = c.child(bloc(th, "Couleur", couleurs(th, k.couleur, |s, rvb| s.modifier_calque("couleur", |c| c.couleur = rvb))));
-    }
     c.child(row().gap(6.0).child(ordre("calque/devant", "Vers l'avant", devant)).child(ordre("calque/derriere", "Vers l'arrière", derriere)))
         .child(row().gap(6.0)
             .child(bouton("calque/dupliquer", Some(&ic::COPIER), "Dupliquer").el(th, |s: &mut Etat| s.dupliquer()))
             .child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").allure(Allure::Normal).el(th, |s: &mut Etat| s.supprimer())))
 }
 
+/// Pose ou enlève une image clé à la tête de lecture.
+fn bouton_losange(s: &Etat, nom: &str, posee: bool, action: impl Fn(&mut Etat) + 'static) -> El {
+    let th = &s.theme;
+    let dessin = if posee { Shape::new().fill(losange(19.0, 19.0, 8.0), th.sur_choix) } else {
+        let l = losange(19.0, 19.0, 7.0);
+        Shape::new().stroke([l[0], l[1], l[2], l[3], l[0], l[1]], 2.0, th.encre)
+    };
+    let e = el().size(38.0, 38.0).fill(if posee { th.choix } else { th.bouton }).shape(dessin);
+    let aide = format!("{} une image clé pour {nom}", if posee { "Enlever" } else { "Poser" });
+    appuyable(e, &format!("losange/{nom}"), &aide, true, th, action).checked(posee)
+}
+
 /// Couleur d'un calque dans les listes. Une photo n'en a pas.
 pub fn teinte(k: &Calque, sinon: Color) -> Color {
-    if k.forme == Forme::Image { sinon } else { rgb(k.couleur) }
+    if k.forme == Forme::Image { sinon } else { rgb(k.teinte(0)) }
 }

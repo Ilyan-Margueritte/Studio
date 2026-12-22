@@ -93,6 +93,13 @@ pub struct Passage {
     pub duree: Images,
 }
 
+/// Couleur prise par le calque à ce moment, compté depuis son début.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CleCouleur {
+    pub t: Images,
+    pub couleur: [u8; 3],
+}
+
 fn un() -> Valeur {
     Valeur::fixe(1.0)
 }
@@ -109,6 +116,9 @@ pub struct Calque {
     #[serde(default)]
     pub texte: String,
     pub couleur: [u8; 3],
+    /// Triées. Vide : la couleur ne change pas.
+    #[serde(default)]
+    pub couleurs: Vec<CleCouleur>,
     pub visible: bool,
     pub debut: Images,
     pub duree: Images,
@@ -155,6 +165,7 @@ impl Calque {
             forme,
             texte: texte.into(),
             couleur,
+            couleurs: vec![],
             visible: true,
             debut,
             duree: DUREE_NEUF,
@@ -196,6 +207,37 @@ impl Calque {
     }
 
     /// Pose une image clé, ou change celle qui est déjà là.
+    /// Couleur `t` images après le début du calque.
+    pub fn teinte(&self, t: Images) -> [u8; 3] {
+        let i = self.couleurs.partition_point(|c| c.t <= t);
+        match (i.checked_sub(1).map(|i| self.couleurs[i]), self.couleurs.get(i)) {
+            (None, None) => self.couleur,
+            (Some(a), None) => a.couleur,
+            (None, Some(b)) => b.couleur,
+            (Some(a), Some(b)) => {
+                let part = Courbe::DOUCE.valeur(f64::from(t - a.t) / f64::from(b.t - a.t));
+                std::array::from_fn(|i| {
+                    let (a, b) = (f64::from(a.couleur[i]), f64::from(b.couleur[i]));
+                    (a + (b - a) * part).round() as u8
+                })
+            }
+        }
+    }
+
+    /// Moments de tous ses losanges.
+    pub fn moments(&self) -> impl Iterator<Item = Images> + '_ {
+        let cles = Propriete::TOUTES.into_iter().flat_map(|p| self.valeur(p).cles.iter().map(|c| c.t as Images));
+        cles.chain(self.couleurs.iter().map(|c| c.t))
+    }
+
+    pub fn poser_couleur(&mut self, t: Images, couleur: [u8; 3]) {
+        let i = self.couleurs.partition_point(|c| c.t < t);
+        match self.couleurs.get_mut(i) {
+            Some(c) if c.t == t => c.couleur = couleur,
+            _ => self.couleurs.insert(i, CleCouleur { t, couleur }),
+        }
+    }
+
     pub fn poser_cle(&mut self, p: Propriete, t: Images, valeur: f64) {
         let (cles, t) = (&mut self.valeur_mut(p).cles, f64::from(t));
         let i = cles.partition_point(|c| c.t < t);
@@ -266,6 +308,9 @@ impl Calque {
         {
             return Err(Refus("Cet effet ne va pas à ce moment."));
         }
+        if self.couleurs.len() > CLES_MAX || self.couleurs.iter().any(|c| c.t > TEMPS_MAX) || !self.couleurs.is_sorted_by(|a, b| a.t < b.t) {
+            return Err(Refus("Les couleurs de ce calque sont en désordre."));
+        }
         for p in Propriete::TOUTES {
             let (v, l) = (self.valeur(p), p.limites());
             if !l.contains(&v.base) || !v.cles.iter().all(|c| l.contains(&c.valeur)) {
@@ -293,6 +338,19 @@ mod tests {
         let mut p = Projet::nouveau(Format::Paysage);
         let id = p.appliquer(Action::AjouterCalque { debut: 30, forme, scene: None, media: None }).unwrap().unwrap();
         (p, id)
+    }
+
+    #[test]
+    fn la_couleur_change_avec_le_temps() {
+        let (mut p, _) = film(Forme::Rond);
+        let mut c = p.calques[0].clone();
+        assert_eq!(c.teinte(40), c.couleur);
+        c.poser_couleur(20, [200, 100, 0]);
+        c.poser_couleur(10, [0, 0, 0]);
+        assert_eq!([0, 10, 15, 20, 90].map(|t| c.teinte(t)[0]), [0, 0, 100, 200, 200]);
+        p.appliquer(Action::ModifierCalque { calque: c.clone() }).unwrap();
+        c.couleurs.reverse();
+        assert!(p.appliquer(Action::ModifierCalque { calque: c }).is_err());
     }
 
     #[test]

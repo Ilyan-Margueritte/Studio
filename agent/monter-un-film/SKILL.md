@@ -50,6 +50,7 @@ studio-cli faire "Film 1" '{"action":"regler_calque","id":5,"propriete":"x","val
 - Propriétés : `x`, `y`, `taille`, `largeur`, `rotation`, `opacite`. Le centre de l'image est à x 0.5, y 0.5.
 - Avec `image`, `regler_calque` pose un losange à ce moment du film. Deux losanges différents font un mouvement.
 - Texte ou couleur d'un calque : prends-le dans `lire`, change-le, renvoie-le entier avec `{"action":"modifier_calque","calque":{...}}`.
+- Couleur qui change dans le temps : ajoute au calque `"couleurs":[{"t":0,"couleur":[31,175,63]},{"t":30,"couleur":[242,84,45]}]`. `t` compte des images depuis le début du calque, dans l'ordre. Quand `couleurs` n'est pas vide, `couleur` ne sert plus.
 
 ## 4. Vérifier, puis exporter
 Regarde avec `voir` le début, le milieu, la fin et chaque endroit modifié : texte lisible, rien de coupé au bord, deux textes jamais l'un sur l'autre. Corrige, puis regarde encore.

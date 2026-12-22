@@ -263,7 +263,8 @@ impl Moteur {
         let place = Affine::translate((cx + m.dx * l, cy + m.dy * h))
             * Affine::rotate((c.rotation.a(t) + m.rotation).to_radians())
             * Affine::scale_non_uniform(large, haut);
-        let peinture = couleur(c.couleur, opacite);
+        let teinte = c.teinte(t);
+        let peinture = couleur(teinte, opacite);
         if c.forme == Forme::Texte {
             // Mis en page une seule fois, puis agrandi : changer la taille ne recoupe pas les lignes.
             let base = l.min(h) * TEXTE_BASE;
@@ -273,7 +274,7 @@ impl Moteur {
             let (lettres, mots) = (self.cache[i].mots.len(), c.texte.split_whitespace().count());
             return self.lettres(i, |lettre, mot| {
                 let m = c.morceau(t, (lettre, lettres), (mot, mots));
-                (place * Affine::translate((m.dx * base, m.dy * base)), couleur(c.couleur, opacite * m.opacite))
+                (place * Affine::translate((m.dx * base, m.dy * base)), couleur(teinte, opacite * m.opacite))
             });
         }
         let (a, b) = self.boite(projet, c);

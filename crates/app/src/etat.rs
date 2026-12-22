@@ -3,6 +3,7 @@
 use crate::dossier;
 use crate::lecture::{Fixe, Lecture};
 use crate::mesures::{Charge, Compteurs};
+use crate::dossier::Gouts;
 use crate::theme::{Theme, temps};
 use crate::travaux::{Demande, Fait, Travaux};
 use film::{Ou, Suivi};
@@ -42,6 +43,8 @@ pub enum Fenetre {
     Fini(PathBuf),
     /// Changer le nom du film.
     Renommer,
+    /// Supprimer ce film.
+    Jeter(String),
     Aide,
     /// Qui écoute les vidéos pour les sous-titres.
     Parole,
@@ -82,6 +85,20 @@ pub struct Etat {
     pub miniatures: HashMap<String, Miniature>,
     /// Format choisi pour le prochain film.
     pub format_neuf: Format,
+    /// Dernier film supprimé : où il attend, et son nom.
+    pub jete: Option<(PathBuf, String)>,
+    pub gouts: Gouts,
+    /// Largeurs montrées des colonnes de gauche et de droite : la fenêtre peut manquer de place.
+    pub cotes: Cell<(f32, f32)>,
+    /// Points gagnés quand `gouts.bas` augmente de 1, et valeur montrée.
+    pub bas: Cell<(f32, f32)>,
+    /// Valeur au moment où une séparation est attrapée.
+    pub tenu: f32,
+    /// Les curseurs de couleur libre sont ouverts, et leurs valeurs.
+    pub palette: bool,
+    pub tvc: [f32; 3],
+    /// Moment de la timeline où l'élément tenu vient de se coller.
+    pub guide: Option<Images>,
     /// Scène ouverte dans la page Motion.
     pub scene: Option<Id>,
     /// La page Motion montre aussi le film sous la scène.
@@ -154,6 +171,14 @@ impl Etat {
             films: vec![],
             miniatures: HashMap::new(),
             format_neuf: Format::Paysage,
+            jete: None,
+            gouts: Gouts::NORMAUX,
+            cotes: Cell::new((Gouts::NORMAUX.gauche, Gouts::NORMAUX.droite)),
+            bas: Cell::new((200.0, 1.0)),
+            tenu: 0.0,
+            palette: false,
+            tvc: [0.0; 3],
+            guide: None,
             scene: None,
             derriere: true,
             fixe: None,
@@ -224,6 +249,8 @@ impl Etat {
         }
         // Une scène de démonstration est déjà en place : la garder pour la capture.
         if !std::env::args().any(|a| a == "--scene") {
+            self.gouts = Gouts::lire();
+            self.theme = Theme::nouveau(self.gouts.sombre);
             self.aller_a_l_accueil();
         }
     }
@@ -245,6 +272,30 @@ impl Etat {
                 t.demander(Demande::Miniature(n.clone()));
             }
         }
+    }
+
+    pub fn changer_theme(&mut self) {
+        self.gouts.sombre = !self.gouts.sombre;
+        self.theme = Theme::nouveau(self.gouts.sombre);
+        self.gouts.garder();
+    }
+
+    pub fn jeter(&mut self, nom: &str) {
+        self.fenetre = None;
+        match dossier::jeter(nom) {
+            Ok(f) => (self.jete, self.message) = (Some((f, nom.to_owned())), None),
+            Err(e) => self.dire(format!("« {nom} » n'a pas été supprimé. {e}")),
+        }
+        self.films = dossier::films();
+    }
+
+    pub fn reprendre(&mut self) {
+        let Some((f, nom)) = self.jete.take() else { return };
+        if let Err(e) = dossier::reprendre(&f, &nom) {
+            self.dire(format!("« {nom} » n'a pas pu revenir. {e}"));
+            self.jete = Some((f, nom));
+        }
+        self.films = dossier::films();
     }
 
     /// Change le nom du film ouvert. Jamais par-dessus un autre.
@@ -458,6 +509,11 @@ impl Etat {
     pub fn annuler(&mut self) {
         if self.film.annuler() {
             self.film_change();
+            if self.page == Page::Motion && self.scene.is_none() {
+                // La seule scène du film vient de revenir.
+                self.scene = self.projet().scenes.first().map(|s| s.id);
+                self.voir_tout();
+            }
             self.choisir(self.choix);
         }
     }
@@ -501,7 +557,7 @@ impl Etat {
 
     pub fn choisir(&mut self, id: Option<Id>) {
         if id != self.choix {
-            self.motion.cle = None;
+            (self.motion.cle, self.motion.teinte) = (None, None);
         }
         self.choix = id.filter(|i| self.existe(*i));
         if let Some(t) = self.texte_choisi() {
@@ -793,24 +849,56 @@ impl Etat {
             .or_else(|| p.musiques.iter().find(|m| m.id == id).map(|m| (m.debut, m.duree, m.depuis, total(m.media), false)))
     }
 
+    /// Moments où on peut se coller dans la timeline ouverte : bords et losanges, sauf ceux de `sauf`.
+    pub fn reperes(&self, sauf: Option<Id>) -> Vec<Images> {
+        let p = self.projet();
+        let bouts = |d: Images, l: Images| [d, d + l];
+        let autre = |id: Id| Some(id) != sauf;
+        let mut r = vec![0];
+        r.extend(p.clips_places().filter(|(_, c)| autre(c.id)).flat_map(|(d, c)| bouts(d, c.duree)));
+        if self.page == Page::Motion {
+            let (d, f) = self.limites();
+            r.extend([d, f]);
+            for c in p.calques.iter().filter(|c| Some(c.scene) == self.scene && autre(c.id)) {
+                r.extend(bouts(c.debut, c.duree));
+                r.extend(c.moments().map(|t| c.debut + t));
+            }
+        } else {
+            r.extend(p.scenes.iter().filter(|s| autre(s.id)).flat_map(|s| { let (d, l) = p.bornes(s.id); bouts(d, l) }));
+            r.extend(p.titres.iter().filter(|t| autre(t.id)).flat_map(|t| bouts(t.debut, t.duree)));
+            r.extend(p.musiques.iter().filter(|m| autre(m.id)).flat_map(|m| bouts(m.debut, m.duree)));
+        }
+        r
+    }
+
+    /// Le repère tout près de cette image, si l'aimant est activé.
+    pub fn repere_pres(&self, t: Images, reperes: impl IntoIterator<Item = Images>) -> Option<Images> {
+        let loin = |r: &Images| r.abs_diff(t);
+        reperes.into_iter().min_by_key(loin).filter(|r| self.aimant && loin(r) as f32 * self.echelle < AIMANT_PX)
+    }
+
+    /// Tire la tête de lecture : elle se colle aussi.
+    pub fn tirer_la_tete(&mut self, x: f32) {
+        let t = self.image_a(x);
+        self.aller(self.repere_pres(t, self.reperes(None)).unwrap_or(t));
+    }
+
     /// Souris déplacée de `points` depuis la prise.
     pub fn glisser(&mut self, points: f32) {
         let Some(g) = self.glisse else { return };
         let Some((debut, duree, depuis, total, file)) = self.mesures(g.id) else { return };
         let mut e = (points / self.echelle).round() as i64;
-        if self.aimant && !file {
+        self.guide = None;
+        // Dans la file des clips, déplacer change l'ordre : rien à coller.
+        if self.aimant && !(file && g.prise == Prise::Milieu) {
             let bord = i64::from(if g.prise == Prise::Droite { debut + duree } else { debut });
             let bords: &[i64] = if g.prise == Prise::Milieu { &[bord, bord + i64::from(duree)] } else { &[bord] };
-            let p = self.projet();
-            let bouts = |d: Images, l: Images| [d, d + l];
-            let sur_motion = self.page == Page::Motion;
-            let reperes = (p.clips_places().flat_map(|(d, c)| bouts(d, c.duree)))
-                .chain(p.scenes.iter().filter(|s| s.id != g.id && !sur_motion).flat_map(|s| { let (d, l) = p.bornes(s.id); bouts(d, l) }))
-                .chain(p.calques.iter().filter(|c| c.id != g.id && Some(c.scene) == self.scene && sur_motion).flat_map(|c| bouts(c.debut, c.duree)))
-                .chain([0, self.position]);
-            let proche = reperes.flat_map(|r| bords.iter().map(move |b| i64::from(r) - b)).min_by_key(|x| (x - e).abs());
-            if let Some(x) = proche.filter(|x| (x - e).abs() as f32 * self.echelle < AIMANT_PX) {
-                e = x;
+            let proche = self.reperes(Some(g.id)).into_iter().chain([self.position])
+                .flat_map(|r| bords.iter().map(move |b| (i64::from(r) - b, r)))
+                .filter(|x| x.0 != 0)
+                .min_by_key(|x| (x.0 - e).abs());
+            if let Some((x, r)) = proche.filter(|x| (x.0 - e).abs() as f32 * self.echelle < AIMANT_PX) {
+                (e, self.guide) = (x, Some(r));
             }
         }
         let i = i64::from;
@@ -820,10 +908,14 @@ impl Etat {
             Prise::Droite if total == TRES_LONG => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
             Prise::Droite => e.clamp(i(DUREE_MIN) - i(duree), (i(total) - i(depuis) - i(duree)).max(0)),
         };
+        if ecart != e {
+            self.guide = None;
+        }
         self.glisse = Some(Glisse { ecart, ..g });
     }
 
     pub fn lacher(&mut self, annule: bool) {
+        self.guide = None;
         let Some(g) = self.glisse else { return };
         let m = self.mesures(g.id);
         let place = m.map(|(d, l, ..)| self.place(g.id, d, l));
@@ -1080,7 +1172,16 @@ pub mod tests {
         }
         assert!(!film.exists() && dossier::ouvrir("Vacances d'été").is_ok());
         assert!(Verrou::prendre(&dossier::chemin("Vacances d'été")).unwrap().is_none(), "toujours tenu");
+        s.jeter("Vacances d'été");
+        assert!(s.message.is_some() && dossier::chemin("Vacances d'été").exists(), "un film ouvert ne se supprime pas");
         s.aller_a_l_accueil();
+        s.jeter("Vacances d'été");
+        assert!(!s.films.contains(&"Vacances d'été".into()) && s.jete.is_some());
+        s.reprendre();
+        assert!(s.films.contains(&"Vacances d'été".into()) && dossier::ouvrir("Vacances d'été").is_ok());
+        let g = Gouts { gauche: 333.0, droite: 300.0, bas: 1.5, sombre: false };
+        g.garder();
+        assert_eq!(Gouts::lire(), g);
         assert!(Verrou::prendre(&dossier::chemin("Vacances d'été")).unwrap().is_some(), "rendu");
         drop(s);
         // Sous Windows, le dossier peut être lu à cet instant : il est temporaire de toute façon.
