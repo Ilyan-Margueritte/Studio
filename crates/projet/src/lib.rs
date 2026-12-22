@@ -156,9 +156,12 @@ pub struct Musique {
 }
 
 /// Un morceau de motion : des calques qui vont ensemble. Un seul bloc dans le montage.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Scene {
     pub id: Id,
+    /// Vide : elle porte son rang et son premier texte.
+    #[serde(default)]
+    pub nom: String,
     /// Un calque placé avant la fait commencer plus tôt. Le dernier calque donne sa fin.
     pub debut: Images,
 }
@@ -217,7 +220,7 @@ impl Projet {
         if v < 3 && !p.calques.is_empty() {
             let id = p.prochain_id;
             p.prochain_id = id.saturating_add(1);
-            p.scenes = vec![Scene { id, debut: p.calques.iter().map(|c| c.debut).min().unwrap_or(0) }];
+            p.scenes = vec![Scene { id, nom: String::new(), debut: p.calques.iter().map(|c| c.debut).min().unwrap_or(0) }];
             p.calques.iter_mut().for_each(|c| c.scene = id);
         }
         p.verifier().map_err(|e| format!("Ce fichier de projet est abîmé ({e})."))?;
@@ -266,7 +269,8 @@ impl Projet {
             return Err(format!("le calque {} n'a plus sa scène ou sa photo", c.id));
         }
         let titres = self.titres.iter().find_map(|t| action::verifier_titre(t).err());
-        if let Some(e) = titres.or_else(|| self.calques.iter().find_map(|c| c.verifier().err())) {
+        let scenes = self.scenes.iter().find_map(|s| action::verifier_nom(&s.nom).err());
+        if let Some(e) = titres.or(scenes).or_else(|| self.calques.iter().find_map(|c| c.verifier().err())) {
             return Err(e.to_string());
         }
         Ok(())

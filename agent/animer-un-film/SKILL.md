@@ -28,6 +28,8 @@ Une idée par scène, 2 à 4 secondes chacune. Montre le plan à la personne si 
 
 Pour un trajet à toi, pose des losanges dans `cles` : `"y":{"base":0.6,"cles":[{"t":0,"valeur":0.8,"courbe":[0.16,1.0,0.3,1.0]},{"t":18,"valeur":0.6,"courbe":[0.65,0.0,0.35,1.0]}]}`. `t` compte depuis le début du calque, et `courbe` mène de ce losange au suivant.
 
+Nomme tes scènes et tes calques, la personne les retrouve ainsi dans Studio : `{"action":"renommer","id":4,"nom":"Titre"}`. Un nom vide remet le nom automatique.
+
 `largeur` étire un calque : 1 garde sa forme, 2 le rend deux fois plus large.
 Polices : `Jost` (droite, nette) et `DM Serif Display` (élégante, penchée).
 
@@ -56,10 +58,11 @@ studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":4,"forme":"
 studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":6,"forme":"fond","couleur":[31,175,63],"visible":true,"debut":100,"duree":140,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":1},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"gauche","duree":14}}}'
 studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":7,"forme":"texte","texte":"Tout en un clic","police":"DM Serif Display","couleur":[239,230,208],"visible":true,"debut":110,"duree":130,"x":{"base":0.5},"y":{"base":0.45},"taille":{"base":0.2},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"mots","duree":24}}}'
 studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":8,"forme":"texte","texte":"Disponible demain","couleur":[23,24,28],"visible":true,"debut":118,"duree":122,"x":{"base":0.5},"y":{"base":0.66},"taille":{"base":0.08},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"bas","duree":16},"sortie":{"effet":"fondu","duree":10}}}'
+studio-cli faire Annonce '{"action":"renommer","id":1,"nom":"Accroche"}' '{"action":"renommer","id":4,"nom":"Mot fort"}'
 studio-cli voir Annonce images-annonce 6 60 104 112 200
 studio-cli exporter Annonce annonce.mp4
 ```
-`modifier_calque` remplace tout le calque : un effet absent est enlevé.
+`modifier_calque` remplace tout le calque : un effet absent est enlevé. Seul le nom reste, s'il est absent.
 Le fond vert qui entre par-dessus la première scène sert de changement de scène.
 
 ## 5. Regarder, corriger

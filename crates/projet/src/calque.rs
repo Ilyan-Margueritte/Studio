@@ -111,6 +111,9 @@ fn jost() -> String {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Calque {
     pub id: Id,
+    /// Vide : il porte le nom de sa forme ou son texte. Vide dans une modification : il n'en change pas.
+    #[serde(default)]
+    pub nom: String,
     pub forme: Forme,
     /// Pour un calque de texte.
     #[serde(default)]
@@ -162,6 +165,7 @@ impl Calque {
         };
         Self {
             id,
+            nom: String::new(),
             forme,
             texte: texte.into(),
             couleur,
@@ -300,6 +304,7 @@ impl Calque {
         if self.debut > TEMPS_MAX || self.duree > TEMPS_MAX {
             return Err(TROP_LOIN);
         }
+        crate::action::verifier_nom(&self.nom)?;
         if self.texte.chars().count() > 500 {
             return Err(Refus("Ce texte est trop long."));
         }

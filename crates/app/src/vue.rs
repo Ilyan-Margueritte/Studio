@@ -37,6 +37,7 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let l = g.gauche.min(large - droite_n - IMAGE.0).max(gauche_n);
     let d = g.droite.min(large - l - IMAGE.0).max(droite_n);
     s.cotes.set((l, d));
+    s.motion.calme.set(cx.is_reduced_motion());
     let mut page = col().w_full().h_full().gap(4.0).fill(th.fond);
     if !s.accueil {
         page = page.child(entete(s, cx));
@@ -56,7 +57,7 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
         .child(if s.page == Page::Motion { motion::gauche(s) } else { gauche(s) })
         .child(ecran(s, cx))
-        .child(if s.page == Page::Motion { motion::reglages(s) } else { reglages(s) })
+        .child(if s.page == Page::Motion { motion::fiche(s) } else { reglages(s) })
         .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
         .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
     let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
@@ -321,6 +322,7 @@ fn reglages(s: &Etat) -> El {
         c.child(grand_titre(th, &timeline::nom_scene(s, id)))
             .child(mot(format!("{nombre} calque{}, {}", if nombre > 1 { "s" } else { "" }, temps(p.bornes(id).1, true)), 15.0, 500.0, th.attenue))
             .child(bouton("scene/ouvrir", Some(&ic::ANIMATION), "Modifier dans Motion").allure(Allure::Fort).el(th, move |s: &mut Etat| s.ouvrir_scene(id)))
+            .child(bouton("scene/renommer", None, "Renommer").el(th, move |s: &mut Etat| s.demander_nom(id)))
             .child(mot("Un double-clic sur la scène l'ouvre aussi.", 14.0, 500.0, th.attenue).wrap())
     } else {
         c.child(grand_titre(th, "Réglages"))
@@ -491,6 +493,15 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
         Fenetre::Renommer => ("Nom du film", col().gap(14.0)
             .child(TextArea::new(&s.texte).label("Nom du film").width(Some(480.0)).auto_grow(1, 1).on_edit(|s: &mut Etat| &mut s.texte).build(&th.kit))
             .child(row().child(bouton("renommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.renommer())))),
+        Fenetre::Nommer(id) => {
+            let scene = s.projet().scenes.iter().any(|x| x.id == *id);
+            (if scene { "Nom de la scène" } else { "Nom du calque" }, col().gap(14.0)
+                .child(TextArea::new(&s.motion.nom).label("Nom").width(Some(480.0)).auto_grow(1, 1)
+                    .on_edit(|s: &mut Etat| &mut s.motion.nom).on_submit(|s: &mut Etat, _: &mut rune::Tx| s.nommer()).build(&th.kit))
+                .children(s.message.as_deref().map(|m| phrase(m.into())))
+                .child(mot("Laissez vide pour revenir au nom automatique.", 14.0, 500.0, th.attenue))
+                .child(row().child(bouton("nommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.nommer()))))
+        }
         Fenetre::Jeter(nom) => ("Supprimer ce film ?", col().gap(14.0)
             .child(phrase(format!("« {nom} » disparaîtra de la liste. Vos vidéos et vos photos d'origine restent sur le PC.")))
             .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))

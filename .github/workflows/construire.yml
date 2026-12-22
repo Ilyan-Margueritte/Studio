@@ -74,18 +74,19 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter jeter-scene; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter jeter-scene fiche-animation fiche-continu fiche-losange fiche-scene nommer; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
           target/debug/studio --snap captures/parole-petit.png --scene parole-en-ligne --size 900x540 --at 1
           target/debug/studio --snap captures/motion-petit.png --scene motion --size 900x540 --at 1
+          target/debug/studio --snap captures/fiche-petit.png --scene fiche-animation --size 900x540 --at 1
           target/debug/studio --snap captures/accueil-petit.png --scene accueil --size 900x540 --at 1
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
           target/debug/studio --tree captures/arbre-motion.json --scene motion --size 1366x768
           target/debug/studio --tree captures/arbre-accueil.json --scene accueil-vide --size 1366x768
           # Même taille que la fenêtre de l'essai sous Windows : les places des boutons s'y lisent.
-          for s in motion jeter jeter-scene; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
+          for s in motion fiche-animation fiche-losange jeter jeter-scene; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

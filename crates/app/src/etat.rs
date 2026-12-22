@@ -47,6 +47,8 @@ pub enum Fenetre {
     Jeter(String),
     /// Supprimer cette scène.
     JeterScene(Id),
+    /// Changer le nom d'un calque ou d'une scène.
+    Nommer(Id),
     Aide,
     /// Qui écoute les vidéos pour les sous-titres.
     Parole,
@@ -498,7 +500,7 @@ impl Etat {
         if self.choix.is_some_and(|c| !self.existe(c)) {
             self.choix = None;
         }
-        if matches!(self.fenetre, Some(Fenetre::JeterScene(id)) if !self.existe(id)) {
+        if matches!(self.fenetre, Some(Fenetre::JeterScene(id) | Fenetre::Nommer(id)) if !self.existe(id)) {
             self.fenetre = None;
         }
         if self.joue {
@@ -1038,6 +1040,7 @@ impl Etat {
             change = true;
         }
         change |= crate::maintenir::battre(self, t, tx);
+        change |= crate::motion::apercu::battre(self, t, tx);
         if self.joue
             && let Some((p, finie)) = self.lecture.as_ref().map(|l| (l.position(), l.finie()))
         {

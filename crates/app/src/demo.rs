@@ -43,6 +43,36 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.fenetre = Some(Fenetre::Parole);
     }),
     ("motion", motion),
+    ("fiche-animation", |s| {
+        motion(s);
+        (s.motion.cle, s.motion.animation) = (None, true);
+        s.agir(Action::AnimerCalque { id: s.choix.expect("la maison"), moment: Moment::Continu, effet: Some(Effet::Berce), duree: None });
+        s.aller(8);
+        s.figer();
+    }),
+    ("fiche-continu", |s| {
+        motion(s);
+        (s.motion.cle, s.motion.animation, s.motion.moment) = (None, true, Moment::Continu);
+        s.agir(Action::AnimerCalque { id: s.choix.expect("la maison"), moment: Moment::Continu, effet: Some(Effet::Berce), duree: None });
+        s.theme = Theme::nouveau(false);
+        s.figer();
+    }),
+    ("fiche-losange", |s| {
+        motion(s);
+        s.motion.animation = true;
+        s.modifier_calque("démo", |c| c.y.cles[0].courbe = anim::Courbe::REBOND);
+        s.figer();
+    }),
+    ("fiche-scene", |s| {
+        motion(s);
+        s.agir(Action::Renommer { id: s.scene.expect("la démo a une scène"), nom: "Intro".into() });
+        s.choisir(None);
+        s.figer();
+    }),
+    ("nommer", |s| {
+        motion(s);
+        s.demander_nom(s.choix.expect("la maison"));
+    }),
     ("motion-clair", |s| {
         motion(s);
         s.theme = Theme::nouveau(false);
