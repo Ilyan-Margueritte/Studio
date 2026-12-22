@@ -6,5 +6,6 @@ publish.workspace = true
 
 [dependencies]
 anim.workspace = true
+projet.workspace = true
 parley = { version = "0.14", default-features = false, features = ["std"] }
 vello_cpu = "0.5"

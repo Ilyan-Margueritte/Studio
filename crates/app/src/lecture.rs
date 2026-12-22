@@ -1,67 +1,86 @@
-//! Fil de lecture : prend les images et le son de `media`, ajoute le titre, suit l'horloge du son.
+//! Fil de lecture : montre les images du film au rythme du son.
 
 use crate::mesures::Compteurs;
 use audio::{Horloge, Sortie};
-use media::{Erreur, Flux, IMAGES_PAR_SECONDE};
-use rendu::Moteur;
+use film::{Images, Ou, Son};
+use projet::{IMAGES_PAR_SECONDE, Projet};
 use rune::Pixels;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::JoinHandle;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-pub const LARGEUR: u32 = 960;
-pub const HAUTEUR: u32 = 540;
-
+/// Détruire la lecture l'arrête, sans attendre : l'interface ne se fige jamais.
+/// Pour se déplacer dans le film, on lance une nouvelle lecture à la place de l'ancienne.
 pub struct Lecture {
     arret: Arc<AtomicBool>,
-    fil: Option<JoinHandle<()>>,
+    position: Arc<AtomicU32>,
+    finie: Arc<AtomicBool>,
 }
 
 impl Lecture {
-    pub fn lancer(fichiers: Vec<PathBuf>, image: Pixels, c: Arc<Compteurs>) -> Result<Self, Erreur> {
-        // Tous les décodeurs démarrent d'avance : leur file bornée les met en pause, et le
-        // passage d'un clip au suivant n'attend pas le lancement de ffmpeg.
-        // shortcut: un processus par clip dès le départ, à limiter au clip suivant pour le vrai montage.
-        let videos: Vec<_> = fichiers
-            .iter()
-            .map(|f| Flux::images(f, 0.0, LARGEUR, HAUTEUR))
-            .collect::<Result<_, _>>()?;
-        let sons: Vec<_> = fichiers.iter().map(|f| Flux::son(f, 0.0)).collect::<Result<_, _>>()?;
-        let arret = Arc::new(AtomicBool::new(false));
-        let stop = arret.clone();
-        let fil = std::thread::spawn(move || lire(videos, sons, &image, &c, &stop));
-        Ok(Self { arret, fil: Some(fil) })
+    /// `jouer` à `false` montre seulement l'image `depart`.
+    pub fn lancer(projet: Arc<Projet>, ou: Ou, depart: u32, jouer: bool, image: Pixels, c: Arc<Compteurs>) -> Self {
+        let l = Self {
+            arret: Arc::default(),
+            position: Arc::new(AtomicU32::new(depart)),
+            finie: Arc::default(),
+        };
+        let (arret, position, finie) = (l.arret.clone(), l.position.clone(), l.finie.clone());
+        std::thread::spawn(move || {
+            lire(projet, ou, depart, jouer, &image, &c, &arret, &position);
+            finie.store(true, Ordering::Relaxed);
+        });
+        l
+    }
+
+    /// Dernière image montrée.
+    pub fn position(&self) -> u32 {
+        self.position.load(Ordering::Relaxed)
+    }
+
+    pub fn finie(&self) -> bool {
+        self.finie.load(Ordering::Relaxed)
     }
 }
 
 impl Drop for Lecture {
     fn drop(&mut self) {
         self.arret.store(true, Ordering::Relaxed);
-        if let Some(f) = self.fil.take() {
-            let _ = f.join();
-        }
     }
 }
 
-fn lire(videos: Vec<Flux>, sons: Vec<Flux>, image: &Pixels, c: &Compteurs, stop: &AtomicBool) {
-    let mut moteur = Moteur::nouveau(LARGEUR as u16, HAUTEUR as u16);
-    let mut images = videos.iter().flat_map(|v| std::iter::from_fn(|| v.suivant()));
+#[allow(clippy::too_many_arguments)]
+fn lire(
+    projet: Arc<Projet>,
+    ou: Ou,
+    depart: u32,
+    jouer: bool,
+    image: &Pixels,
+    c: &Compteurs,
+    arret: &AtomicBool,
+    position: &AtomicU32,
+) {
+    let taille = projet.format.taille_apercu();
+    let mut images = Images::nouveau(projet.clone(), ou.clone(), depart, taille);
     // La première image est prête avant de lancer le son.
-    let mut prochaine = images.next();
+    let mut prochaine = images.suivante();
+    let stop = || arret.load(Ordering::Relaxed);
+    if !jouer {
+        if let Some((_, rgba)) = prochaine.filter(|_| !stop()) {
+            image.set(taille.0, taille.1, rgba);
+        }
+        return;
+    }
+    if stop() {
+        return;
+    }
 
     // `_sortie` garde le son ouvert pendant la lecture.
     let (_sortie, horloge) = match Sortie::ouvrir() {
         Ok((s, tx)) => {
-            std::thread::spawn(move || {
-                for m in sons.iter().flat_map(|s| std::iter::from_fn(|| s.suivant())) {
-                    let e = m.as_chunks::<4>().0.iter().map(|o| f32::from_le_bytes(*o)).collect();
-                    if tx.send(e).is_err() {
-                        return;
-                    }
-                }
-            });
+            let mut son = Son::nouveau(projet, ou, depart);
+            // S'arrête quand la sortie est détruite.
+            std::thread::spawn(move || while son.suivant().is_some_and(|m| tx.send(m).is_ok()) {});
             let h = s.horloge();
             (Some(s), h)
         }
@@ -71,11 +90,10 @@ fn lire(videos: Vec<Flux>, sons: Vec<Flux>, image: &Pixels, c: &Compteurs, stop:
         }
     };
 
-    let mut n: u64 = 0;
-    while let Some(mut rgba) = prochaine {
-        let prevue = n as f64 / f64::from(IMAGES_PAR_SECONDE);
+    while let Some((n, rgba)) = prochaine {
+        let prevue = f64::from(n - depart) / f64::from(IMAGES_PAR_SECONDE);
         loop {
-            if stop.load(Ordering::Relaxed) {
+            if stop() {
                 return;
             }
             let attente = prevue - horloge.secondes();
@@ -89,15 +107,13 @@ fn lire(videos: Vec<Flux>, sons: Vec<Flux>, image: &Pixels, c: &Compteurs, stop:
         if retard > 1.0 / f64::from(IMAGES_PAR_SECONDE) {
             c.perdue();
         } else {
-            let debut = Instant::now();
-            // Le titre rejoue toutes les 4 secondes.
-            moteur.titre(&mut rgba, "Un titre animé", prevue % 4.0);
-            c.composee(debut.elapsed(), retard);
-            image.set(LARGEUR, HAUTEUR, rgba);
+            image.set(taille.0, taille.1, rgba);
+            position.store(n, Ordering::Relaxed);
             c.envoyee();
         }
-        n += 1;
-        prochaine = images.next();
+        let debut = Instant::now();
+        prochaine = images.suivante();
+        c.composee(debut.elapsed(), retard);
     }
     c.fini();
 }

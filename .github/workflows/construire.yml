@@ -1,7 +1,7 @@
 name: Construire
 on:
   push:
-    branches: [main]
+    branches: [main, travail]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,37 @@ env:
   FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-21-12-44/ffmpeg-n8.1.4-43-gfc652537fd-win64-lgpl-shared-8.1.zip
   FFMPEG_SHA256: 0098a4e9d21d84b2fe73c335292f239e980f696ec9c8c481f1a9e6eada57cea2
 
+  FFMPEG_LINUX_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-21-12-44/ffmpeg-n8.1.4-43-gfc652537fd-linux64-lgpl-shared-8.1.tar.xz
+  FFMPEG_LINUX_SHA256: f148ba8346da5d3bc2094c75c1835b2c43e782ec7e4484a20f115d6b2d325b3b
+
 jobs:
+  # Les moteurs seuls, sans l'interface : réponse en quelques minutes.
+  moteurs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: rustup default 1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p cli
+      - run: cargo build --locked --release -p cli
+      - name: Exporter un film et le vérifier
+        run: |
+          mkdir -p programme/outils ff
+          curl -sSfL "$FFMPEG_LINUX_URL" -o ff.tar.xz
+          echo "$FFMPEG_LINUX_SHA256  ff.tar.xz" | sha256sum -c
+          tar xf ff.tar.xz -C ff --strip-components 1
+          cp ff/bin/ffmpeg ff/bin/ffprobe programme/outils
+          cp target/release/studio-cli programme
+          LD_LIBRARY_PATH="$PWD/ff/lib" python3 essai-export.py programme essai
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-export-linux
+          path: essai/*.png
+
   linux:
     runs-on: ubuntu-24.04
     steps:
@@ -26,14 +56,18 @@ jobs:
         with:
           cache-on-failure: true
       - run: python3 licences.py --verifier
-      - run: cargo test --locked --workspace
+      - run: cargo check --locked --workspace --all-targets --keep-going
+      - run: cargo test --locked -p app -p audio
       - run: cargo build --locked --release -p app
+        if: github.ref == 'refs/heads/main'
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
         with:
           name: studio-linux
           path: target/release/studio
 
   windows:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     env:
       # Aucun « Visual C++ Redistributable » à installer.
@@ -46,7 +80,7 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo test --locked --workspace
-      - run: cargo build --locked --release -p app
+      - run: cargo build --locked --release -p app -p cli
       - name: Préparer le dossier
         shell: pwsh
         run: |
@@ -69,6 +103,20 @@ jobs:
             & $ff -v error -f lavfi -i "$src=s=960x540:r=30:d=12,noise=alls=12:allf=t" -f lavfi -i "sine=f=$(300 * $i):beep_factor=4:d=12" -c:v libopenh264 -b:v 2500k -pix_fmt yuv420p -c:a aac "paquet/Studio/exemple-$i.mp4"
             if ($LASTEXITCODE) { throw "exemple-$i" }
           }
+      - name: Exporter un film et le vérifier
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory programme | Out-Null
+          Copy-Item target/release/studio-cli.exe programme
+          Copy-Item -Recurse paquet/Studio/outils programme/outils
+          $env:PYTHONUTF8 = '1'
+          python essai-export.py programme essai
+          if ($LASTEXITCODE) { throw 'export' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-export-windows
+          path: essai/*.png
       - name: Mesurer sur 2 cœurs sans carte graphique
         shell: pwsh
         run: |

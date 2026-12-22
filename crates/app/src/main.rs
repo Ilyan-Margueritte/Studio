@@ -5,12 +5,16 @@
 mod lecture;
 mod mesures;
 
-use lecture::{HAUTEUR, LARGEUR, Lecture};
+use lecture::Lecture;
+use projet::{Action, Format, Projet, StyleTitre};
 use mesures::{Charge, Compteurs};
 use rune::{App, AppSpec, Cx, El, Pixels, Tx, col, el, row, text};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+
+const LARGEUR: u32 = 960;
+const HAUTEUR: u32 = 540;
 
 struct Etat {
     image: Pixels,
@@ -48,11 +52,25 @@ fn options() -> Options {
     Options { fichiers, essai: duree.map(|d| (d, rapport)) }
 }
 
+fn film_d_essai(fichiers: &[PathBuf]) -> Result<Projet, Box<dyn std::error::Error>> {
+    let mut p = Projet::nouveau(Format::Paysage);
+    for f in fichiers {
+        p.appliquer(film::importer(f)?)?;
+    }
+    for debut in (0..p.duree()).step_by(120) {
+        p.appliquer(Action::AjouterTitre { debut, texte: "Un titre animé".into(), style: StyleTitre::Grand })?;
+    }
+    Ok(p)
+}
+
 fn demarrer(compteurs: Arc<Compteurs>) -> Etat {
     let o = options();
     let image = Pixels::new();
-    let (lecture, erreur) = match Lecture::lancer(o.fichiers, image.clone(), compteurs.clone()) {
-        Ok(l) => (Some(l), None),
+    let (lecture, erreur) = match film_d_essai(&o.fichiers) {
+        Ok(p) => {
+            let l = Lecture::lancer(p.into(), film::origine(), 0, true, image.clone(), compteurs.clone());
+            (Some(l), None)
+        }
         Err(e) => (None, Some(e.to_string())),
     };
     Etat {

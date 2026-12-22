@@ -51,8 +51,9 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "audio",
+ "film",
  "media",
- "rendu",
+ "projet",
  "rune",
  "serde_json",
  "sysinfo",
@@ -123,6 +124,16 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "cli"
+version = "0.1.0"
+dependencies = [
+ "film",
+ "media",
+ "projet",
+ "serde_json",
+]
 
 [[package]]
 name = "color"
@@ -271,6 +282,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "film"
+version = "0.1.0"
+dependencies = [
+ "media",
+ "projet",
+ "rendu",
 ]
 
 [[package]]
@@ -655,6 +675,9 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 [[package]]
 name = "media"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "memchr"
@@ -1133,6 +1156,7 @@ version = "0.1.0"
 dependencies = [
  "anim",
  "parley",
+ "projet",
  "vello_cpu",
 ]
 

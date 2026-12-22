@@ -6,7 +6,7 @@
 mod action;
 mod historique;
 
-pub use action::{Action, Refus};
+pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
 pub use historique::Historique;
 
 use anim::Animation;
@@ -72,6 +72,30 @@ pub struct Clip {
     pub depuis: Images,
     pub duree: Images,
     pub volume: f32,
+    /// Agrandissement : 1 remplit l'image, 2 montre la moitié du plan, moins de 1 laisse du noir autour.
+    pub zoom: f32,
+    /// 1 garde la lumière d'origine.
+    pub lumiere: f32,
+}
+
+/// Les pistes de la timeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Piste {
+    Titres,
+    Video,
+    Sons,
+    Musique,
+}
+
+/// Modèles de titres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StyleTitre {
+    Simple,
+    Bandeau,
+    Grand,
+    SousTitre,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -83,6 +107,8 @@ pub struct Titre {
     pub police: String,
     /// Rouge, vert, bleu.
     pub couleur: [u8; 3],
+    /// Couleur du rectangle derrière le texte.
+    pub fond: Option<[u8; 3]>,
     /// Hauteur du texte, en part de la hauteur de l'image.
     pub taille: f32,
     /// Centre du texte, en part de la largeur et de la hauteur.
@@ -93,6 +119,8 @@ pub struct Titre {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Musique {
     pub id: Id,
+    /// `Sons` ou `Musique`.
+    pub piste: Piste,
     pub media: Id,
     pub debut: Images,
     pub depuis: Images,
@@ -108,6 +136,8 @@ pub struct Projet {
     pub clips: Vec<Clip>,
     pub titres: Vec<Titre>,
     pub musiques: Vec<Musique>,
+    /// Pistes masquées ou muettes.
+    pub coupees: Vec<Piste>,
     prochain_id: Id,
 }
 
@@ -120,6 +150,7 @@ impl Projet {
             clips: vec![],
             titres: vec![],
             musiques: vec![],
+            coupees: vec![],
             prochain_id: 1,
         }
     }
@@ -166,10 +197,20 @@ impl Projet {
                 return Err(format!("l'élément {id} dépasse son fichier"));
             }
         }
-        if self.titres.iter().any(|t| t.duree == 0) {
-            return Err("titre sans durée".into());
+        // Mêmes limites que les actions : une valeur folle ferait planter le dessin ou le son.
+        if !self.clips.iter().all(|c| action::VOLUMES.contains(&c.volume) && action::ZOOMS.contains(&c.zoom) && action::LUMIERES.contains(&c.lumiere))
+            || !self.musiques.iter().all(|m| action::VOLUMES.contains(&m.volume) && m.debut <= action::TEMPS_MAX)
+        {
+            return Err("réglage hors limites".into());
+        }
+        if let Some(e) = self.titres.iter().find_map(|t| action::verifier_titre(t).err()) {
+            return Err(e.to_string());
         }
         Ok(())
+    }
+
+    pub fn active(&self, piste: Piste) -> bool {
+        !self.coupees.contains(&piste)
     }
 
     pub fn media(&self, id: Id) -> Option<&Media> {

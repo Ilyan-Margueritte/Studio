@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Fabrique des fichiers, monte un film avec studio-cli, l'exporte et vérifie le MP4 obtenu.
+
+Usage : python3 essai-export.py <dossier de studio-cli> <dossier de sortie>
+ffmpeg et ffprobe sont pris dans <dossier de studio-cli>/outils.
+"""
+import json, pathlib, subprocess, sys
+
+programmes, sortie = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
+sortie.mkdir(parents=True, exist_ok=True)
+exe = ".exe" if sys.platform == "win32" else ""
+
+
+def lancer(*args):
+    r = subprocess.run([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+    if r.returncode:
+        sys.exit(f"Échec : {args}\n{r.stdout}\n{r.stderr}")
+    return r.stdout.strip()
+
+
+def ffmpeg(*args):
+    return lancer(programmes / "outils" / f"ffmpeg{exe}", "-v", "error", "-y", *args)
+
+
+def cli(*args):
+    return lancer(programmes / f"studio-cli{exe}", *args)
+
+
+def sonder(f):
+    return json.loads(lancer(programmes / "outils" / f"ffprobe{exe}", "-v", "error", "-of", "json", "-count_frames",
+                             "-show_streams", "-show_format", f))
+
+
+# Un nom avec espace et accent, comme sur un vrai PC.
+paysage, vertical, photo, musique = (sortie / n for n in ("clip été 1.mp4", "vertical.mp4", "photo.png", "musique.wav"))
+h264 = ("-c:v", "libopenh264", "-b:v", "8M", "-pix_fmt", "yuv420p")
+ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=3", "-f", "lavfi", "-i", "sine=f=440:d=3", *h264, "-c:a", "aac", paysage)
+ffmpeg("-f", "lavfi", "-i", "smptehdbars=s=1080x1920:r=25:d=2", *h264, vertical)
+ffmpeg("-f", "lavfi", "-i", "color=orange:s=801x601:d=1", "-frames:v", "1", photo)
+ffmpeg("-f", "lavfi", "-i", "sine=f=220:d=10", musique)
+
+infos = {f.name: cli("infos", f) for f in (paysage, vertical, photo, musique)}
+print("\n".join(infos.values()))
+assert "son: true } vignettes=2 volumes=3" in infos[paysage.name]
+assert "son: false } vignettes=1 volumes=0" in infos[vertical.name]
+assert "image_fixe: true" in infos[photo.name] and "vignettes=1" in infos[photo.name]
+assert "video: false, son: true } vignettes=0 volumes=100" in infos[musique.name]
+
+copie = sortie / "copie.mp4"
+cli("copie", paysage, copie)
+assert [sonder(copie)["streams"][0][k] for k in ("width", "height", "nb_read_frames")] == [960, 540, "90"]
+
+for nom, taille, *option in (("paysage", (1920, 1080)), ("vertical-9x16", (1080, 1920), "vertical")):
+    projet, video = sortie / f"{nom}.json", sortie / f"{nom}.mp4"
+    cli("nouveau", projet, *option)
+    cli("importer", projet, paysage, vertical, photo, musique)
+    p = json.loads(projet.read_text("utf-8"))
+    clips = [c["id"] for c in p["clips"]]
+    cli("faire", projet, *(json.dumps(a) for a in (
+        {"action": "couper", "image": 45},
+        {"action": "regler_clip", "id": clips[1], "zoom": 0.4, "lumiere": 1.3},
+        {"action": "ajouter_titre", "debut": 0, "texte": "Été à la mer", "style": "grand"},
+        {"action": "ajouter_titre", "debut": 60, "texte": "Un bandeau", "style": "bandeau"},
+    )))
+    images = sum(c["duree"] for c in json.loads(projet.read_text("utf-8"))["clips"])
+    print(nom, cli("exporter", projet, video))
+    s = sonder(video)
+    v, a = (next(x for x in s["streams"] if x["codec_type"] == t) for t in ("video", "audio"))
+    assert (v["codec_name"], a["codec_name"]) == ("h264", "aac")
+    assert (v["width"], v["height"]) == taille and v["pix_fmt"] == "yuv420p" and v["avg_frame_rate"] == "30/1"
+    assert int(v["nb_read_frames"]) == images, (v["nb_read_frames"], images)
+    assert abs(float(a["duration"]) - images / 30) < 0.1, (a["duration"], images)
+    assert "fort=0.0" not in cli("infos", video), "le film est muet"
+    for t in (1.0, 2.8, 4.0, 6.0):
+        ffmpeg("-ss", t, "-i", video, "-frames:v", "1", "-vf", "scale=-2:480", sortie / f"{nom}-{t}.png")
+    assert not list(sortie.glob("*temporaire*"))
+print("export vérifié")

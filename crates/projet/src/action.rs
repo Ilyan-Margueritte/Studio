@@ -6,9 +6,13 @@ use super::*;
 /// Durée d'une image fixe posée dans le film, et d'un titre neuf : 3 secondes.
 const DUREE_FIXE: Images = 3 * IMAGES_PAR_SECONDE;
 /// Aucun morceau plus court : il deviendrait impossible à attraper à la souris.
-const DUREE_MIN: Images = 3;
+pub const DUREE_MIN: Images = 3;
 /// 10 heures : au-delà, c'est une erreur de saisie.
-const TEMPS_MAX: Images = 10 * 3600 * IMAGES_PAR_SECONDE;
+pub(crate) const TEMPS_MAX: Images = 10 * 3600 * IMAGES_PAR_SECONDE;
+
+pub const VOLUMES: std::ops::RangeInclusive<f32> = 0.0..=2.0;
+pub const ZOOMS: std::ops::RangeInclusive<f32> = 0.3..=3.0;
+pub const LUMIERES: std::ops::RangeInclusive<f32> = 0.4..=1.7;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -16,6 +20,9 @@ pub enum Action {
     ChangerFormat { format: Format },
     /// Ajoute le fichier et le pose à la fin du film (ou au début, pour une musique).
     Importer { chemin: PathBuf, genre: Genre, duree: Images, a_du_son: bool },
+    /// Pose une nouvelle fois un fichier déjà importé : à la fin du film pour une vidéo ou une
+    /// image, à `debut` pour un son.
+    Poser { media: Id, debut: Images, piste: Piste },
     /// Coupe en deux le clip visible à cette image du film.
     Couper { image: Images },
     /// Donne au clip la place `rang` dans la suite (0 = premier).
@@ -26,7 +33,11 @@ pub enum Action {
     Deplacer { id: Id, debut: Images },
     /// De 0 (muet) à 2 (deux fois plus fort).
     Volume { id: Id, volume: f32 },
-    AjouterTitre { debut: Images, texte: String },
+    /// Agrandissement et lumière d'un clip.
+    ReglerClip { id: Id, zoom: f32, lumiere: f32 },
+    /// Masque ou rend muette une piste.
+    CouperPiste { piste: Piste, coupee: bool },
+    AjouterTitre { debut: Images, texte: String, style: StyleTitre },
     /// Remplace tout le contenu du titre qui a le même identifiant.
     ModifierTitre { titre: Titre },
     Supprimer { id: Id },
@@ -47,6 +58,23 @@ const INTROUVABLE: Refus = Refus("Cet élément n'existe plus.");
 const TROP_COURT: Refus = Refus("Ce morceau serait trop court.");
 const TROP_LOIN: Refus = Refus("Ce moment est trop loin dans le film.");
 
+pub(crate) fn verifier_titre(t: &Titre) -> Result<(), Refus> {
+    if t.duree < DUREE_MIN {
+        return Err(TROP_COURT);
+    }
+    if t.debut > TEMPS_MAX || t.duree > TEMPS_MAX {
+        return Err(TROP_LOIN);
+    }
+    let (x, y) = t.position;
+    if !(0.01..=1.0).contains(&t.taille) || !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+        return Err(Refus("Le texte sortirait de l'image."));
+    }
+    if t.texte.chars().count() > 500 {
+        return Err(Refus("Ce titre est trop long."));
+    }
+    Ok(())
+}
+
 impl Projet {
     /// Fait l'action, ou refuse sans rien changer. Rend l'identifiant de l'élément créé.
     pub fn appliquer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
@@ -61,14 +89,22 @@ impl Projet {
                 }
                 let media = self.id();
                 self.medias.push(Media { id: media, chemin, genre, duree, a_du_son });
-                let id = self.id();
-                let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
-                if genre == Genre::Son {
-                    self.musiques.push(Musique { id, media, debut: 0, depuis: 0, duree, volume: 1.0 });
-                } else {
-                    self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0 });
+                let piste = if genre == Genre::Son { Piste::Musique } else { Piste::Video };
+                return self.poser(media, 0, piste).map(Some);
+            }
+            Action::Poser { media, debut, piste } => return self.poser(media, debut, piste).map(Some),
+            Action::ReglerClip { id, zoom, lumiere } => {
+                if !ZOOMS.contains(&zoom) || !LUMIERES.contains(&lumiere) {
+                    return Err(Refus("Ce réglage est hors limites."));
                 }
-                return Ok(Some(id));
+                let c = self.clips.iter_mut().find(|c| c.id == id).ok_or(INTROUVABLE)?;
+                (c.zoom, c.lumiere) = (zoom, lumiere);
+            }
+            Action::CouperPiste { piste, coupee } => {
+                self.coupees.retain(|p| *p != piste);
+                if coupee {
+                    self.coupees.push(piste);
+                }
             }
             Action::Couper { image } => {
                 let (debut, clip) =
@@ -121,7 +157,7 @@ impl Projet {
                     .ok_or(INTROUVABLE)? = debut;
             }
             Action::Volume { id, volume } => {
-                if !(0.0..=2.0).contains(&volume) {
+                if !VOLUMES.contains(&volume) {
                     return Err(Refus("Le volume va de 0 à 200 %."));
                 }
                 *(self.clips.iter_mut().map(|c| (c.id, &mut c.volume)))
@@ -129,38 +165,34 @@ impl Projet {
                     .find_map(|(i, v)| (i == id).then_some(v))
                     .ok_or(INTROUVABLE)? = volume;
             }
-            Action::AjouterTitre { debut, texte } => {
+            Action::AjouterTitre { debut, texte, style } => {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
                 }
+                let blanc = [255, 255, 255];
+                let (taille, position, couleur, fond, animation) = match style {
+                    StyleTitre::Simple => (0.09, (0.5, 0.82), blanc, None, Animation::Apparait),
+                    StyleTitre::Bandeau => (0.08, (0.5, 0.84), [23, 24, 28], Some([249, 200, 14]), Animation::Glisse),
+                    StyleTitre::Grand => (0.2, (0.5, 0.5), blanc, None, Animation::Rebondit),
+                    StyleTitre::SousTitre => (0.055, (0.5, 0.92), blanc, Some([23, 24, 28]), Animation::Aucune),
+                };
                 let id = self.id();
                 self.titres.push(Titre {
                     id,
                     debut,
                     duree: DUREE_FIXE,
                     texte,
-                    police: "Inter".into(),
-                    couleur: [255, 255, 255],
-                    taille: 0.14,
-                    position: (0.5, 0.5),
-                    animation: Animation::Rebondit,
+                    police: "Jost".into(),
+                    couleur,
+                    fond,
+                    taille,
+                    position,
+                    animation,
                 });
                 return Ok(Some(id));
             }
             Action::ModifierTitre { titre } => {
-                if titre.duree < DUREE_MIN {
-                    return Err(TROP_COURT);
-                }
-                if titre.debut > TEMPS_MAX || titre.duree > TEMPS_MAX {
-                    return Err(TROP_LOIN);
-                }
-                let (x, y) = titre.position;
-                if !(0.01..=1.0).contains(&titre.taille)
-                    || !(0.0..=1.0).contains(&x)
-                    || !(0.0..=1.0).contains(&y)
-                {
-                    return Err(Refus("Le texte sortirait de l'image."));
-                }
+                verifier_titre(&titre)?;
                 let place = self.titres.iter_mut().find(|t| t.id == titre.id).ok_or(INTROUVABLE)?;
                 *place = titre;
             }
@@ -175,6 +207,25 @@ impl Projet {
             }
         }
         Ok(None)
+    }
+
+    fn poser(&mut self, media: Id, debut: Images, piste: Piste) -> Result<Id, Refus> {
+        let m = self.media(media).ok_or(INTROUVABLE)?;
+        let (genre, duree) = (m.genre, m.duree);
+        if debut > TEMPS_MAX {
+            return Err(TROP_LOIN);
+        }
+        if (genre == Genre::Son) != matches!(piste, Piste::Sons | Piste::Musique) {
+            return Err(Refus("Ce fichier ne va pas sur cette piste."));
+        }
+        let id = self.id();
+        if genre == Genre::Son {
+            self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0 });
+        } else {
+            let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
+            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0 });
+        }
+        Ok(id)
     }
 
     fn id(&mut self) -> Id {
@@ -211,7 +262,7 @@ mod tests {
     fn un_refus_ne_change_rien() {
         let mut p = Projet::nouveau(Format::Portrait);
         let clip = p.appliquer(video(90)).unwrap().unwrap();
-        let titre = p.appliquer(Action::AjouterTitre { debut: 0, texte: "a".into() }).unwrap().unwrap();
+        let titre = p.appliquer(Action::AjouterTitre { debut: 0, texte: "a".into(), style: StyleTitre::Simple }).unwrap().unwrap();
         let mut hors = p.titres[0].clone();
         hors.taille = f32::NAN;
         let avant = p.clone();
@@ -228,6 +279,9 @@ mod tests {
             Action::Deplacer { id: 99, debut: 0 },
             Action::ModifierTitre { titre: hors },
             Action::Supprimer { id: 99 },
+            Action::Poser { media: 99, debut: 0, piste: Piste::Video },
+            Action::Poser { media: 1, debut: 0, piste: Piste::Musique },
+            Action::ReglerClip { id: clip, zoom: 0.1, lumiere: 1.0 },
             video(0),
         ] {
             assert!(p.appliquer(a.clone()).is_err(), "{a:?}");
@@ -253,10 +307,28 @@ mod tests {
         let son = p.appliquer(son).unwrap().unwrap();
         assert_eq!(p.duree(), 60, "la musique n'allonge pas le film");
         p.appliquer(Action::Volume { id: son, volume: 0.5 }).unwrap();
-        p.appliquer(Action::AjouterTitre { debut: 30, texte: "Fin".into() }).unwrap();
+        p.appliquer(Action::AjouterTitre { debut: 30, texte: "Fin".into(), style: StyleTitre::Grand }).unwrap();
         assert_eq!(p.duree(), 120);
         assert_eq!(p.titres_a(29).count(), 0);
         assert_eq!(p.titres_a(30).count(), 1);
         assert!(p.clip_a(60).is_none());
+    }
+
+    #[test]
+    fn poser_deux_fois_regler_et_couper_une_piste() {
+        let mut p = Projet::nouveau(Format::Paysage);
+        p.appliquer(video(60)).unwrap();
+        let media = p.medias[0].id;
+        let id = p.appliquer(Action::Poser { media, debut: 0, piste: Piste::Video }).unwrap().unwrap();
+        assert_eq!((p.medias.len(), p.duree()), (1, 120));
+        p.appliquer(Action::ReglerClip { id, zoom: 2.0, lumiere: 1.2 }).unwrap();
+        assert_eq!((p.clips[0].zoom, p.clips[1].zoom), (1.0, 2.0));
+        for _ in 0..2 {
+            p.appliquer(Action::CouperPiste { piste: Piste::Sons, coupee: true }).unwrap();
+        }
+        assert!(!p.active(Piste::Sons) && p.active(Piste::Video));
+        assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
+        p.appliquer(Action::CouperPiste { piste: Piste::Sons, coupee: false }).unwrap();
+        assert!(p.coupees.is_empty());
     }
 }

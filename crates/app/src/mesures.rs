@@ -87,7 +87,7 @@ impl Compteurs {
             "images_envoyees": self.envoyees.load(Relaxed),
             "images_perdues": self.perdues(),
             "ecart_entre_images_ms": { "p50": centile(&ecarts, 0.5), "p95": centile(&ecarts, 0.95), "max": centile(&ecarts, 1.0) },
-            "titre_ms": { "p50": centile(&d.composition_ms, 0.5), "p95": centile(&d.composition_ms, 0.95) },
+            "preparation_ms": { "p50": centile(&d.composition_ms, 0.5), "p95": centile(&d.composition_ms, 0.95) },
             "retard_sur_horloge_ms": { "p50": centile(&d.retards_ms, 0.5), "p95": centile(&d.retards_ms, 0.95) },
             "horloge": d.son.as_ref().map_or("son".into(), |e| format!("PC ({e})")),
             "lecture_terminee": d.fini,

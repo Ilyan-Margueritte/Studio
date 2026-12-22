@@ -64,7 +64,7 @@ mod tests {
     fn annuler_retablir_puis_nouvelle_action() {
         let mut h = Historique::nouveau(Projet::nouveau(Format::Paysage));
         assert!(!h.annuler());
-        h.appliquer(Action::AjouterTitre { debut: 0, texte: "a".into() }).unwrap();
+        h.appliquer(Action::AjouterTitre { debut: 0, texte: "a".into(), style: crate::StyleTitre::Simple }).unwrap();
         let plein = h.projet().clone();
         assert!(h.annuler());
         assert!(h.projet().titres.is_empty());
@@ -82,7 +82,7 @@ mod tests {
     fn le_fichier_relit_ce_qu_il_ecrit_et_refuse_le_reste() {
         let mut p = Projet::nouveau(Format::Portrait);
         p.appliquer(Action::Importer { chemin: "é.mp4".into(), genre: Genre::Video, duree: 50, a_du_son: false }).unwrap();
-        p.appliquer(Action::AjouterTitre { debut: 5, texte: "Été".into() }).unwrap();
+        p.appliquer(Action::AjouterTitre { debut: 5, texte: "Été".into(), style: crate::StyleTitre::Simple }).unwrap();
         let json = p.ecrire();
         assert_eq!(Projet::lire(&json).unwrap(), p);
         assert!(Projet::lire(&json[..json.len() / 2]).is_err());

@@ -6,6 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, sync_channel};
 
+mod ecriture;
+mod infos;
+pub use ecriture::{Encodeur, copie_legere};
+pub use infos::{HAUTEUR_VIGNETTE, Infos, LARGEUR_VIGNETTE, VIGNETTE_TOUTES_LES, sonder, vignettes, volumes};
+
 pub const IMAGES_PAR_SECONDE: u32 = 30;
 pub const FREQUENCE_SON: u32 = 48_000;
 
@@ -19,6 +24,7 @@ pub enum Erreur {
     /// `ffmpeg` n'est pas à côté du programme.
     OutilAbsent(PathBuf),
     Fichier(String),
+    Export(String),
 }
 
 impl std::fmt::Display for Erreur {
@@ -28,6 +34,10 @@ impl std::fmt::Display for Erreur {
                 f,
                 "Il manque un fichier du logiciel ({}). Décompressez le zip en entier, puis relancez.",
                 p.display()
+            ),
+            Self::Export(m) => write!(
+                f,
+                "La vidéo n'a pas pu être créée. Vérifiez qu'il reste de la place sur le disque, puis réessayez. ({m})"
             ),
             Self::Fichier(m) => write!(f, "Impossible de lire ce fichier : {m}"),
         }
@@ -87,14 +97,19 @@ impl Flux {
     }
 
     /// Images RGBA de `largeur` x `hauteur`, à cadence fixe, à partir de `debut` secondes.
-    pub fn images(f: &Path, debut: f64, largeur: u32, hauteur: u32) -> Result<Self, Erreur> {
+    /// À `zoom` 1 le plan remplit toute l'image et ce qui dépasse est coupé ; plus petit, il est
+    /// entouré de noir.
+    pub fn images(f: &Path, debut: f64, largeur: u32, hauteur: u32, zoom: f32) -> Result<Self, Erreur> {
         let mut c = commande("ffmpeg")?;
+        let grand = |v: u32| (v as f32 * zoom).round() as u32;
         c.args(["-v", "error", "-ss", &debut.to_string(), "-i"]).arg(f).args([
             "-an",
             "-vf",
             &format!(
-                "fps={IMAGES_PAR_SECONDE},scale={largeur}:{hauteur}:force_original_aspect_ratio=decrease:flags=bilinear,\
-                 pad={largeur}:{hauteur}:-1:-1"
+                "fps={IMAGES_PAR_SECONDE},scale={}:{}:force_original_aspect_ratio=increase:flags=bilinear,\
+                 crop='min(iw,{largeur})':'min(ih,{hauteur})',pad={largeur}:{hauteur}:(ow-iw)/2:(oh-ih)/2",
+                grand(largeur),
+                grand(hauteur)
             ),
             "-pix_fmt",
             "rgba",
