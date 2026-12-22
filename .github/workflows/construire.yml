@@ -88,7 +88,7 @@ jobs:
           echo '[{"t":0.03,"type":"click","key":"entete/aide"}]' > ouvrir.json
           target/debug/studio --snap captures/bulle.png --scene montage --script bulle.json --size 1366x768 --at 1.5
           for s in onglet ouvrir; do target/debug/studio --strip captures/film-$s.png --scene montage --script $s.json --size 1366x768 --fps 30 --frames 12 --cols 4; done
-          for s in accueil exporter aide jeter; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x705; done
+          for s in accueil exporter aide jeter; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
           target/debug/studio --tree captures/arbre-motion.json --scene motion --size 1366x768
           target/debug/studio --tree captures/arbre-accueil.json --scene accueil-vide --size 1366x768

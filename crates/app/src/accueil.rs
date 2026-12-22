@@ -49,7 +49,7 @@ fn films(s: &Etat) -> El {
         }
         let duree = m.map_or(String::new(), |m| temps(m.duree, false));
         let (ouvrir, aussi, copier, jeter) = (n.clone(), n.clone(), n.clone(), n.clone());
-        let image = appuyable(image, &format!("accueil/film/{n}"), &format!("Ouvrir {n}"), true, th, move |s: &mut Etat| s.ouvrir(&ouvrir));
+        let image = appuyable(image, &format!("accueil/film/{n}"), &format!("Ouvrir {n}"), true, th, move |s: &mut Etat| s.ouvrir(&ouvrir)).help("Ouvrir ce film");
         let nom = row().w_full().h(34.0).px(10.0).items_center().child(mot(n.as_str(), 16.0, 700.0, th.encre).max_w(TUILE - 20.0).truncate().help_when_truncated(n.as_str()));
         let nom = appuyable(nom, &format!("accueil/nom/{n}"), &format!("Ouvrir {n}"), true, th, move |s: &mut Etat| s.ouvrir(&aussi)).focusable(false);
         let dessin = |i| el().size(40.0, 36.0).center().child(icon(i, 18.0).color(th.attenue));
