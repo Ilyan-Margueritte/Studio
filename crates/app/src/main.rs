@@ -11,6 +11,7 @@ mod icones;
 mod lecture;
 mod mesures;
 mod motion;
+mod planches;
 mod theme;
 mod timeline;
 mod titres;

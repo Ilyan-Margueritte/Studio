@@ -782,6 +782,27 @@ mod tests {
     }
 
     #[test]
+    fn tirer_le_bord_gauche_laisse_les_losanges_a_leur_moment() {
+        use crate::etat::{Glisse, Prise};
+        let mut s = etat();
+        s.modifier_calque("a", |c| {
+            (c.debut, c.duree) = (10, 100);
+            c.poser_cle(Propriete::X, 40, 0.2);
+        });
+        let id = s.choix.unwrap();
+        (s.echelle, s.aimant) = (2.0, false);
+        s.motion.cle = Some((Propriete::X, 40));
+        for (prise, images, attendu) in [(Prise::Gauche, 15.0, (25, 85, 25.0)), (Prise::Milieu, -5.0, (20, 85, 25.0))] {
+            s.glisse = Some(Glisse { id, prise, ecart: 0 });
+            s.glisser(images * 2.0);
+            s.lacher(false);
+            let c = s.calque_choisi().unwrap();
+            assert_eq!((c.debut, c.duree, c.x.cles[0].t), attendu);
+        }
+        assert!(s.motion.cle.is_none(), "le losange choisi a changé de moment");
+    }
+
+    #[test]
     fn supprimer_une_scene_ouvre_sa_voisine() {
         let mut s = etat();
         s.ouvrir_page(Page::Motion);

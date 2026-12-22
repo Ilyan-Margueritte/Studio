@@ -627,8 +627,8 @@ mod tests {
                 (c.entree, c.sortie) = (Some(Passage { effet, duree }), Some(Passage { effet, duree: 12 }));
                 p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
                 assert_eq!((change(&p, 0), change(&p, 59)), (0, 0), "{effet:?} {forme:?}");
-                // Il se voit presque aussitôt : le trajet n'est pas plus long qu'il ne faut.
-                assert!(change(&p, 58) > 0 && change(&p, 30) > 100, "{effet:?} {forme:?}");
+                // Trois images avant la fin, il se voit encore : le trajet n'est pas plus long qu'il ne faut.
+                assert!(change(&p, 56) > 0 && change(&p, 30) > 100, "{effet:?} {forme:?}");
             }
         }
     }

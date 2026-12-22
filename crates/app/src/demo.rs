@@ -2,6 +2,7 @@
 
 use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
 use crate::motion::Souris;
+use crate::planches;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
 use rune::{Phase, Pixels};
@@ -103,6 +104,40 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         }
     }),
     ("accueil-vide", |s| s.accueil = true),
+    ("effets-1", planches::effets_1),
+    ("effets-2", planches::effets_2),
+    ("effets-texte", planches::effets_texte),
+    ("effets-titres", planches::effets_titres),
+    ("continus", planches::continus),
+    ("formes", planches::formes),
+    ("motion-formes", |s| {
+        motion(s);
+        s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Cadre, scene: None, media: None });
+        s.choisir(s.projet().calques.last().map(|c| c.id));
+        s.motion.formes = true;
+        s.figer();
+    }),
+    ("motion-continu", |s| {
+        motion(s);
+        s.choisir(s.projet().calques.last().map(|c| c.id));
+        s.motion.moment = Moment::Continu;
+        s.gouts.bas = 0.7;
+    }),
+    ("titre-animations", |s| {
+        montage(s);
+        s.choisir(s.projet().titres.first().map(|t| t.id));
+        s.motion.tous = true;
+        s.gouts.bas = 0.7;
+    }),
+    ("titre-sortie", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        let id = s.projet().titres[0].id;
+        s.agir(Action::AnimerCalque { id, moment: Moment::Sortie, effet: Some(Effet::Monte), duree: None });
+        s.choisir(Some(id));
+        s.motion.moment = Moment::Sortie;
+        s.figer();
+    }),
 ];
 
 fn motion(s: &mut Etat) {
