@@ -5,7 +5,7 @@ Usage : python essai-interface.py <dossier de Studio> <dossier de sortie>
 """
 import ctypes, http.server, json, os, pathlib, subprocess, sys, threading, time
 from ctypes import wintypes
-from PIL import ImageGrab
+from PIL import ImageGrab  # pip install pillow
 
 studio, sortie = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
 sortie.mkdir(parents=True, exist_ok=True)
