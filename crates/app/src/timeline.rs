@@ -293,7 +293,7 @@ pub fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), 
     }
     if l > 34.0 && !texte.is_empty() {
         let mut nom = row().absolute(marge, 0.0).max_w(l - marge).px(8.0).items_center()
-            .child(mot(texte.lines().next().unwrap_or_default(), 13.0, 600.0, encre).single_line());
+            .child(mot(texte.lines().next().unwrap_or_default(), 13.0, 600.0, encre).truncate());
         nom = if a_un_fond { nom.h(20.0).fill(fond) } else { nom.h(h - 2.0) };
         e = e.child(nom);
     }

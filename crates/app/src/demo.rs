@@ -89,7 +89,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     }),
     ("accueil", |s| {
         s.accueil = true;
-        for (i, (nom, duree, c)) in [("Vacances à la mer", 2700, [70, 130, 180]), ("Annonce du concert", 450, [190, 110, 60]), ("Film 3", 0, [40, 40, 44])].into_iter().enumerate() {
+        for (i, (nom, duree, c)) in [("Vacances à la mer", 2700, [70, 130, 180]), ("Annonce du concert de Noël", 450, [190, 110, 60]), ("Film 3", 0, [40, 40, 44])].into_iter().enumerate() {
             s.films.push(nom.into());
             s.miniatures.insert(nom.into(), Miniature { image: Pixels::from_rgba(240, 135, paysage(240, 135, c, i * 5)), duree });
         }
@@ -132,7 +132,7 @@ fn motion(s: &mut Etat) {
 }
 
 fn montage(s: &mut Etat) {
-    let noms = [("Plage du matin.mp4", Genre::Video, 420, [70, 130, 180]), ("Marché.mp4", Genre::Video, 300, [190, 110, 60]), ("Photo de groupe.jpg", Genre::Image, 0, [90, 140, 90])];
+    let noms = [("Plage du matin avec les enfants.mp4", Genre::Video, 420, [70, 130, 180]), ("Marché.mp4", Genre::Video, 300, [190, 110, 60]), ("Photo de groupe.jpg", Genre::Image, 0, [90, 140, 90])];
     for (i, (nom, genre, duree, c)) in noms.into_iter().enumerate() {
         s.agir(Action::Importer { chemin: nom.into(), genre, duree, a_du_son: genre == Genre::Video, bruitage: None, proportion: 0.0, calque: None });
         let v = (0..8).map(|k| Pixels::from_rgba(96, 54, paysage(96, 54, c, i * 9 + k * 3))).collect();

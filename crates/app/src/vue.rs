@@ -206,7 +206,7 @@ fn medias(s: &Etat) -> El {
         let duree = if m.genre == Genre::Image { "Photo".into() } else { temps(m.duree, false) };
         let e = col().w(L).gap(3.0).pb(4.0)
             .child(image)
-            .child(mot(nom(&m.chemin), 14.0, 600.0, th.encre).max_w(L).single_line())
+            .child(mot(nom(&m.chemin), 14.0, 600.0, th.encre).max_w(L).truncate())
             .child(mot(duree, 13.0, 500.0, th.attenue));
         let aide = format!("Remettre {} à la fin du film", nom(&m.chemin));
         grille = grille.child(appuyable(e, &format!("media/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Video)));
@@ -245,7 +245,7 @@ fn sons(s: &Etat) -> El {
         let id = m.id;
         let e = row().w(s.cotes.get().0 - MARGES).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ)
             .child(icon(&ic::MUSIQUE, 18.0).color(th.encre))
-            .child(mot(nom(&m.chemin), 15.0, 600.0, th.encre).single_line().grow(1.0).min_w(0.0))
+            .child(mot(nom(&m.chemin), 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
             .child(mot(temps(m.duree, false), 13.0, 500.0, th.attenue));
         let aide = format!("Poser {} à la tête de lecture", nom(&m.chemin));
         c = c.child(appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Sons)));
@@ -330,7 +330,7 @@ fn reglages(s: &Etat) -> El {
 }
 
 pub fn grand_titre(th: &Theme, texte: &str) -> El {
-    mot(texte, 19.0, 800.0, th.encre).max_w(246.0).single_line()
+    mot(texte, 19.0, 800.0, th.encre).max_w(246.0).truncate()
 }
 
 fn volume(s: &Etat, id: projet::Id, valeur: f32) -> El {

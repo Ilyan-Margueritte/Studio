@@ -48,7 +48,7 @@ fn films(s: &Etat) -> El {
         let duree = m.map_or(String::new(), |m| temps(m.duree, false));
         let (ouvrir, aussi, jeter) = (n.clone(), n.clone(), n.clone());
         let image = appuyable(image, &format!("accueil/film/{n}"), &format!("Ouvrir {n}"), true, th, move |s: &mut Etat| s.ouvrir(&ouvrir));
-        let nom = row().h(40.0).grow(1.0).min_w(0.0).pl(10.0).items_center().child(mot(n.as_str(), 16.0, 700.0, th.encre).max_w(TUILE - 108.0).single_line());
+        let nom = row().h(40.0).grow(1.0).min_w(0.0).pl(10.0).items_center().child(mot(n.as_str(), 16.0, 700.0, th.encre).max_w(TUILE - 108.0).truncate());
         let nom = appuyable(nom, &format!("accueil/nom/{n}"), &format!("Ouvrir {n}"), true, th, move |s: &mut Etat| s.ouvrir(&aussi)).focusable(false);
         let corbeille = el().size(40.0, 40.0).center().child(icon(&ic::CORBEILLE, 18.0).color(th.attenue));
         let corbeille = appuyable(corbeille, &format!("accueil/jeter/{n}"), &format!("Supprimer {n}"), true, th, move |s: &mut Etat| s.fenetre = Some(Fenetre::Jeter(jeter.clone())));
@@ -58,7 +58,7 @@ fn films(s: &Etat) -> El {
     let mut c = col().w_full().padding(20.0).gap(16.0).child(mot("Vos films", 19.0, 800.0, th.encre));
     if let Some((_, nom)) = &s.jete {
         c = c.child(row().w_full().px(12.0).py(8.0).gap(12.0).items_center().fill(th.champ).role("status")
-            .child(mot(format!("« {nom} » est supprimé."), 15.0, 600.0, th.encre).single_line().grow(1.0).min_w(0.0))
+            .child(mot(format!("« {nom} » est supprimé."), 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
             .child(bouton("accueil/reprendre", Some(&ic::ANNULER), "Le remettre").el(th, |s: &mut Etat| s.reprendre())));
     }
     c = if s.films.is_empty() {
