@@ -54,9 +54,10 @@ pub struct Verrou(#[allow(dead_code)] File);
 
 impl Verrou {
     /// `None` : un autre programme tient ce film.
+    // Lecture et écriture : Windows refuse de verrouiller un fichier ouvert seulement en ajout.
     // Un fichier à part : sous Windows, verrouiller le film empêcherait de le lire et de le remplacer.
     pub fn prendre(film: &Path) -> std::io::Result<Option<Self>> {
-        let f = File::options().create(true).append(true).open(film.with_extension("verrou"))?;
+        let f = File::options().read(true).write(true).create(true).truncate(false).open(film.with_extension("verrou"))?;
         match f.try_lock() {
             Ok(()) => Ok(Some(Self(f))),
             Err(TryLockError::WouldBlock) => Ok(None),
