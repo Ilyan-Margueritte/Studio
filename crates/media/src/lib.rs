@@ -1,0 +1,131 @@
+//! Lecture des médias par `ffmpeg` / `ffprobe`, lancés comme processus séparés.
+//! Rien n'est chargé en entier : les images et le son arrivent au fil de l'eau.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, sync_channel};
+
+pub const IMAGES_PAR_SECONDE: u32 = 30;
+pub const FREQUENCE_SON: u32 = 48_000;
+
+/// Images gardées d'avance. Quatre images 960x540 pèsent 8 Mo.
+const IMAGES_D_AVANCE: usize = 4;
+/// Morceaux de son gardés d'avance (1/30 s chacun).
+const SONS_D_AVANCE: usize = 16;
+
+#[derive(Debug)]
+pub enum Erreur {
+    /// `ffmpeg` n'est pas à côté du programme.
+    OutilAbsent(PathBuf),
+    Fichier(String),
+}
+
+impl std::fmt::Display for Erreur {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OutilAbsent(p) => write!(
+                f,
+                "Il manque un fichier du logiciel ({}). Décompressez le zip en entier, puis relancez.",
+                p.display()
+            ),
+            Self::Fichier(m) => write!(f, "Impossible de lire ce fichier : {m}"),
+        }
+    }
+}
+impl std::error::Error for Erreur {}
+
+/// Chemin de `ffmpeg` ou `ffprobe` : dossier `outils` à côté du programme.
+/// Pendant le développement, la variable `STUDIO_OUTILS` désigne un autre dossier.
+/// Jamais le PATH : une version GPL installée ailleurs masquerait un problème du zip.
+pub fn outil(nom: &str) -> Result<PathBuf, Erreur> {
+    let dossier = match std::env::var_os("STUDIO_OUTILS") {
+        Some(d) => PathBuf::from(d),
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.join("outils")))
+            .unwrap_or_else(|| PathBuf::from("outils")),
+    };
+    let chemin = dossier.join(format!("{nom}{}", std::env::consts::EXE_SUFFIX));
+    if chemin.is_file() { Ok(chemin) } else { Err(Erreur::OutilAbsent(chemin)) }
+}
+
+/// Prépare une commande sans entrée ni fenêtre de console sous Windows.
+pub fn commande(nom: &str) -> Result<Command, Erreur> {
+    let mut c = Command::new(outil(nom)?);
+    c.stdin(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    Ok(c)
+}
+
+/// Un flux de morceaux de taille fixe produit par un processus `ffmpeg`.
+pub struct Flux {
+    enfant: Child,
+    morceaux: Option<Receiver<Vec<u8>>>,
+}
+
+impl Flux {
+    fn lancer(mut c: Command, taille: usize, avance: usize) -> Result<Self, Erreur> {
+        let mut enfant =
+            c.stdout(Stdio::piped()).spawn().map_err(|e| Erreur::Fichier(e.to_string()))?;
+        let mut sortie = enfant.stdout.take().expect("stdout demandé juste au-dessus");
+        let (tx, rx) = sync_channel(avance);
+        std::thread::spawn(move || {
+            loop {
+                let mut m = vec![0; taille];
+                if sortie.read_exact(&mut m).is_err() || tx.send(m).is_err() {
+                    return;
+                }
+            }
+        });
+        Ok(Self { enfant, morceaux: Some(rx) })
+    }
+
+    /// Images RGBA de `largeur` x `hauteur`, à cadence fixe, à partir de `debut` secondes.
+    pub fn images(f: &Path, debut: f64, largeur: u32, hauteur: u32) -> Result<Self, Erreur> {
+        let mut c = commande("ffmpeg")?;
+        c.args(["-v", "error", "-ss", &debut.to_string(), "-i"]).arg(f).args([
+            "-an",
+            "-vf",
+            &format!(
+                "fps={IMAGES_PAR_SECONDE},scale={largeur}:{hauteur}:force_original_aspect_ratio=decrease:flags=bilinear,\
+                 pad={largeur}:{hauteur}:-1:-1"
+            ),
+            "-pix_fmt",
+            "rgba",
+            "-f",
+            "rawvideo",
+            "pipe:1",
+        ]);
+        Self::lancer(c, (largeur * hauteur * 4) as usize, IMAGES_D_AVANCE)
+    }
+
+    /// Son stéréo `f32` entrelacé à 48 kHz, à partir de `debut` secondes.
+    pub fn son(f: &Path, debut: f64) -> Result<Self, Erreur> {
+        let mut c = commande("ffmpeg")?;
+        c.args(["-v", "error", "-ss", &debut.to_string(), "-i"]).arg(f).args([
+            "-vn", "-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1",
+        ]);
+        let taille = (FREQUENCE_SON / IMAGES_PAR_SECONDE) as usize * 2 * 4;
+        Self::lancer(c, taille, SONS_D_AVANCE)
+    }
+
+    /// Prochain morceau, ou `None` à la fin du fichier.
+    pub fn suivant(&self) -> Option<Vec<u8>> {
+        self.morceaux.as_ref()?.recv().ok()
+    }
+}
+
+impl Drop for Flux {
+    fn drop(&mut self) {
+        // Le récepteur part d'abord : le fil de lecture ne reste pas bloqué sur une file pleine.
+        self.morceaux = None;
+        let _ = self.enfant.kill();
+        let _ = self.enfant.wait();
+    }
+}

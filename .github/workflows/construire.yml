@@ -1,0 +1,99 @@
+name: Construire
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: construire-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  # Version datée et figée de FFmpeg, licence LGPL.
+  FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-21-12-44/ffmpeg-n8.1.4-43-gfc652537fd-win64-lgpl-shared-8.1.zip
+  FFMPEG_SHA256: 0098a4e9d21d84b2fe73c335292f239e980f696ec9c8c481f1a9e6eada57cea2
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: rustup default 1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 licences.py --verifier
+      - run: cargo test --locked --workspace
+      - run: cargo build --locked --release -p app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-linux
+          path: target/release/studio
+
+  windows:
+    runs-on: windows-2025
+    env:
+      # Aucun « Visual C++ Redistributable » à installer.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: rustup default 1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace
+      - run: cargo build --locked --release -p app
+      - name: Préparer le dossier
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest $env:FFMPEG_URL -OutFile ffmpeg.zip
+          if ((Get-FileHash ffmpeg.zip).Hash -ne $env:FFMPEG_SHA256) { throw 'Empreinte FFmpeg inattendue' }
+          Expand-Archive ffmpeg.zip ff
+          New-Item -ItemType Directory paquet/Studio/outils | Out-Null
+          $f = (Get-ChildItem ff -Directory)[0].FullName
+          Copy-Item "$f/bin/ffmpeg.exe","$f/bin/ffprobe.exe","$f/bin/*.dll" paquet/Studio/outils
+          Copy-Item "$f/LICENSE.txt" paquet/Studio/outils/LICENCE-FFMPEG.txt
+          Copy-Item target/release/studio.exe, LICENCES.md paquet/Studio
+          $ff = "$PWD/paquet/Studio/outils/ffmpeg.exe"
+          & $ff -hide_banner -version
+          & $ff -hide_banner -encoders 2>$null | Select-String '264|aac|mpeg4'
+          if (& $ff -hide_banner -buildconf | Select-String 'enable-gpl|enable-nonfree') { throw 'FFmpeg sous GPL' }
+          # Deux clips différents, avec un bip par seconde pour juger le son à l'oreille.
+          foreach ($i in 1, 2) {
+            $src = @('testsrc2', 'smptehdbars')[$i - 1]
+            & $ff -v error -f lavfi -i "$src=s=960x540:r=30:d=12,noise=alls=12:allf=t" -f lavfi -i "sine=f=$(300 * $i):beep_factor=4:d=12" -c:v libopenh264 -b:v 2500k -pix_fmt yuv420p -c:a aac "paquet/Studio/exemple-$i.mp4"
+            if ($LASTEXITCODE) { throw "exemple-$i" }
+          }
+      - name: Mesurer sur 2 cœurs sans carte graphique
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory mesures | Out-Null
+          Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion | Tee-Object mesures/pc.txt
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors | Tee-Object -Append mesures/pc.txt
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Mesurer($nom, $env2) {
+            foreach ($k in $env2.Keys) { Set-Item "env:$k" $env2[$k] }
+            $p = Start-Process paquet/Studio/studio.exe -PassThru -RedirectStandardError "mesures/$nom.log" -ArgumentList '--essai','20','--rapport',"mesures/$nom.json"
+            $p.ProcessorAffinity = 3
+            Start-Sleep 10
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save("$PWD/mesures/$nom.png")
+            if (-not $p.WaitForExit(30000)) { Stop-Process $p; "::warning::$nom n'a pas quitté" }
+            foreach ($k in $env2.Keys) { Remove-Item "env:$k" }
+            "== $nom"; Get-Content "mesures/$nom.json", "mesures/$nom.log" -ErrorAction Continue
+          }
+          Mesurer 'automatique' @{}
+          Mesurer 'processeur' @{ RUNE_CPU_FIRST = 'only' }
+          Mesurer 'warp' @{ WGPU_ADAPTER_NAME = 'Microsoft Basic Render Driver' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mesures-windows
+          path: mesures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Windows
+          path: paquet
