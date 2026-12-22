@@ -195,13 +195,12 @@ fn medias(s: &Etat) -> El {
         let id = m.id;
         let f = s.fichiers.get(&m.chemin);
         let mut image = el().size(L, 66.0).fill(th.ecran);
-        if let Some(v) = f.and_then(|f| f.vignettes.first()) {
+        if s.absent(m) {
+            image = image.center().fill(th.choix).child(mot("Introuvable", 15.0, 700.0, th.sur_choix));
+        } else if let Some(v) = f.and_then(|f| f.vignettes.first()) {
             image = image.pixels_fit(v, SurfaceFit::Fill);
         }
         let duree = f.and_then(|f| f.mot_de_la_copie()).unwrap_or_else(|| if m.genre == Genre::Image { "Photo".into() } else { temps(m.duree, false) });
-        if s.absent(m) {
-            image = image.center().fill(th.choix).child(mot("Introuvable", 15.0, 700.0, th.sur_choix));
-        }
         let e = col().w(L).gap(3.0).pb(4.0)
             .child(image)
             .child(mot(nom(&m.chemin), 14.0, 600.0, th.encre).max_w(L).truncate())

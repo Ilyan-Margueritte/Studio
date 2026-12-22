@@ -242,8 +242,11 @@ pub fn nouvelles(s: &Etat) -> Vec<El> {
     }
     if let Some(part) = s.preparation() {
         v.push(col().w_full().gap(3.0).role("status")
-            .child(mot(format!("Préparation de la lecture fluide… {:.0} %", part * 100.0), 15.0, 600.0, th.encre))
+            .child(mot(format!("Préparation de la lecture fluide… {:.0} %", part * 100.0), 15.0, 600.0, th.encre).wrap())
             .child(mot("Vous pouvez déjà monter votre film.", 14.0, 500.0, th.attenue)));
+    }
+    if s.sans_son && s.largeur.get() < ETROIT {
+        v.push(mot(PAS_DE_SON, 15.0, 600.0, th.encre).wrap().role("status"));
     }
     let n = s.absents();
     if n > 0 {
@@ -268,16 +271,22 @@ pub fn boutons(s: &Etat, m: &Media, large: f32) -> Option<El> {
     (!b.is_empty()).then(|| row().flex_wrap().gap(4.0).children(b))
 }
 
+const PAS_DE_SON: &str = "Pas de son : vérifiez le casque ou les enceintes";
+/// Sous cette largeur de timeline, la barre de lecture n'a plus de place pour un message.
+const ETROIT: f32 = 820.0;
+
 /// Ce qui se passe pendant la lecture, dans la barre sous l'image : une place fixe, rien ne bouge.
 pub fn etat_de_lecture(s: &Etat, large: bool) -> El {
     let th = &s.theme;
     let place = row().grow(1.0).min_w(0.0).gap(6.0).items_center();
-    if s.sans_son {
-        let texte = "Pas de son : vérifiez le casque ou les enceintes";
-        let p = place.role("status").label(texte).child(rune::icon(&ic::MUET, 18.0).color(th.encre));
-        return if large { p.child(mot(texte, 14.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0)) } else { p };
+    if !large {
+        return place;
     }
-    match s.preparation().filter(|_| large) {
+    if s.sans_son {
+        return place.role("status").label(PAS_DE_SON).child(rune::icon(&ic::MUET, 18.0).color(th.encre))
+            .child(mot(PAS_DE_SON, 14.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0));
+    }
+    match s.preparation() {
         Some(part) => place.child(mot(format!("Préparation de la lecture fluide… {:.0} %", part * 100.0), 14.0, 500.0, th.attenue).truncate().grow(1.0).min_w(0.0)),
         None => place,
     }
@@ -287,7 +296,7 @@ impl Fichier {
     /// Mot sous une vidéo quand sa lecture n'est pas encore, ou pas du tout, fluide.
     pub fn mot_de_la_copie(&self) -> Option<String> {
         match self.copie {
-            _ if self.absent => Some("Introuvable".into()),
+            _ if self.absent => None,
             Copie::EnCours(part) => Some(format!("Préparation {:.0} %", part * 100.0)),
             Copie::Ratee => Some("Lecture moins fluide".into()),
             Copie::Inconnue | Copie::Prete => None,
