@@ -20,3 +20,6 @@ rune.workspace = true
 rune-kit.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }

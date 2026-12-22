@@ -197,6 +197,7 @@
 | utf_types | 1.0.0 | Apache-2.0 OR MIT |
 | vello_common | 0.5.0 | Apache-2.0 OR MIT |
 | vello_cpu | 0.5.0 | Apache-2.0 OR MIT |
+| version_check | 0.9.5 | MIT/Apache-2.0 |
 | wasm-bindgen | 0.2.130 | MIT OR Apache-2.0 |
 | wasm-bindgen-futures | 0.4.80 | MIT OR Apache-2.0 |
 | wasm-bindgen-macro | 0.2.130 | MIT OR Apache-2.0 |
@@ -219,6 +220,7 @@
 | windows-strings | 0.5.1 | MIT OR Apache-2.0 |
 | windows-threading | 0.2.1 | MIT OR Apache-2.0 |
 | winnow | 1.0.5 | MIT |
+| winresource | 0.1.34 | MIT |
 | writeable | 0.6.4 | Unicode-3.0 |
 | yoke | 0.8.4 | Unicode-3.0 |
 | yoke-derive | 0.8.4 | Unicode-3.0 |
