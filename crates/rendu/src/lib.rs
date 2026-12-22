@@ -147,6 +147,8 @@ impl Moteur {
         let mut rang = 0;
         for element in blocs.lines().flat_map(|l| l.items()) {
             let PositionedLayoutItem::GlyphRun(suite) = element else { continue };
+            // La graisse choisie, dans le format attendu par vello.
+            let graisse: Vec<i16> = suite.run().normalized_coords().iter().map(|c| c.to_bits()).collect();
             for g in suite.positioned_glyphs() {
                 let p = t.animation.pose(temps, duree, rang, lettres);
                 rang += 1;
@@ -158,7 +160,7 @@ impl Moteur {
                 // Un caractère absent de la police ne doit pas arrêter la lecture.
                 let _ = (self.contexte.glyph_run(&mut self.ressources, suite.run().font()))
                     .font_size(suite.run().font_size())
-                    .normalized_coords(suite.run().normalized_coords())
+                    .normalized_coords(&graisse)
                     .hint(false)
                     .fill_glyphs(std::iter::once(Glyph { id: g.id, x: 0.0, y: 0.0 }));
             }
