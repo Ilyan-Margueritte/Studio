@@ -13,9 +13,11 @@ mod icones;
 mod lecture;
 mod mesures;
 mod motion;
+mod parametres;
 mod theme;
 mod timeline;
 mod travaux;
+mod versions;
 mod vue;
 
 use etat::{Etat, Page};

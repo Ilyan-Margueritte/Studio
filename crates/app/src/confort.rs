@@ -1,8 +1,125 @@
-//! Ce qui rend Studio agréable partout : clavier, bulles d'aide.
+//! Ce qui rend Studio agréable partout : clavier, bulles d'aide, messages, petits mouvements.
 
-use crate::etat::Etat;
-use crate::theme::Theme;
-use rune::{Cx, HelpLook, TextStyle};
+use crate::dossier::Gouts;
+use crate::etat::{Etat, Fenetre};
+use crate::theme::{Theme, bouton, mot};
+use partage::versions::Version;
+use projet::Format;
+use rune::tok::motion::{SETTLE, SNAP};
+use rune::{Cx, El, HelpLook, Spring, TextEdit, TextStyle, Transition, Tx, el, row};
+use std::cell::Cell;
+use std::time::Duration;
+
+/// Les deux seuls ressorts de l'interface. Ce qui suit un clic : un choix qui glisse.
+pub const VIF: Spring = SNAP;
+/// Ce qui arrive ou s'en va : fenêtre, message, tuile.
+pub const POSE: Spring = SETTLE;
+/// Secondes qu'une bonne nouvelle reste à l'écran.
+const LIRE: f64 = 6.0;
+
+#[derive(Default)]
+pub struct Confort {
+    /// Bonne nouvelle, et le moment où elle s'en va toute seule.
+    pub annonce: Option<(String, Option<f64>)>,
+    /// Problème montré dans la fenêtre ouverte.
+    pub erreur: Option<String>,
+    /// Nom donné à la version à garder.
+    pub texte: TextEdit,
+    pub versions: Vec<Version>,
+    /// Octets que prennent les copies légères, une fois comptés.
+    pub place: Option<u64>,
+    /// Thème du PC, connu quand la vue se dessine.
+    pub pc_sombre: Cell<bool>,
+    /// Les goûts viennent du disque : leurs changements y retournent.
+    gouts_lus: bool,
+}
+
+impl Etat {
+    pub fn ouvrir_fenetre(&mut self, f: Fenetre) {
+        (self.confort.erreur, self.fenetre) = (None, Some(f));
+    }
+
+    pub fn fermer_fenetre(&mut self) {
+        (self.confort.erreur, self.fenetre) = (None, None);
+    }
+
+    /// Dit que tout va bien. Le message part tout seul ; `dire` sert aux problèmes, qui restent.
+    pub fn annoncer(&mut self, m: impl Into<String>) {
+        self.message = None;
+        self.confort.annonce = Some((m.into(), None));
+    }
+
+    pub fn reprendre_les_gouts(&mut self) {
+        self.gouts = Gouts::lire();
+        self.theme = Theme::nouveau(self.gouts.sombre);
+        (self.aimant, self.leger) = (self.gouts.aimant, self.gouts.leger);
+        self.format_neuf = if self.gouts.vertical { Format::Portrait } else { Format::Paysage };
+        self.confort.gouts_lus = true;
+    }
+
+    pub fn choisir_theme(&mut self, sombre: bool, comme_le_pc: bool) {
+        (self.gouts.sombre, self.gouts.comme_le_pc) = (sombre, comme_le_pc);
+        self.theme = Theme::nouveau(sombre);
+        self.gouts.garder();
+    }
+
+    pub fn battre_confort(&mut self, t: f64, tx: &mut Tx) -> bool {
+        let mut change = false;
+        if let Some((_, fin)) = &mut self.confort.annonce {
+            let fin = *fin.get_or_insert(t + LIRE);
+            if t >= fin {
+                self.confort.annonce = None;
+                tx.animated();
+                change = true;
+            } else {
+                tx.wake_after(Duration::from_secs_f64(fin - t));
+            }
+        }
+        let pc = self.confort.pc_sombre.get();
+        if self.gouts.comme_le_pc && pc != self.theme.sombre {
+            self.choisir_theme(pc, true);
+            change = true;
+        }
+        if self.confort.gouts_lus {
+            let ici = (self.aimant, self.leger, self.format_neuf == Format::Portrait);
+            let g = &mut self.gouts;
+            if ici != (g.aimant, g.leger, g.vertical) {
+                (g.aimant, g.leger, g.vertical) = ici;
+                g.garder();
+            }
+        }
+        change
+    }
+}
+
+/// Le message du moment, à poser par-dessus la page : il ne pousse rien.
+pub fn avis(s: &Etat) -> Option<El> {
+    let th = &s.theme;
+    let (texte, probleme) = match (&s.message, &s.confort.annonce) {
+        (Some(m), _) => (m, true),
+        (None, Some((m, _))) => (m, false),
+        (None, None) => return None,
+    };
+    Some(row().key("message").items_stretch().fill(th.encre).role(if probleme { "alert" } else { "status" })
+        .child(el().w(6.0).shrink_by(0.0).fill(if probleme { th.exporter } else { th.son }))
+        .child(row().grow(1.0).min_w(0.0).pl(14.0).pr(8.0).py(8.0).gap(12.0).items_center()
+            .child(mot(texte.as_str(), 15.0, 600.0, th.panneau).wrap().grow(1.0).min_w(0.0))
+            .child(bouton("message/fermer", None, "D'accord").el(th, |s: &mut Etat| (s.message, s.confort.annonce) = (None, None))))
+        .transition(arrivee(-12.0)).motion(POSE))
+}
+
+/// Arrive d'un peu plus loin en apparaissant, repart de même.
+pub fn arrivee(y: f32) -> Transition {
+    Transition::offset(0.0, y).combined(Transition::opacity())
+}
+
+/// Une ligne de problème dans une fenêtre.
+pub fn erreur(s: &Etat) -> Option<El> {
+    let th = &s.theme;
+    s.confort.erreur.as_ref().map(|m| {
+        row().w_full().px(12.0).py(8.0).fill(th.exporter).role("alert").child(mot(m.as_str(), 15.0, 600.0, th.noir).wrap())
+    })
+}
 
 /// Réglages de toute la fenêtre, à redire à chaque vue.
 pub fn regler(s: &Etat, cx: &mut Cx<Etat>) {
@@ -10,6 +127,12 @@ pub fn regler(s: &Etat, cx: &mut Cx<Etat>) {
     // Tab atteint toujours chaque bouton.
     cx.keyboard_focus_only();
     cx.help_look(bulles(&s.theme));
+    cx.reduced_motion(cx.system_reduced_motion() || s.gouts.calme);
+    let pc = cx.system_dark();
+    if s.confort.pc_sombre.replace(pc) != pc && s.gouts.comme_le_pc {
+        // `battre` changera le thème.
+        (s.reveil)();
+    }
 }
 
 fn bulles(th: &Theme) -> HelpLook {
@@ -73,10 +196,11 @@ mod tests {
 
     #[test]
     fn un_bouton_sans_texte_a_une_bulle() {
-        for scene in ["montage", "motion", "motion-texte", "accueil"] {
+        for scene in ["montage", "motion", "motion-texte", "accueil", "parametres", "versions"] {
             let rt = studio(scene);
             let tous = rt.elements();
-            for e in tous.iter().filter(|e| e.role == "button" && e.target[2] > 0.0) {
+            // Un losange est une marque à tirer, et son nom est écrit au début de sa ligne.
+            for e in tous.iter().filter(|e| e.role == "button" && !e.key.as_ref().is_some_and(|c| c.starts_with("losange/"))) {
                 let muet = !tous.iter().any(|t| t.path.starts_with(&e.path) && t.text.as_ref().is_some_and(|t| !t.is_empty()));
                 assert!(!muet || e.help.is_some(), "{scene} : « {} » n'a ni texte ni bulle", e.label.as_deref().unwrap_or("?"));
             }

@@ -42,6 +42,34 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.ecoute.en_ligne = true;
         s.fenetre = Some(Fenetre::Parole);
     }),
+    ("parametres", |s| {
+        montage(s);
+        s.confort.place = Some(1_240_000_000);
+        s.fenetre = Some(Fenetre::Parametres);
+    }),
+    ("versions", |s| {
+        montage(s);
+        let il_y_a = |minutes: u64| std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as u64) - minutes * 60_000;
+        s.confort.versions = [(12, "Avec la nouvelle musique"), (150, ""), (4500, "Version envoyée à toute la famille pour les fêtes de Noël")]
+            .map(|(age, nom)| partage::versions::Version { fichier: Default::default(), quand: il_y_a(age), nom: nom.into() }).into();
+        s.fenetre = Some(Fenetre::Versions);
+    }),
+    ("renommer", |s| {
+        montage(s);
+        s.texte = rune::TextEdit::new("Vacances 2026/2027");
+        s.confort.erreur = Some("Choisissez un nom simple, sans / \\ : * ? \" < > |".into());
+        s.fenetre = Some(Fenetre::Renommer);
+    }),
+    ("annonce", |s| {
+        montage(s);
+        s.annoncer("12 sous-titres ajoutés. Relisez-les : cliquez sur l'un d'eux pour le corriger.");
+    }),
+    ("annonce-accueil", |s| {
+        s.accueil = true;
+        s.films.push("Film 3".into());
+        s.theme = Theme::nouveau(false);
+        s.annoncer("« Film 3 (copie) » est prêt.");
+    }),
     ("motion", motion),
     ("motion-clair", |s| {
         motion(s);
@@ -71,7 +99,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     }),
     ("grand", |s| {
         motion(s);
-        s.gouts = crate::dossier::Gouts { gauche: 360.0, droite: 380.0, bas: 1.3, sombre: true };
+        s.gouts = crate::dossier::Gouts { gauche: 360.0, droite: 380.0, bas: 1.3, ..crate::dossier::Gouts::NORMAUX };
     }),
     ("montage-grand", |s| {
         montage(s);

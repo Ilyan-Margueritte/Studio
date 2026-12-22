@@ -4,11 +4,12 @@ use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
-use crate::{accueil, confort, ecoute, motion, timeline};
+use crate::confort::VIF;
+use crate::{accueil, confort, ecoute, motion, parametres, timeline, versions};
 use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
-use rune_kit::{Dialog, TextArea, headless};
+use rune_kit::{Dialog, TextArea, TextInput, headless};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -34,7 +35,7 @@ const COULEURS: [([u8; 3], &str); 12] = [
 pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let th = &s.theme;
     confort::regler(s, cx);
-    let ((gauche_n, droite_n), g, large) = ((Gouts::NORMAUX.gauche, Gouts::NORMAUX.droite), s.gouts, cx.window_size().0);
+    let ((gauche_n, droite_n), g, large) = ((Gouts::NORMAUX.gauche, Gouts::NORMAUX.droite), &s.gouts, cx.window_size().0);
     let l = g.gauche.min(large - droite_n - IMAGE.0).max(gauche_n);
     let d = g.droite.min(large - l - IMAGE.0).max(droite_n);
     s.cotes.set((l, d));
@@ -42,17 +43,11 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     if !s.accueil {
         page = page.child(entete(s, cx));
     }
-    if let Some(m) = &s.message {
-        page = page.child(
-            row().w_full().px(12.0).py(8.0).gap(12.0).items_center().fill(th.choix).role("alert")
-                .child(mot(m.as_str(), 15.0, 600.0, th.sur_choix).wrap().grow(1.0).min_w(0.0))
-                .child(bouton("message/fermer", None, "D'accord").el(th, |s: &mut Etat| s.message = None)),
-        );
-    }
     if s.accueil {
         let mut dessus = vec![];
         fenetre(s, &mut dessus);
-        return headless::root(accueil::vue(s, page), dessus);
+        let avis = confort::avis(s).map(|a| a.pin(Some((large + accueil::COLONNE - 560.0) / 2.0), None, None, Some(20.0)).w(560.0));
+        return headless::root(accueil::vue(s, page).children(avis), dessus);
     }
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
         .child(if s.page == Page::Motion { motion::gauche(s) } else { gauche(s) })
@@ -62,7 +57,11 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
         .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
     let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
     let bas = col().w_full().shrink_by(0.0).child(bas).child(separation(s, "zone/bas", "Hauteur de la timeline", Cote::Bas).absolute(0.0, 0.0).w_full().h(8.0));
-    let page = page.child(corps).child(bas)
+    // Le message se pose en haut de l'image : là, il ne cache aucun bouton.
+    let zone = large - l - d - 8.0;
+    let largeur = (zone - 24.0).min(560.0);
+    let avis = confort::avis(s).map(|a| a.absolute(l + 4.0 + (zone - largeur) / 2.0, 70.0).w(largeur));
+    let page = page.child(corps).child(bas).children(avis)
         .on_drop_files(|s: &mut Etat, f: &[PathBuf], _| s.importer(f));
     let mut dessus = vec![];
     fenetre(s, &mut dessus);
@@ -119,10 +118,19 @@ fn separation(s: &Etat, cle: &'static str, nom: &'static str, cote: Cote) -> El 
 fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
     let th = &s.theme;
     let large = cx.window_size().0 >= 1000.0;
-    let onglet = |page: Page, titre: &'static str, icone| {
-        bouton(titre, Some(icone), titre).fort_si(s.page == page)
-            .el(th, move |s: &mut Etat| s.ouvrir_page(page)).role("tab").px(18.0)
-    };
+    // Le fond du choix glisse sous les noms : tous les onglets ont la même largeur.
+    const ONGLET: f32 = 122.0;
+    let pages = [(Page::Montage, "Montage", &ic::FILM), (Page::Motion, "Motion", &ic::ANIMATION)];
+    let rang = pages.iter().position(|p| p.0 == s.page).unwrap_or(0);
+    let onglets = row().h(38.0).shrink_by(0.0).fill(th.bouton)
+        .child(el().key("entete/choix").absolute(ONGLET * rang as f32, 0.0).size(ONGLET, 38.0).fill(th.choix).motion(VIF))
+        .children(pages.into_iter().map(|(page, titre, icone)| {
+            let encre = if s.page == page { th.sur_choix } else { th.encre };
+            let e = row().size(ONGLET, 38.0).gap(8.0).items_center().justify_center()
+                .child(icon(icone, 18.0).color(encre)).child(mot(titre, 15.0, 600.0, encre));
+            appuyable(e, titre, titre, true, th, move |s: &mut Etat| s.ouvrir_page(page)).role("tab").checked(s.page == page)
+        }));
+    let versions = cx.window_size().0 >= 1240.0;
     let vide = s.projet().duree() == 0;
     row()
         .w_full()
@@ -136,23 +144,21 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
         .child(bouton("entete/nom", None, &s.nom).aide("Changer le nom du film").el(th, |s: &mut Etat| {
             s.texte = rune::TextEdit::new(s.nom.clone());
             s.texte.focused = true;
-            (s.choix, s.fenetre) = (None, Some(Fenetre::Renommer));
+            s.choix = None;
+            s.ouvrir_fenetre(Fenetre::Renommer);
         }).max_w(200.0).clip_soft(0.0))
         .children(large.then(|| mot(if s.enregistre() { "Enregistré" } else { "Enregistrement…" }, 14.0, 500.0, th.attenue)))
+        .children(versions.then(|| bouton("entete/versions", Some(&ic::VERSIONS), "Versions").aide("Garder ou retrouver une version du film").el(th, |s: &mut Etat| s.voir_versions())))
         .child(spacer())
-        .child(row().child(onglet(Page::Montage, "Montage", &ic::FILM)).child(onglet(Page::Motion, "Motion", &ic::ANIMATION)))
+        .child(onglets)
         .child(spacer())
         .child(bouton("entete/annuler", Some(&ic::ANNULER), if large { "Annuler" } else { "" }).aide("Annuler").touches(&["Ctrl", "Z"]).actif(s.film.peut_annuler()).el(th, |s: &mut Etat| s.annuler()))
         .child(bouton("entete/retablir", Some(&ic::REFAIRE), if large { "Refaire" } else { "" }).aide("Refaire").touches(&["Ctrl", "Y"]).actif(s.film.peut_retablir()).el(th, |s: &mut Etat| s.retablir()))
-        .child(if th.sombre {
-            bouton("entete/theme", Some(&ic::SOLEIL), "Clair").el(th, |s: &mut Etat| s.changer_theme())
-        } else {
-            bouton("entete/theme", Some(&ic::LUNE), "Sombre").el(th, |s: &mut Etat| s.changer_theme())
-        })
-        .child(bouton("entete/aide", None, "Aide").el(th, |s: &mut Etat| s.fenetre = Some(Fenetre::Aide)))
+        .child(parametres::bouton_parametres(s))
+        .child(bouton("entete/aide", None, "Aide").el(th, |s: &mut Etat| s.ouvrir_fenetre(Fenetre::Aide)))
         .child(
             bouton("entete/exporter", Some(&ic::EXPORTER), "Exporter").allure(Allure::Exporter).actif(!vide)
-                .el(th, |s: &mut Etat| s.fenetre = Some(Fenetre::Exporter)),
+                .el(th, |s: &mut Etat| s.ouvrir_fenetre(Fenetre::Exporter)),
         )
 }
 
@@ -160,20 +166,22 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
 
 fn gauche(s: &Etat) -> El {
     let th = &s.theme;
-    let onglet = |o: Onglet, titre: &'static str| {
-        let choisi = s.onglet == o;
-        let e = col().grow(1.0).h(42.0).center()
-            .border_sides([0.0, 0.0, 4.0, 0.0], if choisi { th.choix } else { th.panneau })
-            .child(mot(titre, 18.0, 700.0, if choisi { th.encre } else { th.attenue }));
-        appuyable(e, &format!("onglet/{titre}"), titre, true, th, move |s: &mut Etat| s.onglet = o).role("tab")
-    };
+    let noms = [(Onglet::Medias, "Médias"), (Onglet::Titres, "Titres"), (Onglet::Sons, "Sons")];
+    let rang = noms.iter().position(|n| n.0 == s.onglet).unwrap_or(0);
+    let part = s.cotes.get().0 / noms.len() as f32;
+    let onglets = row().w_full().h(42.0).shrink_by(0.0)
+        .children(noms.into_iter().map(|(o, titre)| {
+            let e = col().w(part).h(42.0).center().child(mot(titre, 18.0, 700.0, if s.onglet == o { th.encre } else { th.attenue }));
+            appuyable(e, &format!("onglet/{titre}"), titre, true, th, move |s: &mut Etat| s.onglet = o).role("tab").checked(s.onglet == o)
+        }))
+        .child(el().key("onglet/choix").absolute(part * rang as f32, 38.0).size(part, 4.0).fill(th.choix).motion(VIF));
     let contenu = match s.onglet {
         Onglet::Medias => medias(s),
         Onglet::Titres => titres(s),
         Onglet::Sons => sons(s),
     };
     col().w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau)
-        .child(row().w_full().shrink_by(0.0).child(onglet(Onglet::Medias, "Médias")).child(onglet(Onglet::Titres, "Titres")).child(onglet(Onglet::Sons, "Sons")))
+        .child(onglets)
         .child(
             col().key("gauche/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
                 .child(contenu.w_full().padding(12.0).gap(12.0)),
@@ -490,8 +498,14 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                     .child(bouton("fini/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fenetre = None))))
         }
         Fenetre::Renommer => ("Nom du film", col().gap(14.0)
-            .child(TextArea::new(&s.texte).label("Nom du film").width(Some(480.0)).auto_grow(1, 1).on_edit(|s: &mut Etat| &mut s.texte).build(&th.kit))
-            .child(row().child(bouton("renommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.renommer())))),
+            .child(TextInput::new(&s.texte).label("Nom du film").width(Some(480.0)).invalid(s.confort.erreur.is_some())
+                .on_edit(|s: &mut Etat| &mut s.texte).on_submit(|s: &mut Etat, _| s.renommer()).build(&th.kit).key("renommer/nom"))
+            .children(confort::erreur(s))
+            .child(row().gap(8.0)
+                .child(bouton("renommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.renommer()))
+                .child(bouton("renommer/versions", Some(&ic::VERSIONS), "Versions du film").el(th, |s: &mut Etat| s.voir_versions())))),
+        Fenetre::Parametres => ("Paramètres", parametres::fenetre(s)),
+        Fenetre::Versions => ("Versions du film", versions::fenetre(s)),
         Fenetre::Jeter(nom) => {
             let n = nom.clone();
             ("Supprimer ce film ?", col().gap(14.0)
@@ -506,21 +520,49 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             .child(phrase("2. Placez la barre blanche où vous voulez, puis « Couper ici ». Cliquez sur un morceau et « Supprimer » pour l'enlever.".into()))
             .child(phrase("3. La page « Motion » crée des scènes animées : textes, formes, photos. Choisissez un calque, puis une entrée et une sortie. Chaque scène est un bloc rose dans le montage.".into()))
             .child(phrase("4. « Exporter » crée votre vidéo.".into()))
-            .child(phrase("Touches : Espace pour lire, C pour couper, Ctrl+D pour dupliquer, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
+            .child(gestes(th))
             .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio ne l'envoie pas tout seul. Il contient le nom de vos fichiers.".into()))
             .child(row().gap(8.0)
                 .child(bouton("aide/diagnostic", None, "Créer un diagnostic").el(th, |s: &mut Etat, tx: &mut rune::Tx| s.diagnostic(tx)))
                 .child(bouton("aide/fermer", None, "Fermer").allure(Allure::Fort).el(th, |s: &mut Etat| s.fenetre = None)))
             .child(mot(format!("Studio {}", env!("CARGO_PKG_VERSION")), 13.0, 500.0, th.attenue))),
     };
+    let large = matches!(f, Fenetre::Parametres | Fenetre::Versions | Fenetre::Aide);
     Dialog::new("fenetre", titre)
         .open(true)
-        .width(520.0)
+        .width(if large { 640.0 } else { 520.0 })
         .fit()
+        .body_scrollable(true)
+        .close_label("Fermer")
         .close_disabled(*f == Fenetre::EnCours)
-        .on_close(|s: &mut Etat| s.fenetre = None)
+        .on_close(|s: &mut Etat| s.fermer_fenetre())
         .child(contenu.w_full().px(20.0).pt(4.0).pb(20.0))
         .build(&th.kit, dessus);
+    // La dernière couche porte la fenêtre, celle d'avant le voile : seule la fenêtre se déplace.
+    if let Some(couche) = dessus.pop() {
+        dessus.push(couche.transition(confort::arrivee(12.0)).motion(confort::POSE));
+    }
+}
+
+/// Les gestes et les touches, en deux colonnes.
+fn gestes(th: &Theme) -> El {
+    const GESTES: [(&str, &str); 10] = [
+        ("Espace", "Lire, mettre en pause"),
+        ("C", "Couper à la barre blanche"),
+        ("Suppr", "Enlever l'élément choisi"),
+        ("Ctrl D", "Dupliquer"),
+        ("Ctrl Z", "Annuler"),
+        ("Ctrl Y", "Refaire"),
+        ("← →", "Une image. Avec Maj : une seconde"),
+        ("Début, Fin", "Aller au bout du film"),
+        ("Double-clic", "Ouvrir une scène rose"),
+        ("Tirer un bord", "Agrandir une zone. Double-clic : retour"),
+    ];
+    row().w_full().flex_wrap().gap(8.0).children(GESTES.into_iter().map(|(touche, effet)| {
+        row().w(296.0).gap(8.0).items_center()
+            .child(row().w(96.0).shrink_by(0.0).h(28.0).items_center().justify_center().fill(th.champ).child(mot(touche, 14.0, 700.0, th.encre)))
+            .child(mot(effet, 14.0, 500.0, th.encre).wrap().grow(1.0).min_w(0.0))
+    }))
 }
 
 fn exporter(s: &Etat) -> El {

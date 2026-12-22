@@ -44,6 +44,12 @@ impl Historique {
         Ok(ids)
     }
 
+    /// Reprend une version gardée du film. S'annule comme le reste.
+    pub fn revenir(&mut self, version: Projet) {
+        self.suite = None;
+        self.remplacer(version, false);
+    }
+
     /// Fin d'un réglage : le suivant s'annulera à part.
     pub fn finir(&mut self) {
         self.suite = None;
