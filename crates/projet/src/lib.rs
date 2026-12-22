@@ -19,7 +19,7 @@ use std::path::PathBuf;
 pub const IMAGES_PAR_SECONDE: u32 = 30;
 /// À augmenter quand le fichier change de forme, avec une conversion dans [`Projet::lire`].
 /// 2 : les calques de la page Motion. 3 : les calques rangés en scènes, leurs effets, les photos.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// Un temps ou une durée, en images.
 pub type Images = u32;

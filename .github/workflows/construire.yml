@@ -1,7 +1,7 @@
 name: Construire
 on:
   push:
-    branches: [main, travail]
+    branches: [main, travail, "lot/**"]
   workflow_dispatch:
     inputs:
       publier:
