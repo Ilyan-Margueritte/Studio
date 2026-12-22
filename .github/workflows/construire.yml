@@ -3,6 +3,11 @@ on:
   push:
     branches: [main, travail]
   workflow_dispatch:
+    inputs:
+      publier:
+        description: Publier une version, une fois tous les essais réussis
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -106,7 +111,7 @@ jobs:
           $f = (Get-ChildItem ff -Directory)[0].FullName
           Copy-Item "$f/bin/ffmpeg.exe","$f/bin/ffprobe.exe","$f/bin/*.dll" paquet/Studio/outils
           Copy-Item "$f/LICENSE.txt" paquet/Studio/outils/LICENCE-FFMPEG.txt
-          Copy-Item target/release/studio.exe, LICENCES.md paquet/Studio
+          Copy-Item target/release/studio.exe, LICENCES.md, NOTICE.txt paquet/Studio
           $ff = "$PWD/paquet/Studio/outils/ffmpeg.exe"
           & $ff -hide_banner -version
           & $ff -hide_banner -encoders 2>$null | Select-String '264|aac|mpeg4'
@@ -215,3 +220,33 @@ jobs:
         with:
           name: essai-interface
           path: essai/*.png
+
+  # Seulement à la demande. Il faut le secret MAJ_CLE : la clé qui signe les mises à jour.
+  publier:
+    if: inputs.publier && github.ref == 'refs/heads/main'
+    needs: [moteurs, linux, windows, windows-tests, windows-mesures, windows-interface]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MAJ_CLE: ${{ secrets.MAJ_CLE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Studio-Windows
+          path: paquet
+      - run: |
+          set -eu
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          (cd paquet && zip -qr ../Studio-Windows.zip Studio)
+          empreinte=$(sha256sum Studio-Windows.zip | cut -d' ' -f1)
+          umask 077
+          printf '%s\n' "$MAJ_CLE" > cle.pem
+          printf 'studio-maj\n%s\n%s\n' "$version" "$empreinte" > message
+          signature=$(openssl pkeyutl -sign -rawin -inkey cle.pem -in message | base64 -w0)
+          rm cle.pem
+          jq -n --arg version "$version" --arg empreinte "$empreinte" --arg signature "$signature" \
+            '{$version, $empreinte, $signature, fichier: "Studio-Windows.zip"}' > maj.json
+          gh release create "v$version" Studio-Windows.zip maj.json --title "Studio $version" --notes "Téléchargez Studio-Windows.zip, puis lisez NOTICE.txt." --target "$GITHUB_SHA"

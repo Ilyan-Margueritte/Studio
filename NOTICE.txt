@@ -1,0 +1,32 @@
+﻿STUDIO, EN UNE PAGE
+
+POUR DEMARRER
+1. Clic droit sur le fichier zip, puis « Extraire tout ».
+2. Ouvrez le dossier Studio, puis double-cliquez sur « studio ».
+3. Windows affiche peut-être « Windows a protégé votre ordinateur » : le programme
+   n'est pas encore connu de Microsoft. Cliquez sur « Informations complémentaires »,
+   puis « Exécuter quand même ». Faites-le seulement si le zip vient de nous.
+
+FAIRE UNE VIDEO
+1. IMPORTER   Cliquez sur « Importer » et choisissez vos vidéos et vos photos.
+              Vous pouvez aussi les glisser dans la fenêtre.
+2. COUPER     Cliquez sur la règle de temps, en bas, là où vous voulez couper,
+              puis sur « Couper ici ». Cliquez sur le morceau en trop, puis « Supprimer ».
+              Tirez un morceau vers la gauche ou la droite pour le changer de place.
+3. EXPORTER   Cliquez sur « Exporter », en haut à droite, puis « Créer le fichier MP4 ».
+
+EN PLUS
+- Un titre : « Ajouter un titre », tapez le texte à droite, choisissez une animation.
+- Une musique : onglet « Sons », en haut à gauche, puis « Importer une musique ».
+- Une vidéo pour téléphone : bouton « 9:16 » sous l'image.
+- Une erreur : « Annuler », en haut. Vous pouvez annuler autant de fois qu'il faut.
+
+BON A SAVOIR
+- Tout s'enregistre tout seul. Si Studio se ferme, rouvrez-le : votre film est là.
+- Ne déplacez pas vos vidéos d'origine tant que le film n'est pas fini.
+- Studio se met à jour tout seul, quand vous le fermez.
+
+UN PROBLEME ?
+Bouton « Aide », puis « Créer un diagnostic ». Un fichier est créé : envoyez-le-nous.
+Il contient le nom de vos fichiers et des informations sur le PC, jamais vos vidéos.
+Studio n'envoie rien tout seul.
