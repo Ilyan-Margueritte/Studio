@@ -97,9 +97,9 @@ impl Moteur {
     /// `largeur * hauteur * 4` octets.
     pub fn dessiner(&mut self, projet: &Projet, n: Images, image: &mut [u8]) {
         if projet.active(Piste::Video)
-            && let Some((_, c)) = projet.clip_a(n)
+            && let Some((debut, c)) = projet.clip_a(n)
         {
-            eclairer(image, c.lumiere);
+            eclairer(image, c.lumiere * projet::fondu(n - debut, c.duree, c.fondu));
         }
         let titres = || projet.titres_a(n).filter(|_| projet.active(Piste::Titres));
         if titres().next().is_none() && projet.calques_a(n).next().is_none() {
@@ -377,6 +377,8 @@ mod tests {
         p.appliquer(Action::ReglerClip { id, zoom: 1.0, lumiere: 1.5 }).unwrap();
         p.appliquer(Action::CouperPiste { piste: Piste::Titres, coupee: true }).unwrap();
         assert_eq!(dessine(&p, 60), [15, 30, 45, 255].repeat(L * H));
+        p.appliquer(Action::Fondre { id, debut: 30, fin: 0 }).unwrap();
+        assert_eq!(dessine(&p, 0), [0, 0, 0, 255].repeat(L * H), "part du noir");
     }
 
     #[test]

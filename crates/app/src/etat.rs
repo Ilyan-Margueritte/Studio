@@ -520,7 +520,8 @@ impl Etat {
     }
 
     pub fn couper(&mut self) {
-        self.agir(Action::Couper { image: self.position });
+        let id = self.choix.filter(|id| self.projet().musiques.iter().any(|m| m.id == *id));
+        self.agir(Action::Couper { image: self.position, id });
     }
 
     pub fn supprimer(&mut self) {

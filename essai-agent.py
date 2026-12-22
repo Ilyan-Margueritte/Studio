@@ -48,7 +48,7 @@ for ligne in commandes:
 
 # Les autres actions citées dans le texte.
 clip = film()["clips"][0]["id"]
-for a in re.findall(r'`(\{"action":"(?:rogner|deplacer_clip|volume)".*?\})`', texte):
+for a in re.findall(r'`(\{"action":"(?:rogner|deplacer_clip|volume|fondre)".*?\})`', texte):
     cli("faire", "Film 1", json.dumps({**json.loads(a), "id": clip}))
 f = film()
 f["calques"][0]["couleur"] = [249, 200, 14]

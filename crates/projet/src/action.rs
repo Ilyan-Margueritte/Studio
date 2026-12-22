@@ -10,6 +10,8 @@ pub const DUREE_MIN: Images = 3;
 /// 10 heures : au-delà, c'est une erreur de saisie.
 pub(crate) const TEMPS_MAX: Images = 10 * 3600 * IMAGES_PAR_SECONDE;
 
+/// 10 secondes.
+pub const FONDU_MAX: Images = 10 * IMAGES_PAR_SECONDE;
 pub const VOLUMES: std::ops::RangeInclusive<f32> = 0.0..=2.0;
 pub const ZOOMS: std::ops::RangeInclusive<f32> = 0.3..=3.0;
 pub const LUMIERES: std::ops::RangeInclusive<f32> = 0.4..=1.7;
@@ -36,8 +38,12 @@ pub enum Action {
     /// Pose une nouvelle fois un fichier déjà importé : à la fin du film pour une vidéo ou une
     /// image, à `debut` pour un son.
     Poser { media: Id, debut: Images, piste: Piste },
-    /// Coupe en deux le clip visible à cette image du film.
-    Couper { image: Images },
+    /// Coupe en deux le clip visible à cette image du film, ou le son `id`.
+    Couper {
+        image: Images,
+        #[serde(default)]
+        id: Option<Id>,
+    },
     /// Donne au clip la place `rang` dans la suite (0 = premier).
     DeplacerClip { id: Id, rang: usize },
     /// Change la partie utilisée d'un clip ou d'une musique.
@@ -46,6 +52,8 @@ pub enum Action {
     Deplacer { id: Id, debut: Images },
     /// De 0 (muet) à 2 (deux fois plus fort).
     Volume { id: Id, volume: f32 },
+    /// Fait venir du noir et y retourner un clip, avec son bruit. Pour un son : du silence.
+    Fondre { id: Id, debut: Images, fin: Images },
     /// Agrandissement et lumière d'un clip.
     ReglerClip { id: Id, zoom: f32, lumiere: f32 },
     /// Masque ou rend muette une piste.
@@ -185,7 +193,31 @@ impl Projet {
                     self.coupees.push(piste);
                 }
             }
-            Action::Couper { image } => {
+            Action::Couper { image, id: Some(id) } => {
+                let rang = self.musiques.iter().position(|m| m.id == id).ok_or(INTROUVABLE)?;
+                let m = &self.musiques[rang];
+                let gauche = image.saturating_sub(m.debut);
+                if gauche < DUREE_MIN || m.duree.saturating_sub(gauche) < DUREE_MIN {
+                    return Err(Refus("Placez le curseur sur le son, plus loin du bord, pour le couper."));
+                }
+                let neuf = self.id();
+                let mut droite = self.musiques[rang].clone();
+                (droite.id, droite.debut, droite.fondu.0) = (neuf, image, 0);
+                droite.depuis += gauche;
+                droite.duree -= gauche;
+                (self.musiques[rang].duree, self.musiques[rang].fondu.1) = (gauche, 0);
+                self.musiques.insert(rang + 1, droite);
+                return Ok(Some(neuf));
+            }
+            Action::Fondre { id, debut, fin } => {
+                if debut > FONDU_MAX || fin > FONDU_MAX {
+                    return Err(Refus("Ce fondu est trop long."));
+                }
+                let clip = self.clips.iter_mut().find(|c| c.id == id).map(|c| &mut c.fondu);
+                let fondu = clip.or_else(|| self.musiques.iter_mut().find(|m| m.id == id).map(|m| &mut m.fondu));
+                *fondu.ok_or(INTROUVABLE)? = (debut, fin);
+            }
+            Action::Couper { image, id: None } => {
                 let (debut, clip) =
                     self.clip_a(image).ok_or(Refus("Il n'y a pas de vidéo à couper ici."))?;
                 let (id, gauche) = (clip.id, image - debut);
@@ -198,7 +230,9 @@ impl Projet {
                 droite.id = neuf;
                 droite.depuis += gauche;
                 droite.duree -= gauche;
-                self.clips[rang].duree = gauche;
+                // Chaque morceau garde le fondu de son bord.
+                droite.fondu.0 = 0;
+                (self.clips[rang].duree, self.clips[rang].fondu.1) = (gauche, 0);
                 self.clips.insert(rang + 1, droite);
                 return Ok(Some(neuf));
             }
@@ -413,10 +447,10 @@ impl Projet {
         }
         let id = self.id();
         if genre == Genre::Son {
-            self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0 });
+            self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0, fondu: (0, 0) });
         } else {
             let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
-            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0 });
+            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0) });
         }
         Ok(id)
     }
@@ -442,7 +476,7 @@ mod tests {
     fn importer_couper_deplacer_supprimer() {
         let mut p = Projet::nouveau(Format::Paysage);
         p.appliquer(video(300)).unwrap();
-        let droite = p.appliquer(Action::Couper { image: 100 }).unwrap().unwrap();
+        let droite = p.appliquer(Action::Couper { image: 100, id: None }).unwrap().unwrap();
         assert_eq!(morceaux(&p), [(0, 0, 100), (100, 100, 200)]);
         p.appliquer(Action::DeplacerClip { id: droite, rang: 0 }).unwrap();
         assert_eq!(morceaux(&p), [(0, 100, 200), (200, 0, 100)]);
@@ -460,8 +494,8 @@ mod tests {
         hors.taille = f32::NAN;
         let avant = p.clone();
         for a in [
-            Action::Couper { image: 1 },
-            Action::Couper { image: 90 },
+            Action::Couper { image: 1, id: None },
+            Action::Couper { image: 90, id: None },
             Action::Rogner { id: clip, depuis: 60, duree: 60 },
             Action::Rogner { id: clip, depuis: u32::MAX, duree: 60 },
             Action::Rogner { id: titre, depuis: 0, duree: 60 },
@@ -491,6 +525,27 @@ mod tests {
         assert_eq!(p.duree(), 90);
         p.appliquer(Action::Rogner { id, depuis: 0, duree: 900 }).unwrap();
         assert_eq!(p.duree(), 900);
+    }
+
+    #[test]
+    fn les_fondus_suivent_les_bords_quand_on_coupe() {
+        let mut p = Projet::nouveau(Format::Paysage);
+        let clip = p.appliquer(video(300)).unwrap().unwrap();
+        let son = Action::Importer { chemin: "m.mp3".into(), genre: Genre::Son, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None };
+        let son = p.appliquer(son).unwrap().unwrap();
+        for id in [clip, son] {
+            p.appliquer(Action::Fondre { id, debut: 30, fin: 60 }).unwrap();
+        }
+        p.appliquer(Action::Couper { image: 100, id: None }).unwrap();
+        p.appliquer(Action::Couper { image: 100, id: Some(son) }).unwrap();
+        assert_eq!([p.clips[0].fondu, p.clips[1].fondu], [(30, 0), (0, 60)]);
+        let sons: Vec<_> = p.musiques.iter().map(|m| (m.debut, m.depuis, m.duree, m.fondu)).collect();
+        assert_eq!(sons, [(0, 0, 100, (30, 0)), (100, 100, 200, (0, 60))]);
+        assert!(p.appliquer(Action::Couper { image: 100, id: Some(son) }).is_err());
+        assert!(p.appliquer(Action::Fondre { id: clip, debut: 9999, fin: 0 }).is_err());
+
+        assert_eq!([0, 15, 30, 239, 270, 300].map(|t| fondu(t, 300, (30, 60))), [0.0, 0.5, 1.0, 1.0, 0.5, 0.0]);
+        assert_eq!(fondu(5, 10, (300, 300)), 1.0, "trop court : chacun prend la moitié");
     }
 
     #[test]

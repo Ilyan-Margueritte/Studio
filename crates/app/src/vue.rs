@@ -254,8 +254,10 @@ fn reglages(s: &Etat) -> El {
             .el(th, DEDANS, move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
                 .el(th, DEDANS, move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
+            .child(fondus(th, id, x.fondu, ["Vient du noir", "Finit au noir"]))
     } else if let Some(m) = p.musiques.iter().find(|m| Some(m.id) == s.choix) {
         c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).child(volume(th, m.id, m.volume))
+            .child(fondus(th, m.id, m.fondu, ["Monte doucement", "Baisse doucement"]))
     } else if let Some(x) = p.scenes.iter().find(|x| Some(x.id) == s.choix) {
         let id = x.id;
         let nombre = p.calques.iter().filter(|c| c.scene == id).count();
@@ -277,6 +279,18 @@ pub fn grand_titre(th: &Theme, texte: &str) -> El {
 fn volume(th: &Theme, id: projet::Id, valeur: f32) -> El {
     Curseur { cle: "reglage/volume", nom: "Volume", valeur, min: 0.0, max: 2.0, unite: Unite::Pourcent, repos: Some(1.0) }
         .el(th, DEDANS, move |s: &mut Etat, volume, fini| s.regler(id, "volume", Action::Volume { id, volume }, fini))
+}
+
+fn fondus(th: &Theme, id: projet::Id, (debut, fin): (projet::Images, projet::Images), noms: [&'static str; 2]) -> El {
+    let un = |cle, nom, valeur: projet::Images, au_debut: bool| {
+        Curseur { cle, nom, valeur: valeur as f32 / 30.0, min: 0.0, max: 5.0, unite: Unite::Secondes, repos: Some(0.0) }
+            .el(th, DEDANS, move |s: &mut Etat, v: f32, fini| {
+                let v = (v * 30.0).round() as projet::Images;
+                let (debut, fin) = if au_debut { (v, fin) } else { (debut, v) };
+                s.regler(id, nom, Action::Fondre { id, debut, fin }, fini);
+            })
+    };
+    col().w_full().gap(16.0).child(un("reglage/fondu-debut", noms[0], debut, true)).child(un("reglage/fondu-fin", noms[1], fin, false))
 }
 
 pub fn bloc(th: &Theme, nom: &'static str, contenu: El) -> El {

@@ -83,6 +83,15 @@ pub struct Clip {
     pub zoom: f32,
     /// 1 garde la lumière d'origine.
     pub lumiere: f32,
+    /// Images pour sortir du noir au début, et y retourner à la fin.
+    #[serde(default)]
+    pub fondu: (Images, Images),
+}
+
+/// Part visible, ou audible, `t` images après le début d'un morceau. Trop court : chaque fondu en prend la moitié.
+pub fn fondu(t: Images, duree: Images, (debut, fin): (Images, Images)) -> f32 {
+    let part = |passe: Images, long: Images| if long == 0 { 1.0 } else { (passe as f32 / long as f32).min(1.0) };
+    part(t, debut.min(duree / 2)).min(part(duree.saturating_sub(t), fin.min(duree / 2)))
 }
 
 /// Les pistes de la timeline.
@@ -141,6 +150,9 @@ pub struct Musique {
     pub depuis: Images,
     pub duree: Images,
     pub volume: f32,
+    /// Images pour monter depuis le silence, et y retourner.
+    #[serde(default)]
+    pub fondu: (Images, Images),
 }
 
 /// Un morceau de motion : des calques qui vont ensemble. Un seul bloc dans le montage.
@@ -242,6 +254,7 @@ impl Projet {
         }
         // Mêmes limites que les actions : une valeur folle ferait planter le dessin ou le son.
         if !self.clips.iter().all(|c| action::VOLUMES.contains(&c.volume) && action::ZOOMS.contains(&c.zoom) && action::LUMIERES.contains(&c.lumiere))
+            || self.clips.iter().map(|c| c.fondu).chain(self.musiques.iter().map(|m| m.fondu)).any(|(d, f)| d.max(f) > action::FONDU_MAX)
             || !self.musiques.iter().all(|m| action::VOLUMES.contains(&m.volume) && m.debut <= action::TEMPS_MAX)
         {
             return Err("réglage hors limites".into());

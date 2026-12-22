@@ -218,10 +218,10 @@ impl Son {
             return None;
         }
         self.prochain += 1;
-        let des_clips = (projet.clips_places()).map(|(d, c)| (c.id, c.media, d, c.depuis, c.duree, c.volume, Piste::Video));
-        let des_sons = (projet.musiques.iter()).map(|m| (m.id, m.media, m.debut, m.depuis, m.duree, m.volume, m.piste));
+        let des_clips = (projet.clips_places()).map(|(d, c)| (c.id, c.media, d, c.depuis, c.duree, c.volume, c.fondu, Piste::Video));
+        let des_sons = (projet.musiques.iter()).map(|m| (m.id, m.media, m.debut, m.depuis, m.duree, m.volume, m.fondu, m.piste));
         let mut melange = vec![0.0; PAR_IMAGE];
-        for (id, media, debut, depuis, duree, volume, piste) in des_clips.chain(des_sons) {
+        for (id, media, debut, depuis, duree, volume, fondu, piste) in des_clips.chain(des_sons) {
             let m = projet.media(media).expect("vérifié par le projet");
             if !m.a_du_son || !projet.active(piste) || n >= debut + duree {
                 self.sources.remove(&id);
@@ -239,8 +239,10 @@ impl Son {
             }
             // Fin du fichier : silence.
             let Some(morceau) = self.sources[&id].suivant() else { continue };
-            for (s, o) in melange.iter_mut().zip(morceau.as_chunks::<4>().0) {
-                *s += f32::from_le_bytes(*o) * volume;
+            // Glisse d'une image à la suivante : par paliers, un fondu grésille.
+            let [avant, apres] = [n, n + 1].map(|t| volume * projet::fondu(t - debut, duree, fondu));
+            for (i, (s, o)) in melange.iter_mut().zip(morceau.as_chunks::<4>().0).enumerate() {
+                *s += f32::from_le_bytes(*o) * (avant + (apres - avant) * i as f32 / PAR_IMAGE as f32);
             }
         }
         for s in &mut melange {
