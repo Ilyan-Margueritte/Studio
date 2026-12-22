@@ -19,7 +19,15 @@ pub const LUMIERES: std::ops::RangeInclusive<f32> = 0.4..=1.7;
 pub enum Action {
     ChangerFormat { format: Format },
     /// Ajoute le fichier et le pose à la fin du film (ou au début, pour une musique).
-    Importer { chemin: PathBuf, genre: Genre, duree: Images, a_du_son: bool },
+    /// `bruitage` pose plutôt un son sur la piste Sons, à cette image.
+    Importer {
+        chemin: PathBuf,
+        genre: Genre,
+        duree: Images,
+        a_du_son: bool,
+        #[serde(default)]
+        bruitage: Option<Images>,
+    },
     /// Pose une nouvelle fois un fichier déjà importé : à la fin du film pour une vidéo ou une
     /// image, à `debut` pour un son.
     Poser { media: Id, debut: Images, piste: Piste },
@@ -80,7 +88,7 @@ impl Projet {
     pub fn appliquer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
         match action {
             Action::ChangerFormat { format } => self.format = format,
-            Action::Importer { chemin, genre, duree, a_du_son } => {
+            Action::Importer { chemin, genre, duree, a_du_son, bruitage } => {
                 if genre != Genre::Image && duree < DUREE_MIN {
                     return Err(Refus("Ce fichier est vide ou trop court."));
                 }
@@ -89,8 +97,12 @@ impl Projet {
                 }
                 let media = self.id();
                 self.medias.push(Media { id: media, chemin, genre, duree, a_du_son });
-                let piste = if genre == Genre::Son { Piste::Musique } else { Piste::Video };
-                return self.poser(media, 0, piste).map(Some);
+                let piste = match (genre, bruitage) {
+                    (Genre::Son, Some(_)) => Piste::Sons,
+                    (Genre::Son, None) => Piste::Musique,
+                    _ => Piste::Video,
+                };
+                return self.poser(media, bruitage.unwrap_or(0), piste).map(Some);
             }
             Action::Poser { media, debut, piste } => return self.poser(media, debut, piste).map(Some),
             Action::ReglerClip { id, zoom, lumiere } => {
@@ -239,7 +251,7 @@ mod tests {
     use super::*;
 
     fn video(duree: Images) -> Action {
-        Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree, a_du_son: true }
+        Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree, a_du_son: true, bruitage: None }
     }
     fn morceaux(p: &Projet) -> Vec<(Images, Images, Images)> {
         p.clips_places().map(|(d, c)| (d, c.depuis, c.duree)).collect()
@@ -292,7 +304,7 @@ mod tests {
     #[test]
     fn une_image_s_allonge_librement_mais_pas_une_video() {
         let mut p = Projet::nouveau(Format::Paysage);
-        let photo = Action::Importer { chemin: "p.png".into(), genre: Genre::Image, duree: 0, a_du_son: false };
+        let photo = Action::Importer { chemin: "p.png".into(), genre: Genre::Image, duree: 0, a_du_son: false, bruitage: None };
         let id = p.appliquer(photo).unwrap().unwrap();
         assert_eq!(p.duree(), 90);
         p.appliquer(Action::Rogner { id, depuis: 0, duree: 900 }).unwrap();
@@ -303,7 +315,7 @@ mod tests {
     fn titres_et_musique() {
         let mut p = Projet::nouveau(Format::Paysage);
         p.appliquer(video(60)).unwrap();
-        let son = Action::Importer { chemin: "m.mp3".into(), genre: Genre::Son, duree: 5000, a_du_son: true };
+        let son = Action::Importer { chemin: "m.mp3".into(), genre: Genre::Son, duree: 5000, a_du_son: true, bruitage: None };
         let son = p.appliquer(son).unwrap().unwrap();
         assert_eq!(p.duree(), 60, "la musique n'allonge pas le film");
         p.appliquer(Action::Volume { id: son, volume: 0.5 }).unwrap();

@@ -11,8 +11,10 @@ use vello_cpu::kurbo::{Affine, Rect};
 use vello_cpu::peniko::{Blob, color::AlphaColor, color::Srgb};
 use vello_cpu::{Glyph, PixmapMut, RasterizerSettings, RenderContext, RenderMode, Resources, TargetInit};
 
+/// Police de l'interface, et des titres par défaut.
+pub const JOST: &[u8] = include_bytes!("../polices/Jost.ttf");
 const FICHIERS: [&[u8]; 4] = [
-    include_bytes!("../polices/Jost.ttf"),
+    JOST,
     include_bytes!("../polices/Inter-SemiBold.ttf"),
     include_bytes!("../polices/BebasNeue.ttf"),
     include_bytes!("../polices/CaveatBrush.ttf"),
@@ -190,7 +192,7 @@ mod tests {
 
     fn film(style: StyleTitre) -> Projet {
         let mut p = Projet::nouveau(Format::Paysage);
-        let v = Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree: 90, a_du_son: false };
+        let v = Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree: 90, a_du_son: false, bruitage: None };
         p.appliquer(v).unwrap();
         p.appliquer(Action::AjouterTitre { debut: 0, texte: "Salut".into(), style }).unwrap();
         p

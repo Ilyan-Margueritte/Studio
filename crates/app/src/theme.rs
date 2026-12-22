@@ -1,0 +1,196 @@
+//! Couleurs, textes et boutons décrits dans DESIGN.md.
+
+use rune::{Color, Cursor, El, Icon, IntoPressHandler, TextStyle, col, el, icon, row, text};
+use rune_kit::{Kit, PaletteSeed, Radius, headless};
+
+pub struct Theme {
+    pub sombre: bool,
+    pub fond: Color,
+    pub panneau: Color,
+    pub champ: Color,
+    pub encre: Color,
+    pub attenue: Color,
+    pub bouton: Color,
+    pub timeline: Color,
+    pub piste: Color,
+    pub ligne: Color,
+    pub choix: Color,
+    pub sur_choix: Color,
+    pub titre: Color,
+    pub sur_titre: Color,
+    /// Cadre du clip choisi.
+    pub cadre: Color,
+    pub tete: Color,
+    pub sur_tete: Color,
+    pub ecran: Color,
+    pub son: Color,
+    pub musique: Color,
+    pub exporter: Color,
+    pub noir: Color,
+    pub focus: Color,
+    pub kit: Kit,
+}
+
+impl Theme {
+    pub fn nouveau(sombre: bool) -> Self {
+        let c = Color::srgb;
+        let v = |s: u32, l: u32| c(if sombre { s } else { l });
+        let (champ, encre, choix) = (v(0x2c2f37, 0xffffff), v(0xf3f4f6, 0x17181c), v(0xf9c80e, 0x17181c));
+        let mut kit = Kit::from_palette(PaletteSeed { bg: champ, fg: encre, accent: choix });
+        kit.radius = Radius::square();
+        for s in [&mut kit.ty.ui, &mut kit.ty.ui_medium, &mut kit.ty.ui_compact, &mut kit.ty.body] {
+            (s.size, s.weight, s.line_height) = (15.0, 600.0, 0.0);
+        }
+        Self {
+            sombre,
+            fond: v(0x0d0e11, 0xaeb6c1),
+            panneau: v(0x1f2127, 0xdfe4ea),
+            champ,
+            encre,
+            attenue: v(0xa9afbb, 0x505764),
+            bouton: v(0x33363f, 0xffffff),
+            timeline: v(0x1f2127, 0xffffff),
+            piste: v(0x282b32, 0xeef1f5),
+            ligne: v(0x3b3f49, 0xcbd2db),
+            choix,
+            sur_choix: v(0x17181c, 0xffffff),
+            titre: v(0x4b7bff, 0x1e50d8),
+            sur_titre: v(0x17181c, 0xffffff),
+            cadre: v(0xffffff, 0x17181c),
+            tete: v(0xffffff, 0xe0102f),
+            sur_tete: v(0x17181c, 0xffffff),
+            ecran: v(0x121317, 0xbcc4cf),
+            son: c(0x18a877),
+            musique: c(0xf9c80e),
+            exporter: c(0xf2542d),
+            noir: c(0x17181c),
+            focus: c(0x1e8bff),
+            kit,
+        }
+    }
+}
+
+pub fn mot(s: impl Into<String>, taille: f32, graisse: f32, couleur: Color) -> El {
+    let style = TextStyle { features: "'tnum' 1", ..TextStyle::new(taille, graisse) };
+    text(s.into()).font(style).color(couleur)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Allure {
+    Normal,
+    /// Action principale, ou élément choisi.
+    Fort,
+    Exporter,
+}
+
+/// Bouton à plat : icône et texte. `nom` vide laisse l'icône seule ; `aide` est alors lue à sa place.
+pub struct Bouton<'a> {
+    pub cle: &'a str,
+    pub icone: Option<&'static Icon>,
+    pub nom: &'a str,
+    pub aide: &'a str,
+    pub allure: Allure,
+    pub actif: bool,
+}
+
+pub fn bouton<'a>(cle: &'a str, icone: Option<&'static Icon>, nom: &'a str) -> Bouton<'a> {
+    Bouton { cle, icone, nom, aide: nom, allure: Allure::Normal, actif: true }
+}
+
+impl Bouton<'_> {
+    pub fn aide(self, aide: &'static str) -> Self {
+        Self { aide, ..self }
+    }
+    pub fn allure(self, allure: Allure) -> Self {
+        Self { allure, ..self }
+    }
+    pub fn fort_si(self, oui: bool) -> Self {
+        if oui { self.allure(Allure::Fort) } else { self }
+    }
+    pub fn actif(self, actif: bool) -> Self {
+        Self { actif, ..self }
+    }
+
+    pub fn el<M>(self, th: &Theme, action: impl IntoPressHandler<M>) -> El {
+        let (fond, encre) = match self.allure {
+            Allure::Normal => (th.bouton, th.encre),
+            Allure::Fort => (th.choix, th.sur_choix),
+            Allure::Exporter => (th.exporter, th.noir),
+        };
+        let mut b = row().h(38.0).px(12.0).gap(8.0).items_center().justify_center().fill(fond);
+        if let Some(i) = self.icone {
+            b = b.child(icon(i, 18.0).color(encre));
+        }
+        if !self.nom.is_empty() {
+            b = b.child(mot(self.nom, 15.0, 600.0, encre));
+        }
+        appuyable(b, self.cle, self.aide, self.actif, th, action)
+    }
+}
+
+/// Rend n'importe quel élément appuyable, à la souris comme au clavier.
+pub fn appuyable<M>(e: El, cle: &str, aide: &str, actif: bool, th: &Theme, action: impl IntoPressHandler<M>) -> El {
+    let e = e.key(cle.to_owned()).role("button").label(aide);
+    if !actif {
+        return e.disabled(true).opacity(0.45);
+    }
+    e.focusable(true)
+        .cursor(Cursor::Pointer)
+        .hover(th.encre.alpha(0.1))
+        .press(th.encre.alpha(0.2))
+        .focus_ring(3.0, 0.0, th.focus)
+        .on_press(action)
+}
+
+/// Un réglage : nom, valeur, curseur à poignée rectangulaire.
+pub struct Curseur<'a> {
+    pub cle: &'a str,
+    pub nom: &'a str,
+    pub valeur: f32,
+    pub min: f32,
+    pub max: f32,
+}
+
+impl Curseur<'_> {
+    pub fn el<S: 'static>(self, th: &Theme, large: f32, change: impl Fn(&mut S, f32, bool) + 'static) -> El {
+        const POIGNEE: f32 = 16.0;
+        let pourcent = format!("{:.0} %", self.valeur * 100.0);
+        let part = ((self.valeur - self.min) / (self.max - self.min)).clamp(0.0, 1.0);
+        let dessin = el()
+            .size(large, 24.0)
+            .child(el().absolute(0.0, 9.0).size(large, 6.0).fill(th.ligne))
+            .child(el().absolute(part * (large - POIGNEE), 2.0).size(POIGNEE, 20.0).fill(th.choix));
+        let curseur = headless::Slider::new(self.cle, self.valeur)
+            .range(self.min..=self.max)
+            .step(0.01)
+            .keyboard_step(0.05)
+            .knob_size(POIGNEE)
+            .label(self.nom)
+            .value_text(pourcent.clone())
+            .on_change(change)
+            .content(dessin)
+            .build()
+            .focus_ring(3.0, 2.0, th.focus);
+        col().w(large).gap(2.0).child(
+            row().w(large).justify_between()
+                .child(mot(self.nom, 15.0, 600.0, th.encre))
+                .child(mot(pourcent, 15.0, 700.0, th.encre)),
+        ).child(curseur)
+    }
+}
+
+/// « 01:23:15 » : minutes, secondes, images. Sans les images : « 01:23 ».
+pub fn temps(images: u32, precis: bool) -> String {
+    let s = images / 30;
+    let court = format!("{:02}:{:02}", s / 60, s % 60);
+    if precis { format!("{court}:{:02}", images % 30) } else { court }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn temps() {
+        assert_eq!(super::temps(30 * 83 + 15, true), "01:23:15");
+        assert_eq!(super::temps(29, false), "00:00");
+    }
+}

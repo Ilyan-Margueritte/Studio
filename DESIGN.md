@@ -1,0 +1,41 @@
+# Design de Studio
+
+Référence approuvée : la maquette « Studio » (thème sombre par défaut, thème clair au choix).
+
+## Principes
+- À plat : aucune ombre, aucun flou, aucun dégradé, **angles droits partout**.
+- Une couleur = un rôle. Le jaune ne sert qu'à ce qui est choisi ou à l'action principale.
+- Boutons avec icône **et** texte. Icône seule uniquement pour début, zoom, œil et volume de piste.
+- Mots de tous les jours. Les réglages fins sont derrière « Avancé ».
+- Aucun effet qui oblige à passer par la carte graphique (flou, shader, calque tourné).
+
+## Police
+Jost (embarquée, SIL OFL), chiffres à largeur fixe. Titres 19/800, onglets 18/700, boutons 15/600, texte 15/500, étiquettes de clip 13/600.
+
+## Couleurs
+| Rôle | Sombre | Clair |
+|---|---|---|
+| fond | `#0d0e11` | `#aeb6c1` |
+| panneau | `#1f2127` | `#dfe4ea` |
+| champ | `#2c2f37` | `#ffffff` |
+| encre | `#f3f4f6` | `#17181c` |
+| texte atténué | `#a9afbb` | `#505764` |
+| bouton | `#33363f` | `#ffffff` |
+| timeline | `#1f2127` | `#ffffff` |
+| piste | `#282b32` | `#eef1f5` |
+| ligne | `#3b3f49` | `#cbd2db` |
+| choisi / action | `#f9c80e` sur `#17181c` | `#17181c` sur `#ffffff` |
+| titres | `#4b7bff` | `#1e50d8` |
+| tête de lecture | `#ffffff` | `#e0102f` |
+| autour de l'image | `#121317` | `#bcc4cf` |
+
+Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#17181c`, focus clavier `#1e8bff`.
+
+## Mise en page (1366 x 768)
+- 4 px entre les panneaux, 12 px dans les panneaux, boutons de 38 px de haut.
+- En-tête 54 px. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
+- Timeline en bas : outils 46 px, règle 24 px, en-têtes de piste 172 px. Pistes : Titres 34, Vidéo 66 (vignettes), Sons 40 et Musique 40 (forme du son).
+
+## Composants
+- `rune-kit` pour les champs de texte et les fenêtres ; `rune_kit::headless` pour les curseurs (poignée rectangulaire 16 x 20).
+- Icônes Lucide (ISC), trait de 2.

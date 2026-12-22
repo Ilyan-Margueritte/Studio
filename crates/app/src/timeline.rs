@@ -1,0 +1,330 @@
+//! La timeline : outils, règle, pistes et clips.
+
+use crate::etat::{Etat, Glisse, Prise, nom};
+use crate::icones as ic;
+use crate::theme::{Theme, appuyable, bouton, mot, temps};
+use projet::{Action, Genre, Id, Images, Piste, StyleTitre};
+use rune::{Cursor, Cx, Drag, El, Phase, Shape, SurfaceFit, Tx, WheelEvent, col, el, icon, row, spacer};
+
+const NOMS: f32 = 172.0;
+const REGLE: f32 = 24.0;
+const ECART: f32 = 4.0;
+/// Rangées montrées quand des éléments d'une même piste se chevauchent.
+// shortcut: au-delà, ils se superposent sur la dernière rangée ; ajouter un défilement si besoin.
+const RANGEES: usize = 3;
+
+pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
+    let th = &s.theme;
+    if let Some([l, _]) = cx.layout_size("timeline/pistes") {
+        s.largeur.set(l.max(100.0));
+    }
+    let p = s.projet();
+    let titres = lignes(p.titres.iter().map(|t| (t.id, t.debut, t.duree)));
+    let son = |piste| lignes(p.musiques.iter().filter(|m| m.piste == piste).map(|m| (m.id, m.debut, m.duree)));
+    let (sons, musique) = (son(Piste::Sons), son(Piste::Musique));
+
+    let pistes = [
+        (Piste::Titres, "Titres", 34.0, th.titre, &ic::TEXTE, titres.1),
+        (Piste::Video, "Vidéo", 66.0, th.encre, &ic::FILM, 1),
+        (Piste::Sons, "Sons", 40.0, th.son, &ic::SON, sons.1),
+        (Piste::Musique, "Musique", 40.0, th.musique, &ic::MUSIQUE, musique.1),
+    ];
+    let mut noms = col().w(NOMS).gap(ECART).pt(REGLE + ECART);
+    let mut fonds = col().w_full().gap(ECART).pt(REGLE + ECART);
+    let mut clips = vec![];
+    let mut ids = vec![];
+    let mut voiles = vec![];
+    let mut y = REGLE + ECART;
+    for (piste, titre, h, couleur, icone, rangees) in pistes {
+        let haut = h * rangees as f32;
+        noms = noms.child(entete(s, piste, titre, icone, haut));
+        fonds = fonds.child(el().w_full().h(haut).fill(th.piste));
+        let place = |rang: usize| (y + h * rang as f32, h);
+        match piste {
+            Piste::Titres => {
+                ids.extend(titres.0.iter().map(|x| x.0));
+                clips.extend(titres.0.iter().map(|(id, r)| {
+                let t = p.titres.iter().find(|t| t.id == *id).expect("vient du film");
+                let (d, l) = s.place(t.id, t.debut, t.duree);
+                clip(s, t.id, d, l, place(*r), couleur, th.sur_titre, &t.texte, None)
+                }));
+            }
+            Piste::Video => {
+                ids.extend(p.clips.iter().map(|c| c.id));
+                clips.extend(p.clips_places().map(|(debut, c)| {
+                let (d, l) = s.place(c.id, debut, c.duree);
+                let m = p.media(c.media);
+                let depuis = depuis(s, c.id, c.depuis);
+                let fond = m.map(|m| vignettes(s, m, d, l, depuis));
+                clip(s, c.id, d, l, place(0), th.bouton, th.encre, &m.map_or_else(String::new, |m| nom(&m.chemin)), fond)
+                }));
+            }
+            Piste::Sons | Piste::Musique => {
+                let rangs = if piste == Piste::Sons { &sons.0 } else { &musique.0 };
+                ids.extend(rangs.iter().map(|x| x.0));
+                clips.extend(rangs.iter().map(|(id, r)| {
+                    let m = p.musiques.iter().find(|m| m.id == *id).expect("vient du film");
+                    let (d, l) = s.place(m.id, m.debut, m.duree);
+                    let media = p.media(m.media);
+                    let fond = media.map(|x| onde(s, x, d, l, depuis(s, m.id, m.depuis), h, th));
+                    clip(s, m.id, d, l, place(*r), couleur, th.noir, &media.map_or_else(String::new, |x| nom(&x.chemin)), fond)
+                }));
+            }
+        }
+        if !p.active(piste) {
+            voiles.push(el().absolute(0.0, y).w_full().h(haut).fill(th.timeline.alpha(0.65)));
+        }
+        y += haut + ECART;
+    }
+    // Le clip choisi passe devant ses voisins.
+    if let Some(i) = ids.iter().position(|id| s.choix == Some(*id)) {
+        let c = clips.remove(i);
+        clips.push(c);
+    }
+
+    let zone = el()
+        .key("timeline/pistes")
+        .grow(1.0)
+        .min_w(0.0)
+        .h(y)
+        .clip_soft(0.0)
+        .on_wheel(|s: &mut Etat, e: WheelEvent, _| {
+            if e.mods.cmd {
+                s.zoomer(if e.dy > 0.0 { 1.25 } else { 0.8 });
+            } else {
+                s.faire_defiler(-(e.dx + e.dy));
+            }
+            true
+        })
+        .child(fonds)
+        .child(
+            el().key("timeline/regle").absolute(0.0, 0.0).w_full().h(y).cursor(Cursor::Pointer)
+                .on_drag(|s: &mut Etat, d: &mut Drag, _| {
+                    if d.phase == Phase::Down {
+                        s.jouer(false);
+                        if d.y > REGLE {
+                            s.choisir(None);
+                        }
+                    }
+                    s.aller(s.image_a(d.x));
+                })
+                .child(regle(s)),
+        )
+        .children(clips)
+        .children(voiles)
+        .child(
+            el().key("timeline/tete").absolute(0.0, 0.0).size(2.0, y).fill(th.tete).live_offset(&s.tete)
+                .child(row().absolute(2.0, 0.0).h(20.0).px(6.0).items_center().fill(th.tete)
+                    .child(mot(temps(0, false), 13.0, 700.0, th.sur_tete).live_text(&s.temps_court))),
+        );
+
+    col()
+        .w_full()
+        .shrink_by(0.0)
+        .fill(th.timeline)
+        .child(outils(s))
+        .child(row().w_full().px(12.0).pb(12.0).gap(ECART).child(noms.shrink_by(0.0)).child(zone))
+}
+
+fn cle(id: Id) -> String {
+    format!("clip/{id}")
+}
+
+/// Début de la partie utilisée, en suivant le bord gauche qu'on tire.
+fn depuis(s: &Etat, id: Id, depuis: Images) -> Images {
+    match s.glisse {
+        Some(g) if g.id == id && g.prise == Prise::Gauche => (i64::from(depuis) + g.ecart).max(0) as Images,
+        _ => depuis,
+    }
+}
+
+/// Répartit des éléments en rangées pour que rien ne se cache. Rend aussi le nombre de rangées.
+fn lignes(v: impl Iterator<Item = (Id, Images, Images)>) -> (Vec<(Id, usize)>, usize) {
+    let mut v: Vec<_> = v.map(|(id, d, l)| (id, d, d + l)).collect();
+    v.sort_by_key(|x| (x.1, x.0));
+    let r = ranger(&v.iter().map(|x| (x.1, x.2)).collect::<Vec<_>>());
+    let n = r.iter().max().map_or(1, |m| m + 1);
+    (v.iter().zip(r).map(|(x, r)| (x.0, r)).collect(), n)
+}
+
+fn ranger(v: &[(Images, Images)]) -> Vec<usize> {
+    let mut fins = vec![];
+    v.iter()
+        .map(|&(d, f)| {
+            let r = fins.iter().position(|fin| *fin <= d).unwrap_or(fins.len()).min(RANGEES - 1);
+            if r == fins.len() {
+                fins.push(f);
+            } else {
+                fins[r] = f.max(fins[r]);
+            }
+            r
+        })
+        .collect()
+}
+
+fn outils(s: &Etat) -> El {
+    let th = &s.theme;
+    let vide = s.projet().duree() == 0;
+    row()
+        .w_full()
+        .h(54.0)
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .child(bouton("outil/couper", Some(&ic::CISEAUX), "Couper ici").actif(!vide).el(th, |s: &mut Etat| s.couper()))
+        .child(bouton("outil/supprimer", Some(&ic::CORBEILLE), "Supprimer").actif(s.choix.is_some()).el(th, |s: &mut Etat| s.supprimer()))
+        .child(bouton("outil/titre", Some(&ic::TEXTE), "Ajouter un titre").actif(!vide).el(th, |s: &mut Etat| s.ajouter_titre(StyleTitre::Simple)))
+        .child(spacer())
+        .child(
+            bouton("outil/aimant", Some(&ic::AIMANT), if s.aimant { "Aimant activé" } else { "Aimant coupé" })
+                .el(th, |s: &mut Etat| s.aimant = !s.aimant)
+                .checked(s.aimant),
+        )
+        .child(bouton("outil/large", Some(&ic::ZOOM_MOINS), "").aide("Voir plus large").el(th, |s: &mut Etat| s.zoomer(0.7)))
+        .child(bouton("outil/pres", Some(&ic::ZOOM_PLUS), "").aide("Voir de plus près").el(th, |s: &mut Etat| s.zoomer(1.4)))
+        .child(bouton("outil/tout", None, "Tout voir").el(th, |s: &mut Etat| s.voir_tout()))
+}
+
+fn entete(s: &Etat, piste: Piste, titre: &'static str, icone: &'static rune::Icon, h: f32) -> El {
+    let th = &s.theme;
+    let active = s.projet().active(piste);
+    let visuel = matches!(piste, Piste::Titres | Piste::Video);
+    let (i, aide) = match (visuel, active) {
+        (true, true) => (&ic::OEIL, format!("Cacher la piste {titre}")),
+        (true, false) => (&ic::OEIL_BARRE, format!("Montrer la piste {titre}")),
+        (false, true) => (&ic::SON, format!("Couper le son de la piste {titre}")),
+        (false, false) => (&ic::MUET, format!("Remettre le son de la piste {titre}")),
+    };
+    let couleur = if active { th.encre } else { th.attenue };
+    let bascule = el().size(34.0, 34.0).center().child(icon(i, 18.0).color(couleur));
+    row()
+        .w_full()
+        .h(h)
+        .pl(10.0)
+        .gap(8.0)
+        .items_center()
+        .fill(th.piste)
+        .child(icon(icone, 18.0).color(couleur))
+        .child(mot(titre, 15.0, 600.0, couleur))
+        .child(spacer())
+        .child(appuyable(bascule, &format!("piste/{titre}"), &aide, true, th, move |s: &mut Etat| {
+            s.agir(Action::CouperPiste { piste, coupee: s.projet().active(piste) });
+        }))
+}
+
+/// Graduations : un repère tous les 90 points au moins, sur un nombre rond de secondes.
+fn regle(s: &Etat) -> El {
+    let th = &s.theme;
+    let pas = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800].into_iter()
+        .map(|p: Images| p * 30)
+        .find(|p| *p as f32 * s.echelle >= 90.0)
+        .unwrap_or(3600 * 30);
+    let premier = (s.defile / s.echelle) as Images / pas;
+    let nombre = (s.largeur.get() / (pas as f32 * s.echelle)) as Images + 2;
+    el().absolute(0.0, 0.0).w_full().h(REGLE).children((premier..premier + nombre).map(|i| {
+        let t = i * pas;
+        row().absolute(s.x(t), 0.0).h(REGLE).gap(5.0).items_center()
+            .child(el().size(1.0, 12.0).fill(th.attenue))
+            .child(mot(temps(t, false), 13.0, 500.0, th.attenue))
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), fond: rune::Color, encre: rune::Color, texte: &str, dedans: Option<El>) -> El {
+    let th = &s.theme;
+    let (x, l) = (s.x(debut), (duree as f32 * s.echelle).max(3.0));
+    let choisi = s.choix == Some(id);
+    // Le nom reste visible quand le début du clip est sorti de l'écran.
+    let marge = (-x).max(0.0).min((l - 60.0).max(0.0));
+    let mut e = el()
+        .key(cle(id))
+        .role("button")
+        .label(texte)
+        .focusable(true)
+        .focus_ring(3.0, -3.0, th.focus)
+        .absolute(x, y + 1.0)
+        // Un point de moins : deux clips voisins restent distincts.
+        .size((l - 1.0).max(2.0), h - 2.0)
+        .fill(fond)
+        .clip_soft(0.0)
+        .cursor(Cursor::Grab)
+        .on_drag(move |s: &mut Etat, d: &mut Drag, tx| glisser(s, d, tx, id, Prise::Milieu));
+    let a_un_fond = dedans.is_some();
+    if let Some(d) = dedans {
+        e = e.child(d);
+    }
+    if l > 34.0 && !texte.is_empty() {
+        let mut nom = row().absolute(marge, 0.0).max_w(l - marge).px(8.0).items_center()
+            .child(mot(texte.lines().next().unwrap_or_default(), 13.0, 600.0, encre).single_line());
+        nom = if a_un_fond { nom.h(20.0).fill(fond) } else { nom.h(h - 2.0) };
+        e = e.child(nom);
+    }
+    if choisi {
+        let bord = |cote: &str, prise| {
+            el().key(format!("clip/{id}/{cote}")).w(10.0).h_full().fill(th.cadre).cursor(Cursor::ResizeEw)
+                .on_drag(move |s: &mut Etat, d: &mut Drag, tx| glisser(s, d, tx, id, prise))
+        };
+        e = e.child(el().absolute(0.0, 0.0).size((l - 1.0).max(2.0), h - 2.0).border(3.0, th.cadre));
+        if l > 30.0 {
+            e = e.child(bord("gauche", Prise::Gauche).absolute(0.0, 0.0)).child(bord("droite", Prise::Droite).absolute(l - 11.0, 0.0));
+        }
+    }
+    e
+}
+
+fn glisser(s: &mut Etat, d: &mut Drag, _: &mut Tx, id: Id, prise: Prise) {
+    match d.phase {
+        Phase::Down => {
+            s.choisir(Some(id));
+            s.glisse = Some(Glisse { id, prise, ecart: 0 });
+        }
+        // Un clic qui tremble n'est pas un déplacement.
+        Phase::Move if d.dx.abs() > 4.0 || s.glisse.is_some_and(|g| g.ecart != 0) => s.glisser(d.dx),
+        Phase::Move => {}
+        Phase::Up => s.lacher(d.cancelled()),
+    }
+}
+
+/// Partie visible d'un clip, en points depuis son début.
+fn visible(s: &Etat, debut: Images, duree: Images) -> (f32, f32) {
+    let x = s.x(debut);
+    ((-x).max(0.0), (s.largeur.get() - x).clamp(0.0, duree as f32 * s.echelle))
+}
+
+fn vignettes(s: &Etat, m: &projet::Media, debut: Images, duree: Images, depuis: Images) -> El {
+    const L: f32 = 114.0;
+    let fond = el().absolute(0.0, 0.0).w_full().h_full();
+    let Some(v) = s.fichiers.get(&m.chemin).map(|f| &f.vignettes).filter(|v| !v.is_empty()) else { return fond };
+    let (a, b) = visible(s, debut, duree);
+    fond.children(((a / L) as usize..(b / L).ceil() as usize).map(|i| {
+        let t = depuis as f32 + (i as f32 + 0.5) * L / s.echelle;
+        let n = if m.genre == Genre::Image { 0 } else { t as usize / (30 * media::VIGNETTE_TOUTES_LES as usize) };
+        el().absolute(i as f32 * L, 0.0).size(L, 64.0).pixels_fit(&v[n.min(v.len() - 1)], SurfaceFit::Fill)
+    }))
+}
+
+fn onde(s: &Etat, m: &projet::Media, debut: Images, duree: Images, depuis: Images, h: f32, th: &Theme) -> El {
+    const PAS: f32 = 3.0;
+    let fond = el().absolute(0.0, 0.0).w_full().h_full();
+    let Some(v) = s.fichiers.get(&m.chemin).map(|f| &f.volumes).filter(|v| !v.is_empty()) else { return fond };
+    let (a, b) = visible(s, debut, duree);
+    let mut forme = Shape::new();
+    for i in (a / PAS) as usize..(b / PAS) as usize {
+        let t = depuis as f32 + i as f32 * PAS / s.echelle;
+        let force = v[(t as usize / 3).min(v.len() - 1)].clamp(0.0, 1.0);
+        let haut = 1.0 + force * (h - 24.0);
+        forme = forme.rect([i as f32 * PAS, h - 3.0 - haut, 2.0, haut], th.noir.alpha(0.55));
+    }
+    fond.shape(forme)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ranger;
+
+    #[test]
+    fn les_elements_qui_se_chevauchent_changent_de_rangee() {
+        assert_eq!(ranger(&[(0, 10), (10, 20), (15, 30), (30, 40)]), [0, 0, 1, 0]);
+        assert_eq!(ranger(&[(0, 9), (1, 9), (2, 9), (3, 9)]), [0, 1, 2, 2]);
+    }
+}

@@ -1,6 +1,6 @@
 //! Écriture de vidéos MP4 : l'export, et les copies légères de l'aperçu.
 
-use crate::{Erreur, IMAGES_PAR_SECONDE, commande};
+use crate::{Erreur, IMAGES_PAR_SECONDE, commande, preparer};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Stdio};
@@ -71,7 +71,7 @@ impl Drop for Encodeur {
 /// La copie n'apparaît sous son nom que lorsqu'elle est complète.
 pub fn copie_legere(source: &Path, copie: &Path, stop: &AtomicBool) -> Result<(), Erreur> {
     let partielle = copie.with_extension("partiel");
-    let mut c = commande("ffmpeg")?;
+    let mut c = preparer("ffmpeg", true)?;
     c.args(["-v", "error", "-y", "-i"]).arg(source).args(["-map", "0:v:0", "-map", "0:a:0?", "-vf"]);
     c.arg(format!(
         "fps={IMAGES_PAR_SECONDE},scale='min({COTE_COPIE},iw)':'min({COTE_COPIE},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bilinear,format=yuv420p"

@@ -4,7 +4,7 @@ use crate::mesures::Compteurs;
 use audio::{Horloge, Sortie};
 use film::{Images, Ou, Son};
 use projet::{IMAGES_PAR_SECONDE, Projet};
-use rune::Pixels;
+use rune::{Pixels, Waker};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -19,7 +19,8 @@ pub struct Lecture {
 
 impl Lecture {
     /// `jouer` à `false` montre seulement l'image `depart`.
-    pub fn lancer(projet: Arc<Projet>, ou: Ou, depart: u32, jouer: bool, image: Pixels, c: Arc<Compteurs>) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    pub fn lancer(projet: Arc<Projet>, ou: Ou, depart: u32, jouer: bool, image: Pixels, c: Arc<Compteurs>, reveil: Waker) -> Self {
         let l = Self {
             arret: Arc::default(),
             position: Arc::new(AtomicU32::new(depart)),
@@ -27,8 +28,9 @@ impl Lecture {
         };
         let (arret, position, finie) = (l.arret.clone(), l.position.clone(), l.finie.clone());
         std::thread::spawn(move || {
-            lire(projet, ou, depart, jouer, &image, &c, &arret, &position);
+            lire(projet, ou, depart, jouer, &image, &c, &arret, &position, &reveil);
             finie.store(true, Ordering::Relaxed);
+            reveil();
         });
         l
     }
@@ -59,6 +61,7 @@ fn lire(
     c: &Compteurs,
     arret: &AtomicBool,
     position: &AtomicU32,
+    reveil: &Waker,
 ) {
     let taille = projet.format.taille_apercu();
     let mut images = Images::nouveau(projet.clone(), ou.clone(), depart, taille);
@@ -109,6 +112,7 @@ fn lire(
         } else {
             image.set(taille.0, taille.1, rgba);
             position.store(n, Ordering::Relaxed);
+            reveil();
             c.envoyee();
         }
         let debut = Instant::now();

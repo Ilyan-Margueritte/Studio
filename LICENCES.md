@@ -131,11 +131,14 @@
 | rune-deflate | 0.1.0 | MIT |
 | rune-edit | 0.0.1 | MIT |
 | rune-gpu | 0.0.1 | MIT |
+| rune-headless | 0.0.1 | MIT |
 | rune-hunspell | 0.1.0 | MIT |
 | rune-image | 0.0.1 | MIT |
 | rune-jpeg | 0.1.0 | MIT |
 | rune-json | 0.1.0 | MIT |
 | rune-justify | 0.1.0 | MIT |
+| rune-kit | 0.0.1 | MIT |
+| rune-kit-core | 0.0.1 | MIT |
 | rune-layout | 0.0.1 | MIT |
 | rune-media | 0.0.1 | MIT |
 | rune-motion | 0.1.0 | MIT |

@@ -30,7 +30,7 @@ pub fn importer(chemin: &Path) -> Result<Action, Erreur> {
         _ => Genre::Son,
     };
     let duree = (i.duree * f64::from(IMAGES_PAR_SECONDE)).floor() as Temps;
-    Ok(Action::Importer { chemin: chemin.to_owned(), genre, duree, a_du_son: i.son })
+    Ok(Action::Importer { chemin: chemin.to_owned(), genre, duree, a_du_son: i.son, bruitage: None })
 }
 
 fn secondes(t: Temps) -> f64 {

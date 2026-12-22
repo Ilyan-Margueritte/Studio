@@ -1,0 +1,112 @@
+//! Tout ce qui prend du temps se fait ici, en dehors de l'interface.
+
+use crate::dossier;
+use film::Suivi;
+use projet::{Action, Genre, Projet};
+use rune::Waker;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+pub enum Demande {
+    /// Fichier choisi par l'utilisateur.
+    Importer(PathBuf),
+    /// Vignettes, forme du son et copie légère d'un fichier du film.
+    Preparer(PathBuf, Genre, bool),
+}
+
+pub enum Fait {
+    Importe(PathBuf, Result<Action, String>),
+    Vignettes(PathBuf, Vec<Vec<u8>>),
+    Volumes(PathBuf, Vec<f32>),
+    Copie(PathBuf, PathBuf),
+    Exporte(PathBuf, Result<bool, String>),
+}
+
+pub struct Travaux {
+    demandes: Sender<Demande>,
+    envoi: Sender<Fait>,
+    faits: Receiver<Fait>,
+    reveil: Waker,
+    stop: Arc<AtomicBool>,
+}
+
+impl Travaux {
+    pub fn demarrer(reveil: Waker) -> Self {
+        let (demandes, recues) = channel();
+        let (envoi, faits) = channel();
+        let (copies, a_copier) = channel::<PathBuf>();
+        let stop = Arc::new(AtomicBool::new(false));
+        let dire = {
+            let (envoi, reveil) = (envoi.clone(), reveil.clone());
+            move |f| {
+                let _ = envoi.send(f);
+                reveil();
+            }
+        };
+        std::thread::spawn({
+            let dire = dire.clone();
+            move || {
+                for d in recues {
+                    match d {
+                        Demande::Importer(f) => {
+                            let r = film::importer(&f).map_err(|e| e.to_string());
+                            dire(Fait::Importe(f, r));
+                        }
+                        Demande::Preparer(f, genre, a_du_son) => {
+                            if genre == Genre::Video {
+                                let _ = copies.send(f.clone());
+                            }
+                            if genre != Genre::Son
+                                && let Ok(v) = media::vignettes(&f)
+                            {
+                                dire(Fait::Vignettes(f.clone(), v));
+                            }
+                            if genre == Genre::Son && a_du_son
+                                && let Ok(v) = media::volumes(&f)
+                            {
+                                dire(Fait::Volumes(f, v));
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        std::thread::spawn({
+            let stop = stop.clone();
+            move || {
+                for f in a_copier {
+                    let Some(copie) = dossier::copie(&f) else { continue };
+                    if copie.is_file() || media::copie_legere(&f, &copie, &stop).is_ok() {
+                        dire(Fait::Copie(f, copie));
+                    }
+                }
+            }
+        });
+        Self { demandes, envoi, faits, reveil, stop }
+    }
+
+    pub fn demander(&self, d: Demande) {
+        let _ = self.demandes.send(d);
+    }
+
+    pub fn fait(&self) -> Option<Fait> {
+        self.faits.try_recv().ok()
+    }
+
+    pub fn exporter(&self, projet: Projet, taille: (u32, u32), sortie: PathBuf, suivi: Arc<Suivi>) {
+        let (envoi, reveil) = (self.envoi.clone(), self.reveil.clone());
+        std::thread::spawn(move || {
+            let r = film::exporter(projet, taille, &sortie, &suivi).map_err(|e| e.to_string());
+            let _ = envoi.send(Fait::Exporte(sortie, r));
+            reveil();
+        });
+    }
+}
+
+impl Drop for Travaux {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}

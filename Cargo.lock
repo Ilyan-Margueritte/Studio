@@ -50,11 +50,14 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "anim",
  "audio",
  "film",
  "media",
  "projet",
+ "rendu",
  "rune",
+ "rune-kit",
  "serde_json",
  "sysinfo",
 ]
@@ -1305,6 +1308,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-headless"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=03db4bf2cc54aef910431b80d033448a70153e87#03db4bf2cc54aef910431b80d033448a70153e87"
+dependencies = [
+ "rune",
+]
+
+[[package]]
 name = "rune-hunspell"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=03db4bf2cc54aef910431b80d033448a70153e87#03db4bf2cc54aef910431b80d033448a70153e87"
@@ -1342,6 +1353,26 @@ source = "git+https://github.com/anomalyco/rune?rev=03db4bf2cc54aef910431b80d033
 name = "rune-justify"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=03db4bf2cc54aef910431b80d033448a70153e87#03db4bf2cc54aef910431b80d033448a70153e87"
+
+[[package]]
+name = "rune-kit"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=03db4bf2cc54aef910431b80d033448a70153e87#03db4bf2cc54aef910431b80d033448a70153e87"
+dependencies = [
+ "rune-kit-core",
+]
+
+[[package]]
+name = "rune-kit-core"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=03db4bf2cc54aef910431b80d033448a70153e87#03db4bf2cc54aef910431b80d033448a70153e87"
+dependencies = [
+ "procwatch",
+ "rune",
+ "rune-headless",
+ "rune-motion",
+ "rune-unicode",
+]
 
 [[package]]
 name = "rune-layout"

@@ -62,14 +62,22 @@ pub fn outil(nom: &str) -> Result<PathBuf, Erreur> {
 
 /// Prépare une commande sans entrée ni fenêtre de console sous Windows.
 pub fn commande(nom: &str) -> Result<Command, Erreur> {
+    preparer(nom, false)
+}
+
+/// `fond` : passe après tout le reste, pour ne pas gêner la lecture.
+fn preparer(nom: &str, fond: bool) -> Result<Command, Erreur> {
     let mut c = Command::new(outil(nom)?);
     c.stdin(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        c.creation_flags(CREATE_NO_WINDOW);
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x4000;
+        c.creation_flags(CREATE_NO_WINDOW | if fond { BELOW_NORMAL_PRIORITY_CLASS } else { 0 });
     }
+    #[cfg(not(windows))]
+    let _ = fond;
     Ok(c)
 }
 
