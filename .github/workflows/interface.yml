@@ -1,0 +1,37 @@
+name: Essai de l'interface
+# Quand seul le script change : reprend le dernier Studio-Windows construit, sans recompiler.
+on:
+  push:
+    branches: [travail]
+    paths: [essai-interface.py]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: interface
+  cancel-in-progress: true
+jobs:
+  interface:
+    runs-on: windows-2025
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Se servir de Studio
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = '1'
+          foreach ($n in 'Studio-Windows', 'exemples') {
+            $a = (gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=$n&per_page=1" | ConvertFrom-Json).artifacts[0]
+            "$n : $($a.created_at)"
+            gh run download $a.workflow_run.id -n $n -D $(if ($n -eq 'exemples') { '.' } else { 'paquet' })
+          }
+          Set-DisplayResolution -Width 1366 -Height 768 -Force
+          pip install -q pillow
+          python essai-interface.py paquet/Studio essai
+          if ($LASTEXITCODE) { throw 'interface' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-interface
+          path: essai/*.png

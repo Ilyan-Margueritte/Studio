@@ -55,7 +55,7 @@ CTRL, ENTREE, FIN, SUPPR, ESPACE = 0x11, 0x0D, 0x23, 0x2E, 0x20
 
 
 def coller(texte):
-    subprocess.run("clip", input=texte.encode("utf-16"), check=True, shell=True)
+    subprocess.run("clip", input=texte.encode("utf-16-le"), check=True, shell=True)
     touche(CTRL, ord("A")); touche(CTRL, ord("V"))
 
 
