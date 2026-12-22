@@ -38,7 +38,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p parole -p cli
+      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p parole -p ia -p cli
       - run: cargo build --locked --release -p cli
       - name: Exporter un film et le vérifier
         run: |
