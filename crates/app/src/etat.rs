@@ -963,8 +963,8 @@ impl Etat {
     // ---- export
 
     pub fn choisir_sortie(&mut self, tx: &mut Tx) {
-        if let Some(m) = self.projet().medias_utiles().find(|m| !m.chemin.is_file()) {
-            let n = nom(&m.chemin);
+        let manque = self.projet().medias_utiles().find(|m| !m.chemin.is_file()).map(|m| nom(&m.chemin));
+        if let Some(n) = manque {
             self.fenetre = None;
             return self.dire(format!("Il manque le fichier {n}. Remettez-le à sa place, ou supprimez son clip."));
         }
