@@ -8,7 +8,10 @@
 - Créer un diagnostic.
 - Mise à jour signée : trouvée, téléchargée, installée à la fermeture.
 - Écran d'accueil : commencer un film, en rouvrir un.
-- Page Motion : ajouter une forme, l'animer, la déplacer à la souris sur l'image, poser un losange.
+- Page Motion : ajouter une forme, l'animer, la déplacer à la souris sur l'image, poser un losange, changer sa couleur.
+- Supprimer une scène, puis la remettre avec « Annuler ».
+- Tirer le bord des zones, et revenir à la taille de départ par un double-clic.
+- Supprimer un film depuis l'accueil, puis « Le remettre ».
 - Un agent modifie le film pendant qu'il est ouvert dans Studio, et « Annuler » enlève ses changements.
 - Écran de 1366 x 768.
 
@@ -29,6 +32,7 @@
 - Glisser des fichiers depuis un dossier.
 - Importer une musique ou un bruitage, export en 720p, arrêt d'un export.
 - Curseurs de réglage, pistes masquées.
+- Points d'ancrage entre calques et dans la timeline, losanges de couleur tirés, couleur libre (calcul testé, pas le geste).
 - Poignées pour étirer et tourner, courbe tirée à la souris (calcul testé, pas le geste).
 - Photo ajoutée avec le bouton, changement de nom, double-clic sur une scène.
 - Fenêtre « Régler l'écoute », et les sous-titres lancés avec le bouton.
@@ -44,7 +48,7 @@
 - Studio se met à jour tout seul sous Windows seulement.
 - OpenAI retire son modèle `whisper-1` le 26 février 2027 : Groq est proposé d'abord.
 - Juste après un import, la lecture saccade sur un petit PC le temps de préparer la copie légère de la vidéo.
-- Les copies légères ne sont jamais effacées.
+- Les copies légères et les films de la corbeille ne sont jamais effacés.
 
 ## À essayer sur un vrai PC
 1. Décompresser le zip, lancer Studio, suivre `NOTICE.txt`.

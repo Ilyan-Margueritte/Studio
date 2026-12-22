@@ -205,6 +205,7 @@ programme, fenetre = ouvrir()
 time.sleep(2); capture("10-rouvert")
 # Supprimer le film depuis l'accueil, puis le remettre.
 fichier = donnees / "films/Film 1.json"
+cliquer(L - 54, 27); time.sleep(0.5)  # « D'accord » : le bandeau de mise à jour décale la page
 cliquer(556, 210); time.sleep(0.8); capture("10b-supprimer")
 cliquer(L // 2 - 180, H // 2 + 44)
 attendre("le film est dans la corbeille", lambda: not fichier.exists() and list((donnees / "corbeille").iterdir()))

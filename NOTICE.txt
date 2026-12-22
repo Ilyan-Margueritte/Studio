@@ -23,6 +23,8 @@ EN PLUS
   fois, Studio télécharge de quoi écouter vos vidéos (190 Mo).
 - Une scène animée : page « Motion », en haut. Ajoutez un texte, une forme ou une photo,
   puis choisissez une animation. La scène est un bloc rose dans le montage.
+- Plus de place : tirez le petit trait gris entre deux zones. Double-clic : taille de départ.
+- Supprimer un film : « Accueil », puis la corbeille sous le film. « Le remettre » l'annule.
 - Une vidéo pour téléphone : bouton « 9:16 » sous l'image.
 - Une erreur : « Annuler », en haut. Vous pouvez annuler autant de fois qu'il faut.
 
