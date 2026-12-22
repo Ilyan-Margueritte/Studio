@@ -36,6 +36,11 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.onglet = Onglet::Titres;
         s.fenetre = Some(Fenetre::Parole);
     }),
+    ("parole-en-ligne", |s| {
+        montage(s);
+        s.ecoute.en_ligne = true;
+        s.fenetre = Some(Fenetre::Parole);
+    }),
     ("motion", motion),
     ("motion-clair", |s| {
         motion(s);

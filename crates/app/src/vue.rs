@@ -204,13 +204,15 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
         bouton(titre, None, titre).aide(aide).fort_si(s.projet().format == f)
             .el(th, move |s: &mut Etat| _ = s.agir(Action::ChangerFormat { format: f }))
     };
-    let lire = if s.joue { bouton("lire", Some(&ic::PAUSE), "Pause") } else { bouton("lire", Some(&ic::LIRE), "Lire") };
+    let large = cx.window_size().0 >= 1000.0;
+    let (icone, nom) = if s.joue { (&ic::PAUSE, "Pause") } else { (&ic::LIRE, "Lire") };
+    let lire = bouton("lire", Some(icone), if large { nom } else { "" }).aide(nom);
     col().grow(1.0).min_w(0.0).min_h(0.0).fill(th.panneau).child(zone).child(
         row().w_full().h(54.0).shrink_by(0.0).px(12.0).gap(8.0).items_center()
             .child(bouton("debut", Some(&ic::DEBUT), "").aide("Revenir au début").actif(!vide).el(th, |s: &mut Etat| s.aller(0)))
             .child(lire.allure(Allure::Fort).actif(!vide).el(th, |s: &mut Etat| s.jouer(!s.joue)))
             .child(mot(temps(0, true), 18.0, 700.0, th.encre).w(84.0).live_text(&s.temps))
-            .children((cx.window_size().0 >= 1000.0).then(|| mot(format!("sur {}", temps(duree, true)), 15.0, 500.0, th.attenue)))
+            .children(large.then(|| mot(format!("sur {}", temps(duree, true)), 15.0, 500.0, th.attenue)))
             .child(spacer())
             .child(format(Format::Paysage, "16:9", "Format large, pour YouTube"))
             .child(format(Format::Portrait, "9:16", "Format vertical, pour téléphone")),

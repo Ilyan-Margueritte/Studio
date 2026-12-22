@@ -1,0 +1,61 @@
+---
+name: monter-un-film
+description: Monter une vidéo dans Studio avec studio-cli. À utiliser quand on demande un premier jet, des coupes, des sous-titres, un titre ou une animation dans un film Studio.
+---
+
+# Monter un film dans Studio
+
+`studio-cli` est à côté du programme Studio. Lancé seul, il donne la liste des commandes.
+La personne peut garder le film ouvert : Studio fait tes changements sous ses yeux, et « Annuler » enlève chacun de tes appels.
+
+## Règles
+- **30 images = 1 seconde**, partout.
+- Ne modifie jamais le fichier `.json` à la main : passe par `studio-cli faire`.
+- Lis le film avant chaque série de changements : la personne travaille peut-être dessus.
+- Un appel à `faire` réussit en entier ou ne change rien. Il écrit le numéro de chaque élément créé.
+- Ne supprime que ce qui est demandé. Annonce les coupes importantes avant de les faire.
+- `parole installer` télécharge 190 Mo : demande d'abord. Ne demande jamais une clé API dans la discussion : elle se tape dans Studio, onglet Titres, « Régler l'écoute ».
+
+## 1. Comprendre
+```
+studio-cli films
+studio-cli lire "Film 1"
+studio-cli ecouter video.mp4
+studio-cli voir "Film 1" images 0 150 300
+```
+`ecouter` donne chaque phrase avec `debut` et `fin`, comptés dans le fichier d'origine. `voir` écrit des images PNG du film : regarde-les.
+Dans le film, un clip montre son fichier à partir de `depuis`, pendant `duree`. Les clips se suivent sans trou.
+Moment dans le film = début du clip + moment dans le fichier − `depuis`.
+
+## 2. Couper
+```
+studio-cli faire "Film 1" '{"action":"couper","image":90}'
+studio-cli faire "Film 1" '{"action":"supprimer","id":2}'
+```
+`couper` donne le numéro du morceau de droite. Supprimer un clip rapproche les suivants : pars de la fin du film, ou relis-le entre deux coupes.
+Garde 5 à 8 images autour des phrases, sinon le début des mots est mangé.
+Autres actions : `{"action":"rogner","id":2,"depuis":30,"duree":90}`, `{"action":"deplacer_clip","id":2,"rang":0}`, `{"action":"volume","id":2,"volume":0.5}`.
+
+## 3. Habiller
+```
+studio-cli sous-titres "Film 1"
+studio-cli faire "Film 1" '{"action":"ajouter_titre","debut":0,"texte":"Mon titre","style":"grand"}'
+studio-cli faire "Film 1" '{"action":"ajouter_calque","debut":0,"forme":"rond"}'
+studio-cli faire "Film 1" '{"action":"animer_calque","id":5,"modele":"rebondit"}'
+studio-cli faire "Film 1" '{"action":"regler_calque","id":5,"propriete":"x","valeur":0.2,"image":30}'
+```
+- Sous-titres en dernier, après les coupes. Relancer la commande en ajoute d'autres : supprime d'abord les anciens.
+- Styles : `simple`, `bandeau`, `grand`, `sous_titre`. Formes : `texte`, `rond`, `carre`, `fond`.
+- Modèles : `apparait`, `glisse`, `rebondit`, `tourne`, `grossit`.
+- Propriétés : `x`, `y`, `taille`, `rotation`, `opacite`. Le centre de l'image est à x 0.5, y 0.5.
+- Avec `image`, `regler_calque` pose un losange à ce moment du film. Deux losanges différents font un mouvement.
+- Texte ou couleur d'un calque : prends-le dans `lire`, change-le, renvoie-le entier avec `{"action":"modifier_calque","calque":{...}}`.
+
+## 4. Vérifier, puis exporter
+Regarde avec `voir` le début, le milieu, la fin et chaque endroit modifié : texte lisible, rien de coupé au bord, deux textes jamais l'un sur l'autre. Corrige, puis regarde encore.
+```
+studio-cli exporter "Film 1" resultat.mp4
+```
+Dis ce que tu as coupé et ce que tu n'as pas pu vérifier. Tu ne peux pas entendre le résultat : demande de l'écouter.
+
+Sous Windows, dans PowerShell 5, les guillemets du JSON se perdent : écris `\"` à la place de chaque `"`, à l'intérieur des apostrophes.

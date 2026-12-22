@@ -23,7 +23,7 @@ enum Travail {
 /// Ce que montre la fenêtre et ce qui tourne en fond.
 pub struct Ecoute {
     module: Parole,
-    en_ligne: bool,
+    pub en_ligne: bool,
     adresse: TextEdit,
     modele: TextEdit,
     cle: TextEdit,

@@ -78,6 +78,7 @@ jobs:
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
+          target/debug/studio --snap captures/parole-petit.png --scene parole-en-ligne --size 900x540 --at 1
           target/debug/studio --snap captures/motion-petit.png --scene motion --size 900x540 --at 1
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
       - uses: actions/upload-artifact@v4
@@ -113,6 +114,7 @@ jobs:
           # Les programmes trouvent leurs bibliothèques à côté d'eux.
           patchelf --set-rpath '$ORIGIN' $P/outils/*
           cp ff/LICENSE.txt $P/outils/LICENCE-FFMPEG.txt
+          cp -r agent $P
           mkdir $P/outils/whisper wh
           curl -sSfL "$WHISPER/whisper-bin-ubuntu-x64.tar.gz" -o wh.tgz
           echo "$WHISPER_LINUX_SHA256  wh.tgz" | sha256sum -c
@@ -159,6 +161,8 @@ jobs:
           propre/Studio/studio-cli lire voix | jq -r '.titres[]|"\(.debut) \(.duree) \(.texte)"' | tee dit.txt
           grep -qi 'country' dit.txt
           propre/Studio/studio-cli voir voix captures 60
+          python3 essai-agent.py propre/Studio voix.mp4
+          cp essai-agent/images/image-000045.png captures/agent.png
       - uses: actions/upload-artifact@v4
         with:
           name: Studio-Linux
@@ -195,6 +199,7 @@ jobs:
           Copy-Item "$f/bin/ffmpeg.exe","$f/bin/ffprobe.exe","$f/bin/*.dll" paquet/Studio/outils
           Copy-Item "$f/LICENSE.txt" paquet/Studio/outils/LICENCE-FFMPEG.txt
           Copy-Item target/release/studio.exe, target/release/studio-cli.exe, LICENCES.md, NOTICE.txt paquet/Studio
+          Copy-Item -Recurse agent paquet/Studio
           New-Item -ItemType Directory paquet/Studio/outils/whisper | Out-Null
           Invoke-WebRequest "$env:WHISPER/whisper-bin-x64.zip" -OutFile wh.zip
           if ((Get-FileHash wh.zip).Hash -ne $env:WHISPER_WINDOWS_SHA256) { throw 'Empreinte Whisper inattendue' }
@@ -251,6 +256,7 @@ jobs:
           $dit = & $s lire voix | Select-String texte
           $dit
           if (-not ($dit -match 'country')) { throw 'rien entendu' }
+          python essai-agent.py paquet/Studio voix.mp4; if ($LASTEXITCODE) { throw 'agent' }
       - uses: actions/upload-artifact@v4
         with:
           name: Studio-Windows
