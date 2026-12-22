@@ -13,6 +13,7 @@ mod mesures;
 mod motion;
 mod theme;
 mod timeline;
+mod titres;
 mod travaux;
 mod vue;
 

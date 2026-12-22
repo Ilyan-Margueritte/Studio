@@ -90,7 +90,8 @@ pub enum Action {
         #[serde(default)]
         image: Option<Images>,
     },
-    /// Donne au calque un effet d'entrée, de sortie ou continu. Sans `effet`, l'enlève.
+    /// Donne à un calque un effet d'entrée, de sortie ou continu. Sans `effet`, l'enlève.
+    /// Vaut aussi pour un titre, sauf en continu.
     AnimerCalque {
         id: Id,
         moment: Moment,
@@ -132,7 +133,7 @@ pub(crate) fn verifier_titre(t: &Titre) -> Result<(), Refus> {
     if t.texte.chars().count() > 500 {
         return Err(Refus("Ce titre est trop long."));
     }
-    Ok(())
+    crate::passages::verifier([t.entree, t.sortie])
 }
 
 fn titre_neuf(id: Id, debut: Images, duree: Images, texte: String, style: StyleTitre) -> Titre {
@@ -143,7 +144,7 @@ fn titre_neuf(id: Id, debut: Images, duree: Images, texte: String, style: StyleT
         StyleTitre::Grand => (0.2, (0.5, 0.5), blanc, None, Animation::Rebondit),
         StyleTitre::SousTitre => (0.055, (0.5, 0.92), blanc, Some([23, 24, 28]), Animation::Aucune),
     };
-    Titre { id, debut, duree, texte, police: "Jost".into(), couleur, fond, taille, position, animation }
+    Titre { id, debut, duree, texte, police: "Jost".into(), couleur, fond, taille, position, animation, entree: None, sortie: None }
 }
 
 impl Projet {
@@ -331,7 +332,7 @@ impl Projet {
                 }
                 for c in &mut siens {
                     if c.debut + c.duree == avant || c.debut + c.duree > fin {
-                        c.duree = fin - c.debut;
+                        c.rogner(c.debut, fin - c.debut);
                     }
                 }
             }
@@ -380,6 +381,13 @@ impl Projet {
                 *c = neuf;
             }
             Action::AnimerCalque { id, moment, effet, duree } => {
+                if let Some(t) = self.titres.iter_mut().find(|t| t.id == id) {
+                    let mut neuf = t.clone();
+                    neuf.animer(moment, effet, duree)?;
+                    verifier_titre(&neuf)?;
+                    *t = neuf;
+                    return Ok(None);
+                }
                 let c = self.calque(id)?;
                 let mut neuf = c.clone();
                 neuf.animer(moment, effet, duree)?;

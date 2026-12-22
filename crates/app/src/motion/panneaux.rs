@@ -6,7 +6,7 @@ use crate::icones as ic;
 use crate::theme::{Allure, Curseur, Unite, appuyable, bouton, mot};
 use crate::vue::{MARGES, champ_texte, couleurs, grand_titre, rgb};
 use projet::{Action, Calque, Effet, Forme, Moment, Piste, Propriete};
-use rune::{Color, El, ScrollSpec, Shape, Tx, col, el, icon, row};
+use rune::{Color, El, Icon, ScrollSpec, Shape, Tx, col, el, icon, row};
 
 /// Trois tuiles par rangée : sur un écran de 768 de haut, on doit en voir sans défiler.
 const TUILE: f32 = 78.0;
@@ -27,15 +27,32 @@ fn nom_effet(e: Effet, m: Moment) -> &'static str {
         Effet::Bas => "Du bas",
         Effet::Rebondit if part => "Élan",
         Effet::Rebondit => "Rebondit",
+        Effet::Monte if part => "Descend",
+        Effet::Monte => "Monte",
+        Effet::Grandit if part => "Rétrécit",
+        Effet::Grandit => "Grandit",
         Effet::Zoom => "Zoom",
         Effet::Tourne => "Tourne",
         Effet::Tombe => "Tombe",
         Effet::Balance => "Balance",
+        Effet::Etire if part => "S'aplatit",
         Effet::Etire => "S'étire",
+        Effet::Deroule if part => "S'enroule",
         Effet::Deroule => "Se déroule",
+        Effet::Pivote => "Pivote",
+        Effet::Gelatine => "Gélatine",
+        Effet::Devoile if part => "Se cache",
+        Effet::Devoile => "Se dévoile",
         Effet::Lettres => "Lettres",
         Effet::Mots => "Mots",
+        Effet::Machine if part => "S'efface",
         Effet::Machine => "Machine",
+        Effet::Curseur => "Curseur",
+        Effet::LettresGrandissent => "Gonflent",
+        Effet::LettresTournent => "Tournoient",
+        Effet::Eparpille if part => "S'éparpille",
+        Effet::Eparpille => "S'assemble",
+        Effet::Compteur => "Compteur",
         Effet::Flotte => "Flotte",
         Effet::Pulse => "Bat",
         Effet::Tremble => "Tremble",
@@ -43,6 +60,11 @@ fn nom_effet(e: Effet, m: Moment) -> &'static str {
         Effet::ZoomLent => "Zoom lent",
         Effet::Berce => "Se berce",
         Effet::Clignote => "Clignote",
+        Effet::Saute => "Saute",
+        Effet::Secoue => "Secoue",
+        Effet::VaEtVient => "Va-et-vient",
+        Effet::Battement => "Battement",
+        Effet::Vague => "Vague",
     }
 }
 
@@ -50,30 +72,78 @@ fn nom_effet(e: Effet, m: Moment) -> &'static str {
 fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
     let (cx, cy, r) = (TUILE / 2.0, 19.0, 7.0_f32);
     let mut forme = Shape::new();
-    if e.decoupe() {
-        for i in 0..5 {
-            let m = e.morceau(0.6, i, 5);
-            forme = forme.rect([cx - 29.0 + i as f32 * 12.0, cy - 7.0 + m.dy as f32 * 12.0, 9.0, 14.0], encre.alpha(m.opacite.max(0.2) as f32));
+    let depart = moment == Moment::Sortie;
+    // Un rectangle à sa place, avec son propre mouvement.
+    let bloc = |forme: Shape, [x, y]: [f32; 2], [a, b]: [f32; 2], rotation: f64, clair: f32| {
+        let (sin, cos) = (rotation.to_radians() as f32).sin_cos();
+        let coin = |u: f32, v: f32| [x + u * a * cos - v * b * sin, y + u * a * sin + v * b * cos];
+        forme.fill(vec![coin(-1.0, -1.0), coin(1.0, -1.0), coin(1.0, 1.0), coin(-1.0, 1.0)], encre.alpha(clair))
+    };
+    if e == Effet::Compteur {
+        // Trois barres qui montent.
+        for (i, haut) in [8.0, 15.0, 24.0].into_iter().enumerate() {
+            let i = if depart { 2 - i } else { i } as f32;
+            forme = forme.rect([cx - 17.0 + i * 13.0, cy + 12.0 - haut, 9.0, haut], encre.alpha(haut / 24.0));
         }
         return forme;
     }
-    for (i, clair) in [0.25, 0.5, 1.0].into_iter().enumerate() {
-        let p = [0.08, 0.3, 1.0][i];
-        let (m, loin, fois) = if moment == Moment::Continu {
-            // Ces effets sont discrets : la tuile les exagère.
-            (e.sans_fin([0.05, 0.3, 0.65][i], p), 340.0, 4.0)
+    if e.decoupe() {
+        for i in 0..5 {
+            let m = e.morceau(0.6, depart, i, 5).avec(e.lettre_sans_fin(0.9, i * 2));
+            let place = [cx - 24.5 + i as f32 * 12.0 + m.dx as f32 * 5.0, cy + (m.dy * 24.0).clamp(-12.0, 12.0) as f32];
+            forme = bloc(forme, place, [m.large as f32 * 4.5, m.haut as f32 * 7.0], m.rotation, m.opacite.max(0.2) as f32);
+        }
+        if e == Effet::Curseur {
+            forme = forme.rect([cx + 7.0, cy - 10.0, 3.0, 20.0], encre);
+        }
+        return forme;
+    }
+    if e == Effet::Clignote {
+        for (i, clair) in [1.0, 0.2, 1.0].into_iter().enumerate() {
+            forme = bloc(forme, [cx + (i as f32 - 1.0) * 22.0, cy], [r, r], 0.0, clair);
+        }
+        return forme;
+    }
+    for i in 0..3 {
+        let clair = [0.3, 0.55, 1.0][if depart { 2 - i } else { i }];
+        let continu = moment == Moment::Continu;
+        let m = if continu {
+            e.sans_fin(if e == Effet::Battement { [0.0, 0.42, 0.17] } else { [0.05, 0.3, 0.65] }[i], [0.0, 0.5, 1.0][i])
         } else {
-            (e.passage(p, moment == Moment::Sortie), 28.0, 1.0)
+            e.passage([0.12, 0.4, 1.0][if depart { 2 - i } else { i }], depart)
         };
-        let echelle = |v: f64| (1.0 + (v as f32 - 1.0) * fois).clamp(0.0, 2.2) * r;
-        let (a, b) = (echelle(m.large), echelle(m.haut));
-        let (x, y) = (cx + (m.dx as f32 * loin).clamp(-30.0, 30.0), cy + (m.dy as f32 * loin * 0.5).clamp(-14.0, 14.0));
-        let (sin, cos) = (m.rotation.to_radians() as f32 * if fois > 1.0 && e != Effet::TourneSansFin { fois } else { 1.0 }).sin_cos();
-        let coin = |u: f32, v: f32| [x + u * a * cos - v * b * sin, y + u * a * sin + v * b * cos];
-        forme = forme.fill(vec![coin(-1.0, -1.0), coin(1.0, -1.0), coin(1.0, 1.0), coin(-1.0, 1.0)], encre.alpha(clair * m.opacite.max(0.3) as f32));
+        // Ce qui change de place le montre lui-même ; le reste se lit de gauche à droite.
+        let bouge = matches!(e, Effet::Gauche | Effet::Droite | Effet::Haut | Effet::Bas | Effet::Tombe | Effet::Flotte | Effet::VaEtVient);
+        let depuis = if bouge { 0.0 } else { (i as f32 - 1.0) * 23.0 };
+        // Ces effets sont discrets : la tuile les exagère.
+        let (loin, fois) = if continu { (340.0, 4.0) } else { (180.0, 1.0) };
+        let echelle = |v: f64| (1.0 + (v as f32 - 1.0) * fois).clamp(0.0, 1.6) * r;
+        let x = cx + depuis + (m.dx as f32 * loin + m.hors.0 as f32 * 30.0).clamp(-30.0, 30.0);
+        let y = cy + (m.dy as f32 * loin * 0.5 + m.hors.1 as f32 * 16.0).clamp(-13.0, 13.0);
+        let tours = if continu && e != Effet::TourneSansFin { f64::from(fois) } else { 1.0 };
+        let (debut, fin) = (m.bande.0 as f32, m.bande.1 as f32);
+        let taille = [echelle(m.large) * (fin - debut), echelle(m.haut)];
+        forme = bloc(forme, [x + (debut + fin - 1.0) * r, y], taille, m.rotation * tours, clair * m.opacite.max(0.3) as f32);
     }
     forme
 }
+
+/// Une tuile à cliquer pour donner un effet. La tuile en place est jaune.
+pub fn tuile_effet(s: &Etat, e: Effet, moment: Moment, choisi: bool, action: fn(&mut Etat, Effet)) -> El {
+    let th = &s.theme;
+    let encre = if choisi { th.sur_choix } else { th.encre };
+    let tuile = col().size(TUILE, HAUT).fill(if choisi { th.choix } else { th.bouton }).justify_end().items_center().pb(4.0)
+        .child(el().absolute(0.0, 0.0).size(TUILE, HAUT).shape(dessin(e, moment, encre)))
+        .child(mot(nom_effet(e, moment), 13.0, 600.0, encre));
+    appuyable(tuile, &format!("effet/{e:?}"), nom_effet(e, moment), true, th, move |s: &mut Etat| action(s, e)).checked(choisi)
+}
+
+/// Les formes moins courantes, derrière « Plus… ».
+static AUTRES: [(Forme, &str, &Icon); 7] = [
+    (Forme::Fleche, "Flèche", &ic::FLECHE), (Forme::Trait, "Trait", &ic::TRAIT), (Forme::Anneau, "Anneau", &ic::ANNEAU),
+    (Forme::Cadre, "Cadre", &ic::CADRE), (Forme::Coeur, "Cœur", &ic::COEUR), (Forme::Bulle, "Bulle", &ic::BULLE),
+    (Forme::Hexagone, "Hexagone", &ic::HEXAGONE),
+];
 
 pub fn gauche(s: &Etat) -> El {
     let th = &s.theme;
@@ -84,30 +154,38 @@ pub fn gauche(s: &Etat) -> El {
         appuyable(tuile(titre, icone), titre, titre, true, th, move |s: &mut Etat| s.ajouter_calque(forme))
     };
     let photo = appuyable(tuile("Photo", &ic::PHOTO), "Photo", "Photo", true, th, |s: &mut Etat, tx: &mut Tx| s.demander_fichiers(Piste::Motion, tx));
+    // Les autres formes restent repliées : les animations, dessous, se voient sans défiler.
+    let (titre, icone, aide) = if s.motion.formes { ("Moins", &ic::HAUT, "Moins de formes") } else { ("Plus…", &ic::BAS, "Plus de formes") };
+    let plus = appuyable(tuile(titre, icone), "Plus de formes", aide, true, th, |s: &mut Etat| s.motion.formes = !s.motion.formes);
     let contenu = col().w_full().padding(12.0).gap(12.0)
         .child(grand_titre(th, "Ajouter"))
         .child(row().w_full().flex_wrap().gap(6.0)
             .child(ajouter(Forme::Texte, "Texte", &ic::TEXTE)).child(photo)
             .child(ajouter(Forme::Fond, "Fond", &ic::FOND)).child(ajouter(Forme::Rond, "Rond", &ic::ROND))
             .child(ajouter(Forme::Carre, "Carré", &ic::CARRE)).child(ajouter(Forme::Triangle, "Triangle", &ic::TRIANGLE))
-            .child(ajouter(Forme::Etoile, "Étoile", &ic::ETOILE)).child(ajouter(Forme::Fleche, "Flèche", &ic::FLECHE)))
+            .child(ajouter(Forme::Etoile, "Étoile", &ic::ETOILE)).child(plus)
+            .children(if s.motion.formes { &AUTRES[..] } else { &[] }.iter().map(|(forme, titre, icone)| ajouter(*forme, *titre, *icone))))
         .child(grand_titre(th, "Animations"))
         .child(animations(s));
     col().key("motion/gauche").w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 
-fn animations(s: &Etat) -> El {
+/// Choisir quand joue l'effet.
+pub fn onglets(s: &Etat, ouvert: Moment, moments: &[(Moment, &'static str)]) -> El {
     let th = &s.theme;
-    let ouvert = s.motion.moment;
-    let onglet = |m: Moment, titre: &'static str| {
+    row().w_full().children(moments.iter().map(|&(m, titre)| {
         let choisi = ouvert == m;
         let e = col().grow(1.0).h(36.0).center()
             .border_sides([0.0, 0.0, 4.0, 0.0], if choisi { th.choix } else { th.ligne })
             .child(mot(titre, 15.0, 700.0, if choisi { th.encre } else { th.attenue }));
         appuyable(e, &format!("moment/{titre}"), titre, true, th, move |s: &mut Etat| s.motion.moment = m).role("tab")
-    };
-    let onglets = row().w_full().child(onglet(Moment::Entree, "Entrée")).child(onglet(Moment::Sortie, "Sortie")).child(onglet(Moment::Continu, "En continu"));
-    let c = col().w_full().gap(10.0).child(onglets);
+    }))
+}
+
+fn animations(s: &Etat) -> El {
+    let th = &s.theme;
+    let ouvert = s.motion.moment;
+    let c = col().w_full().gap(10.0).child(onglets(s, ouvert, &[(Moment::Entree, "Entrée"), (Moment::Sortie, "Sortie"), (Moment::Continu, "En continu")]));
     let Some(k) = s.calque_choisi() else {
         return c.child(mot("Choisissez d'abord un calque, dans l'image ou dans la liste du bas.", 15.0, 500.0, th.attenue).wrap());
     };
@@ -120,7 +198,9 @@ fn animations(s: &Etat) -> El {
         let mut r = row().w_full().gap(6.0).items_end();
         if let Some(p) = s.passage() {
             let id = k.id;
-            r = r.child(Curseur { cle: "passage/duree", nom: "Durée", valeur: p.duree as f32 / 30.0, min: 0.1, max: 3.0, unite: Unite::Secondes, repos: None }
+            // Au-delà de la moitié du calque, une durée ne change plus rien.
+            let max = ((k.duree / 2) as f32 / 30.0).clamp(0.2, 3.0);
+            r = r.child(Curseur { cle: "passage/duree", nom: "Durée", valeur: (p.duree as f32 / 30.0).min(max), min: 0.1, max, unite: Unite::Secondes, repos: None }
                 .el(th, s.cotes.get().0 - MARGES - 88.0, move |s: &mut Etat, v: f32, fini| {
                     let duree = Some((v * 30.0).round() as u32);
                     s.regler(id, "durée de l'effet", Action::AnimerCalque { id, moment: ouvert, effet: Some(p.effet), duree }, fini);
@@ -133,15 +213,11 @@ fn animations(s: &Etat) -> El {
             .child(bouton("passage/revoir", Some(&ic::LIRE), "").aide("Revoir l'animation").el(th, |s: &mut Etat| s.revoir_effet()).w(38.0))
             .child(bouton("passage/enlever", Some(&ic::CORBEILLE), "").aide("Enlever l'animation").el(th, |s: &mut Etat| s.animer(None)).w(38.0)));
     }
-    // Seul un texte se découpe en lettres et en mots.
-    let effets = ouvert.effets().iter().copied().filter(|e| k.forme == Forme::Texte || !e.decoupe());
-    c.child(row().w_full().flex_wrap().gap(6.0).children(effets.map(|e| {
-        let choisi = actuel == Some(e);
-        let encre = if choisi { th.sur_choix } else { th.encre };
-        let tuile = col().size(TUILE, HAUT).fill(if choisi { th.choix } else { th.bouton }).justify_end().items_center().pb(4.0)
-            .child(el().absolute(0.0, 0.0).size(TUILE, HAUT).shape(dessin(e, ouvert, encre)))
-            .child(mot(nom_effet(e, ouvert), 13.0, 600.0, encre));
-        appuyable(tuile, &format!("effet/{e:?}"), nom_effet(e, ouvert), true, th, move |s: &mut Etat| s.animer(Some(e))).checked(choisi)
+    // Un effet déjà en place reste montré, même s'il ne va plus au calque.
+    let proposes: Vec<_> = k.effets(ouvert, s.plein(k)).collect();
+    let montres = ouvert.effets().iter().copied().filter(|e| proposes.contains(e) || actuel == Some(*e));
+    c.child(row().w_full().flex_wrap().gap(6.0).children(montres.map(|e| {
+        tuile_effet(s, e, ouvert, actuel == Some(e), |s, e| s.animer(Some(e)))
     })))
 }
 
@@ -184,6 +260,15 @@ fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
         c = c.child(couleurs(s, k.teinte(t), Some(losange), |s, rvb| {
             let Some(t) = s.calque_choisi().map(|c| s.moment(c)) else { return };
             s.modifier_calque("couleur", |c| if c.couleurs.is_empty() { c.couleur = rvb } else { c.poser_couleur(t, rvb) });
+        }));
+    }
+    if let Some(normale) = k.forme.epaisseur() {
+        let curseur = Curseur { cle: "epaisseur", nom: "Épaisseur", valeur: k.epaisseur() as f32, min: 0.01, max: 0.5, unite: Unite::Pourcent, repos: Some(normale as f32) };
+        c = c.child(curseur.el(th, s.dedans(), |s: &mut Etat, v: f32, fini| {
+            s.modifier_calque("épaisseur", |c| c.epaisseur = f64::from(v).clamp(0.01, 0.5));
+            if fini {
+                s.film.finir();
+            }
         }));
     }
     for p in Propriete::TOUTES {

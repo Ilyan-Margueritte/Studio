@@ -4,7 +4,7 @@ mod calques;
 mod panneaux;
 
 pub use calques::calques;
-pub use panneaux::{gauche, reglages};
+pub use panneaux::{gauche, onglets, reglages, tuile_effet};
 
 use crate::etat::{Etat, Page};
 use crate::theme::aimanter;
@@ -33,6 +33,10 @@ pub struct Motion {
     pub teinte: Option<usize>,
     teinte_de: Images,
     pub moment: Moment,
+    /// Montre aussi les formes moins courantes.
+    pub formes: bool,
+    /// Montre toutes les animations d'un titre.
+    pub tous: bool,
     /// Poignée de la courbe tenue à la souris : la première ou la seconde.
     seconde: Option<bool>,
     /// Mesure les textes, pour le cadre de sélection. Créé au premier besoin.
@@ -41,7 +45,7 @@ pub struct Motion {
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, seconde: None, moteur: RefCell::default() }
+        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, formes: false, tous: false, seconde: None, moteur: RefCell::default() }
     }
 }
 
@@ -108,6 +112,12 @@ pub fn nom_calque(c: &Calque) -> &str {
         Forme::Etoile => "Étoile",
         Forme::Fleche => "Flèche",
         Forme::Image => "Photo",
+        Forme::Trait => "Trait",
+        Forme::Anneau => "Anneau",
+        Forme::Cadre => "Cadre",
+        Forme::Coeur => "Cœur",
+        Forme::Bulle => "Bulle",
+        Forme::Hexagone => "Hexagone",
     }
 }
 
@@ -245,6 +255,12 @@ impl Etat {
             Moment::Continu => (c.debut + entree, 75),
         };
         self.revoir(debut, duree.min(fin - 1 - debut), pose);
+    }
+
+    /// Le calque couvre toute l'image en ce moment.
+    fn plein(&self, c: &Calque) -> bool {
+        let [gauche, haut, droite, bas] = self.boite(c);
+        matches!(c.forme, Forme::Fond | Forme::Image) && gauche.max(haut) < 0.001 && droite.min(bas) > 0.999
     }
 
     /// Le passage réglé dans l'onglet ouvert.

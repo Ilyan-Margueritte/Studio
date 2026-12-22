@@ -1,6 +1,9 @@
 //! Dessine par-dessus une image RGBA déjà remplie (la vidéo), sans carte graphique.
 //! L'aperçu et l'export passent par [`Moteur::dessiner`].
 
+mod formes;
+
+use anim::Mouvement;
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight, Layout, LayoutContext,
     PositionedLayoutItem, StyleProperty,
@@ -8,7 +11,7 @@ use parley::{
 use projet::{Calque, Forme, IMAGES_PAR_SECONDE, Id, Images, Piste, Projet, Titre};
 use std::collections::HashMap;
 use std::sync::Arc;
-use vello_cpu::kurbo::{Affine, BezPath, Circle, Point, Rect, Shape};
+use vello_cpu::kurbo::{Affine, Point, Rect};
 use vello_cpu::peniko::{Blob, ImageAlphaType, ImageSampler, color::AlphaColor, color::Srgb};
 use vello_cpu::{Glyph, Image, ImageSource, PixelMetadata, Pixmap, PixmapMut, RasterizerSettings, RenderContext, RenderMode, Resources, TargetInit};
 
@@ -110,7 +113,7 @@ impl Moteur {
             self.calque(projet, c, n - c.debut);
         }
         for t in titres() {
-            self.titre(t, f64::from(n - t.debut) / f64::from(IMAGES_PAR_SECONDE));
+            self.titre(t, n - t.debut);
         }
         self.contexte.reset_transform();
         self.contexte.flush();
@@ -157,50 +160,116 @@ impl Moteur {
         self.cache.len() - 1
     }
 
-    fn titre(&mut self, t: &Titre, temps: f64) {
+    /// `n` : images depuis le début du titre.
+    fn titre(&mut self, t: &Titre, n: Images) {
+        let temps = f64::from(n) / f64::from(IMAGES_PAR_SECONDE);
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
         // Sur une image verticale, la hauteur donnerait un texte trop large : on suit le petit côté.
         let taille = t.taille * f32::from(self.largeur.min(self.hauteur));
-        let i = self.mise(&t.texte, &t.police, taille);
+        let passages = t.passages();
+        let compte = passages.compte(n);
+        let i = self.mise(compte.as_deref().unwrap_or(&t.texte), &t.police, taille);
         let blocs = &self.cache[i].blocs;
         let duree = f64::from(t.duree) / f64::from(IMAGES_PAR_SECONDE);
         let centre = (l * f64::from(t.position.0), h * f64::from(t.position.1));
         let taille = f64::from(taille);
-        let lettres = self.cache[i].mots.len();
+        let (lettres, mots) = (self.cache[i].mots.len(), t.texte.split_whitespace().count());
         // Tout tourne autour du milieu du texte.
         let (ox, oy) = (l * f64::from(LARGEUR_LIGNE) / 2.0, f64::from(blocs.height()) / 2.0);
-        let place = |p: anim::Pose| {
-            Affine::translate((centre.0 + p.dx * taille, centre.1 + p.dy * taille)) * Affine::scale(p.echelle.max(0.0))
+        let demi = f64::from(blocs.width()) / 2.0 + taille * 0.35;
+        // Ses effets d'arrivée et de départ remplacent chacun un bout de l'ancienne animation.
+        let pose = |rang| {
+            let mut p = if t.entree.is_some() { anim::Pose::POSEE } else { t.animation.arrivee(temps, duree, rang, lettres) };
+            if t.sortie.is_none() {
+                p.opacite *= t.animation.depart(temps, duree);
+            }
+            p
         };
-        if let Some(fond) = t.fond {
-            let p = t.animation.pose(temps, duree, 0, lettres);
-            let demi = f64::from(blocs.width()) / 2.0 + taille * 0.35;
-            self.contexte.set_transform(place(p));
-            self.contexte.set_paint(couleur(fond, p.opacite));
-            self.contexte.fill_rect(&Rect::new(-demi, -oy - taille * 0.06, demi, oy + taille * 0.06));
+        let m = passages.mouvement(n);
+        if m.absent() {
+            return self.oublier(i, compte);
         }
-        self.lettres(i, |rang, _| {
-            let p = t.animation.pose(temps, duree, rang, lettres);
-            (place(p) * Affine::translate((-ox, -oy)), couleur(t.couleur, p.opacite))
+        let haut = oy + taille * 0.06;
+        let bords = [(centre.0 - demi) / l, (centre.1 - haut) / h, (centre.0 + demi) / l, (centre.1 + haut) / h];
+        let (dx, dy) = pousser(m, bords);
+        let place = |p: anim::Pose| {
+            Affine::translate((centre.0 + p.dx * taille + dx * l, centre.1 + p.dy * taille + dy * h))
+                * Affine::rotate(m.rotation.to_radians())
+                * Affine::scale_non_uniform(p.echelle.max(0.0) * m.large, p.echelle.max(0.0) * m.haut)
+        };
+        let bande = self.decouper(m, place(anim::Pose::POSEE), demi, haut);
+        if let Some(fond) = t.fond {
+            let p = pose(0);
+            self.contexte.set_transform(place(p));
+            self.contexte.set_paint(couleur(fond, p.opacite * m.opacite * passages.fond(n)));
+            self.contexte.fill_rect(&Rect::new(-demi, -haut, demi, haut));
+        }
+        let texte = Affine::translate((-ox, -oy));
+        let curseur = passages.curseur(n, lettres).map(|c| (c, place(pose(0)) * texte, couleur(t.couleur, m.opacite)));
+        self.lettres(i, curseur, |rang, mot| {
+            let p = pose(rang);
+            let lettre = passages.morceau(n, (rang, lettres), (mot, mots));
+            (place(p) * texte, couleur(t.couleur, p.opacite * m.opacite * lettre.opacite), lettre)
         });
+        if bande {
+            self.contexte.pop_clip();
+        }
+        self.oublier(i, compte);
     }
 
-    /// Dessine chaque lettre d'une mise en page. `pose` donne sa place et sa couleur
-    /// d'après son rang et celui de son mot.
-    fn lettres(&mut self, i: usize, pose: impl Fn(usize, usize) -> (Affine, AlphaColor<Srgb>)) {
+    /// Un compteur change de texte à chaque image : sa mise en page ne doit pas chasser les autres.
+    fn oublier(&mut self, i: usize, compte: Option<String>) {
+        if compte.is_some() {
+            self.cache.remove(i);
+        }
+    }
+
+    /// Ne laisse voir que la bande découverte d'un élément de `2a` sur `2b`. Vrai s'il faudra rendre le reste.
+    fn decouper(&mut self, m: Mouvement, place: Affine, a: f64, b: f64) -> bool {
+        let (debut, fin) = m.bande;
+        if (debut, fin) == (0.0, 1.0) {
+            return false;
+        }
+        // Un peu plus haut et plus large que lui : une lettre peut déborder de sa boîte.
+        let (a, b) = (a * 1.04, b * 1.2);
+        self.contexte.set_transform(place);
+        self.contexte.push_clip_rect(&Rect::new(a * (2.0 * debut - 1.0), -b, a * (2.0 * fin - 1.0), b));
+        true
+    }
+
+    /// Dessine chaque lettre d'une mise en page. `pose` donne sa place, sa couleur et son propre
+    /// mouvement d'après son rang et celui de son mot. `curseur` : un trait après tant de lettres.
+    fn lettres(&mut self, i: usize, curseur: Option<(usize, Affine, AlphaColor<Srgb>)>, pose: impl Fn(usize, usize) -> (Affine, AlphaColor<Srgb>, Mouvement)) {
+        let corps = f64::from(self.cache[i].taille);
+        let apres = curseur.map(|c| c.0);
+        let mut bout = None;
         let mut rang = 0;
         for element in self.cache[i].blocs.lines().flat_map(|l| l.items()) {
             let PositionedLayoutItem::GlyphRun(suite) = element else { continue };
             // La graisse choisie, dans le format attendu par vello.
             let graisse: Vec<i16> = suite.run().normalized_coords().iter().map(|c| c.to_bits()).collect();
             for g in suite.positioned_glyphs() {
-                let (place, couleur) = pose(rang, self.cache[i].mots.get(rang).copied().unwrap_or(0));
+                let (place, couleur, m) = pose(rang, self.cache[i].mots.get(rang).copied().unwrap_or(0));
+                let (x, y, large) = (f64::from(g.x), f64::from(g.y), f64::from(g.advance));
+                if rang == 0 {
+                    bout = Some((x, y));
+                }
                 rang += 1;
+                if apres == Some(rang) {
+                    bout = Some((x + large, y));
+                }
+                let mut place = place * Affine::translate((x + m.dx * corps, y + m.dy * corps));
+                if (m.large, m.haut, m.rotation) != (1.0, 1.0, 0.0) {
+                    // Une lettre tourne et grandit autour de son milieu.
+                    let milieu = (large / 2.0, -0.35 * corps);
+                    place = place * Affine::translate(milieu) * Affine::rotate(m.rotation.to_radians())
+                        * Affine::scale_non_uniform(m.large, m.haut) * Affine::translate((-milieu.0, -milieu.1));
+                }
                 // Une taille nulle écrase tout sur un point : rien à dessiner.
                 if couleur.components[3] <= 0.0 || place.determinant().abs() < 1e-9 {
                     continue;
                 }
-                self.contexte.set_transform(place * Affine::translate((f64::from(g.x), f64::from(g.y))));
+                self.contexte.set_transform(place);
                 self.contexte.set_paint(couleur);
                 // Un caractère absent de la police ne doit pas arrêter la lecture.
                 let _ = (self.contexte.glyph_run(&mut self.ressources, suite.run().font()))
@@ -209,6 +278,11 @@ impl Moteur {
                     .hint(false)
                     .fill_glyphs(std::iter::once(Glyph { id: g.id, x: 0.0, y: 0.0 }));
             }
+        }
+        if let (Some((_, place, couleur)), Some((x, y))) = (curseur, bout) {
+            self.contexte.set_transform(place);
+            self.contexte.set_paint(couleur);
+            self.contexte.fill_rect(&Rect::new(x + 0.05 * corps, y - 0.76 * corps, x + 0.12 * corps, y + 0.14 * corps));
         }
     }
 
@@ -223,12 +297,12 @@ impl Moteur {
                 (f64::from(blocs.width()) / TEXTE_BASE, f64::from(blocs.height()) / TEXTE_BASE)
             }
             Forme::Fond => (l, h),
-            Forme::Fleche => (cote * FLECHE, cote),
+            Forme::Trait => (cote, cote * c.epaisseur()),
             Forme::Image => {
                 let p = c.media.and_then(|m| projet.media(m)).map_or(0.0, |m| m.proportion);
                 (cote * if p > 0.0 { p } else { 1.0 }, cote)
             }
-            Forme::Rond | Forme::Carre | Forme::Triangle | Forme::Etoile => (cote, cote),
+            forme => (cote * formes::proportion(forme), cote),
         }
     }
 
@@ -239,46 +313,100 @@ impl Moteur {
     /// Les quatre coins d'un calque à sa place, sans ses effets, en part de la largeur et de la
     /// hauteur de l'image.
     pub fn cadre(&mut self, projet: &Projet, c: &Calque, t: Images) -> [(f64, f64); 4] {
+        self.coins(projet, c, t, Mouvement::POSE)
+    }
+
+    /// Les mêmes coins, agrandis et tournés par `m`.
+    fn coins(&mut self, projet: &Projet, c: &Calque, t: Images, m: Mouvement) -> [(f64, f64); 4] {
         let (a, b) = self.boite(projet, c);
         let taille = c.taille.a(t).max(0.0) / 2.0;
-        let place = Affine::translate(self.centre(c, t)) * Affine::rotate(c.rotation.a(t).to_radians());
+        let place = Affine::translate(self.centre(c, t)) * Affine::rotate((c.rotation.a(t) + m.rotation).to_radians());
         [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
-            let p = place * Point::new(x * a * taille * c.largeur.a(t), y * b * taille);
+            let p = place * Point::new(x * a * taille * c.largeur.a(t) * m.large, y * b * taille * m.haut);
             (p.x / f64::from(self.largeur), p.y / f64::from(self.hauteur))
         })
     }
 
+    /// De combien agrandir un calque qui couvre toute l'image pour que son effet continu ne
+    /// découvre jamais un bord. Toujours la même valeur : l'image ne respire pas.
+    fn couvrir(&mut self, projet: &Projet, c: &Calque, t: Images) -> f64 {
+        if c.continu.is_none() || !matches!(c.forme, Forme::Fond | Forme::Image) {
+            return 1.0;
+        }
+        let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
+        let (a, b) = self.boite(projet, c);
+        let taille = c.taille.a(t).max(0.0) / 2.0;
+        let (a, b, (cx, cy), penche) = (a * taille * c.largeur.a(t), b * taille, self.centre(c, t), c.rotation.a(t));
+        // Agrandissement qui fait entrer les quatre coins de l'image dans le calque.
+        let besoin = |m: Mouvement| {
+            let (sin, cos) = (penche + m.rotation).to_radians().sin_cos();
+            [(0.0, 0.0), (l, 0.0), (0.0, h), (l, h)].into_iter().map(|(x, y)| {
+                let (x, y) = (x - cx - m.dx * l, y - cy - m.dy * h);
+                ((x * cos + y * sin).abs() / (a * m.large)).max((y * cos - x * sin).abs() / (b * m.haut))
+            }).fold(1.0, f64::max)
+        };
+        if besoin(Mouvement::POSE) > 1.001 {
+            return 1.0;
+        }
+        // Trois secondes font le tour de tous les effets.
+        let plus = (0..90).chain([t]).map(|i| besoin(c.continuer(i))).fold(1.0, f64::max);
+        // Une photo qui tourne sur elle-même perdrait la moitié de son image.
+        if plus == 1.0 || plus > 1.3 && c.forme == Forme::Image { 1.0 } else { plus * 1.002 }
+    }
+
     /// `t` : images depuis le début du calque.
     fn calque(&mut self, projet: &Projet, c: &Calque, t: Images) {
-        let m = c.mouvement(t);
+        let mut m = c.mouvement(t);
+        let opacite = c.opacite.a(t) * m.opacite;
+        if m.absent() || opacite <= 0.0 {
+            return;
+        }
+        let plus = self.couvrir(projet, c, t);
+        (m.large, m.haut) = (m.large * plus, m.haut * plus);
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
         let taille = c.taille.a(t).max(0.0);
         let (large, haut) = (taille * c.largeur.a(t) * m.large, taille * m.haut);
-        let opacite = c.opacite.a(t) * m.opacite;
         // Écrasé sur une ligne : rien à dessiner.
-        if large.min(haut) < 1e-4 || opacite <= 0.0 {
+        if large.min(haut) < 1e-4 {
             return;
+        }
+        if m.hors != (0.0, 0.0) {
+            let q = self.coins(projet, c, t, m);
+            let bord = |f: fn(f64, f64) -> f64, y: bool| q.iter().map(|p| if y { p.1 } else { p.0 }).reduce(f).unwrap_or(0.0);
+            let bords = [bord(f64::min, false), bord(f64::min, true), bord(f64::max, false), bord(f64::max, true)];
+            (m.dx, m.dy) = pousser(m, bords);
         }
         let (cx, cy) = self.centre(c, t);
         let place = Affine::translate((cx + m.dx * l, cy + m.dy * h))
             * Affine::rotate((c.rotation.a(t) + m.rotation).to_radians())
             * Affine::scale_non_uniform(large, haut);
+        let (a, b) = self.boite(projet, c);
+        let bande = self.decouper(m, place, a / 2.0, b / 2.0);
+        self.remplir(c, t, place, (a / 2.0, b / 2.0), opacite, 0.1 / large.max(haut));
+        if bande {
+            self.contexte.pop_clip();
+        }
+    }
+
+    /// Le dessin d'un calque, à une place déjà calculée. `a` et `b` : ses moitiés, à la taille 1.
+    fn remplir(&mut self, c: &Calque, t: Images, place: Affine, (a, b): (f64, f64), opacite: f64, finesse: f64) {
         let teinte = c.teinte(t);
-        let peinture = couleur(teinte, opacite);
         if c.forme == Forme::Texte {
             // Mis en page une seule fois, puis agrandi : changer la taille ne recoupe pas les lignes.
-            let base = l.min(h) * TEXTE_BASE;
-            let i = self.mise(&c.texte, &c.police, base as f32);
-            let (ox, oy) = (l * f64::from(LARGEUR_LIGNE) / 2.0, f64::from(self.cache[i].blocs.height()) / 2.0);
+            let base = f64::from(self.largeur.min(self.hauteur)) * TEXTE_BASE;
+            let passages = c.passages();
+            let compte = passages.compte(t);
+            let i = self.mise(compte.as_deref().unwrap_or(&c.texte), &c.police, base as f32);
+            let (ox, oy) = (f64::from(self.largeur) * f64::from(LARGEUR_LIGNE) / 2.0, f64::from(self.cache[i].blocs.height()) / 2.0);
             let place = place * Affine::scale(1.0 / TEXTE_BASE) * Affine::translate((-ox, -oy));
             let (lettres, mots) = (self.cache[i].mots.len(), c.texte.split_whitespace().count());
-            return self.lettres(i, |lettre, mot| {
+            let curseur = passages.curseur(t, lettres).map(|n| (n, place, couleur(teinte, opacite)));
+            self.lettres(i, curseur, |lettre, mot| {
                 let m = c.morceau(t, (lettre, lettres), (mot, mots));
-                (place * Affine::translate((m.dx * base, m.dy * base)), couleur(teinte, opacite * m.opacite))
+                (place, couleur(teinte, opacite * m.opacite), m)
             });
+            return self.oublier(i, compte);
         }
-        let (a, b) = self.boite(projet, c);
-        let (a, b) = (a / 2.0, b / 2.0);
         let boite = Rect::new(-a, -b, a, b);
         self.contexte.set_transform(place);
         if c.forme == Forme::Image {
@@ -290,37 +418,25 @@ impl Moteur {
             self.contexte.fill_rect(&boite);
             return self.contexte.reset_paint_transform();
         }
-        self.contexte.set_paint(peinture);
-        match c.forme {
-            Forme::Rond => self.contexte.fill_path(&Circle::new((0.0, 0.0), a).to_path(0.1 / large.max(haut))),
-            Forme::Triangle => self.contexte.fill_path(&polygone(&[(0.0, -b), (a, b), (-a, b)])),
-            Forme::Etoile => {
-                let branches: Vec<_> = (0..10).map(|i| {
-                    let (sin, cos) = (f64::from(i) * std::f64::consts::PI / 5.0).sin_cos();
-                    let r = if i % 2 == 0 { 1.0 } else { 0.42 };
-                    (a * r * sin, -b * r * cos)
-                }).collect();
-                self.contexte.fill_path(&polygone(&branches));
-            }
-            Forme::Fleche => {
-                let (corps, tete) = (b * 0.36, a * 0.2);
-                self.contexte.fill_path(&polygone(&[(-a, -corps), (tete, -corps), (tete, -b), (a, 0.0), (tete, b), (tete, corps), (-a, corps)]));
-            }
-            _ => self.contexte.fill_rect(&boite),
+        self.contexte.set_paint(couleur(teinte, opacite));
+        // L'épaisseur reste la même partout quand la forme est étirée en largeur.
+        let bord = c.epaisseur() * 2.0 * b;
+        match formes::trace(c.forme, a, b, (bord / c.largeur.a(t), bord), finesse) {
+            Some(trace) => self.contexte.fill_path(&trace),
+            None => self.contexte.fill_rect(&boite),
         }
     }
 }
 
-/// Largeur d'une flèche pour une hauteur de 1.
-const FLECHE: f64 = 1.6;
-
-fn polygone(points: &[(f64, f64)]) -> BezPath {
-    let mut p = BezPath::new();
-    for (i, point) in points.iter().enumerate() {
-        if i == 0 { p.move_to(*point) } else { p.line_to(*point) }
-    }
-    p.close_path();
-    p
+/// Déplacement en part de l'image. `bords` : gauche, haut, droite et bas de l'élément à sa place ;
+/// un glissement le mène juste dehors, où qu'il soit et quelle que soit sa taille.
+fn pousser(m: Mouvement, [gauche, haut, droite, bas]: [f64; 4]) -> (f64, f64) {
+    // Une lettre peut déborder un peu de sa boîte.
+    const MARGE: f64 = 0.01;
+    let chemin = |part: f64, avant: f64, apres: f64| {
+        part * if part < 0.0 { apres + MARGE } else { 1.0 - avant + MARGE }.max(0.0)
+    };
+    (m.dx + chemin(m.hors.0, gauche, droite), m.dy + chemin(m.hors.1, haut, bas))
 }
 
 fn eclairer(image: &mut [u8], lumiere: f32) {
@@ -463,11 +579,131 @@ mod tests {
         m.dessiner(&p, 0, &mut image);
         let point = |x: usize| image[(90 * L + x) * 4..][..4].to_vec();
         assert_eq!((point(60), point(270), point(20)), (vec![255, 0, 0, 255], vec![10, 20, 30, 255], vec![10, 20, 30, 255]));
-        for forme in [Forme::Triangle, Forme::Etoile, Forme::Fleche] {
+        for forme in [Forme::Triangle, Forme::Etoile, Forme::Fleche, Forme::Anneau, Forme::Cadre, Forme::Coeur, Forme::Bulle, Forme::Hexagone] {
             let mut p = Projet::nouveau(Format::Paysage);
             p.appliquer(Action::AjouterCalque { debut: 0, forme, scene: None, media: None }).unwrap();
             let change = dessine(&p, 0).as_chunks::<4>().0.iter().filter(|p| **p != [10, 20, 30, 255]).count();
-            assert!((800..5000).contains(&change), "{forme:?} {change}");
+            assert!((800..7000).contains(&change), "{forme:?} {change}");
         }
+    }
+
+    fn calque(forme: Forme) -> (Projet, Calque) {
+        let mut p = Projet::nouveau(Format::Paysage);
+        p.appliquer(Action::AjouterCalque { debut: 0, forme, scene: None, media: None }).unwrap();
+        let c = p.calques[0].clone();
+        (p, c)
+    }
+    fn change(p: &Projet, n: Images) -> usize {
+        dessine(p, n).as_chunks::<4>().0.iter().filter(|p| **p != [10, 20, 30, 255]).count()
+    }
+
+    #[test]
+    fn un_bord_garde_son_epaisseur_et_laisse_voir_le_milieu() {
+        for forme in [Forme::Anneau, Forme::Cadre] {
+            let (mut p, _) = calque(forme);
+            let vide = |p: &Projet| dessine(p, 0)[(90 * L + 160) * 4..][..4] == [10, 20, 30, 255];
+            assert!(vide(&p), "{forme:?}");
+            p.calques[0].epaisseur = 0.5;
+            assert!(!vide(&p), "{forme:?} plein");
+        }
+        let (mut p, _) = calque(Forme::Cadre);
+        p.calques[0].largeur.base = 2.0;
+        let i = dessine(&p, 0);
+        let vu = |x: usize, y: usize| i[(y * L + x) * 4] > 200;
+        let (en_travers, en_haut) = ((0..160).filter(|x| vu(*x, 90)).count(), (0..90).filter(|y| vu(160, *y)).count());
+        assert!(en_haut > 3 && en_travers.abs_diff(en_haut) <= 1, "{en_travers} {en_haut}");
+        let (p, _) = calque(Forme::Trait);
+        assert!((150..500).contains(&change(&p, 0)), "un trait est fin : {}", change(&p, 0));
+    }
+
+    #[test]
+    fn les_glissements_partent_juste_hors_de_l_image() {
+        use projet::{Effet, Passage};
+        for (effet, x, y) in [(Effet::Gauche, 0.9, 0.5), (Effet::Droite, 0.1, 0.5), (Effet::Haut, 0.5, 0.95), (Effet::Bas, 0.5, 0.05), (Effet::Tombe, 0.5, 0.9)] {
+            for (forme, tourne) in [(Forme::Carre, 45.0), (Forme::Texte, 0.0)] {
+                let (mut p, mut c) = calque(forme);
+                (c.x.base, c.y.base, c.rotation.base, c.duree) = (x, y, tourne, 60);
+                let duree = 30;
+                (c.entree, c.sortie) = (Some(Passage { effet, duree }), Some(Passage { effet, duree: 12 }));
+                p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
+                assert_eq!((change(&p, 0), change(&p, 59)), (0, 0), "{effet:?} {forme:?}");
+                // Il se voit presque aussitôt : le trajet n'est pas plus long qu'il ne faut.
+                assert!(change(&p, 58) > 0 && change(&p, 30) > 100, "{effet:?} {forme:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn un_fond_anime_ne_decouvre_jamais_un_bord() {
+        use projet::{Effet, Moment};
+        for &e in Moment::Continu.effets().iter().filter(|e| **e != Effet::Clignote) {
+            let (mut p, mut c) = calque(Forme::Fond);
+            c.continu = Some(e);
+            p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
+            for n in [0, 3, 8, 17, 41, 77, 140] {
+                assert!(dessine(&p, n).as_chunks::<4>().0.iter().all(|p| *p == [249, 200, 14, 255]), "{e:?} {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn un_masque_decouvre_de_gauche_a_droite_et_rend_le_reste() {
+        use projet::{Effet, Passage};
+        for forme in [Forme::Carre, Forme::Texte] {
+            let (mut p, mut c) = calque(forme);
+            let entier = change(&p, 0);
+            c.entree = Some(Passage { effet: Effet::Devoile, duree: 20 });
+            p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
+            p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Trait, scene: None, media: None }).unwrap();
+            let trait_seul = 100;
+            assert!(change(&p, 0) > trait_seul, "le calque suivant n'est pas coupé");
+            p.calques.pop();
+            let moitie = change(&p, 10);
+            assert_eq!((change(&p, 0), change(&p, 20)), (0, entier));
+            assert!(moitie > entier / 4 && moitie < entier * 3 / 4, "{moitie} sur {entier}");
+        }
+    }
+
+    #[test]
+    fn un_titre_joue_les_effets_de_motion_et_garde_son_bandeau() {
+        use projet::{Effet, Moment};
+        let mut p = film(StyleTitre::Bandeau);
+        let id = p.titres[0].id;
+        let vide = [10, 20, 30, 255].repeat(L * H);
+        let pose = dessine(&p, 45);
+        for &effet in Moment::Entree.effets() {
+            for moment in [Moment::Entree, Moment::Sortie] {
+                p.appliquer(Action::AnimerCalque { id, moment, effet: Some(effet), duree: None }).unwrap();
+            }
+            let fin = p.titres[0].duree - 1;
+            // À la machine, seul le curseur se voit sur la première image.
+            if effet != Effet::Curseur {
+                assert!(dessine(&p, 0) == vide, "{effet:?} part de rien");
+            }
+            assert!(dessine(&p, fin) == vide, "{effet:?} finit vide");
+            assert!(dessine(&p, 5) != vide, "{effet:?}");
+            if effet != Effet::Curseur {
+                let pareil = dessine(&p, 45).iter().zip(&pose).all(|(a, b)| a.abs_diff(*b) < 3);
+                assert!(pareil, "{effet:?} : posé comme avant");
+            }
+        }
+    }
+
+    #[test]
+    fn un_compteur_monte_et_ne_remplit_pas_la_reserve() {
+        use projet::{Effet, Passage};
+        let (mut p, mut c) = calque(Forme::Texte);
+        c.texte = "250".into();
+        c.entree = Some(Passage { effet: Effet::Compteur, duree: 40 });
+        p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
+        let mut m = Moteur::nouveau(L as u16, H as u16);
+        let mut vues = vec![];
+        for n in [10, 14, 60] {
+            let mut image = [10, 20, 30, 255].repeat(L * H);
+            m.dessiner(&p, n, &mut image);
+            assert!(!vues.contains(&image), "{n}");
+            vues.push(image);
+        }
+        assert_eq!(m.cache.len(), 1);
     }
 }
