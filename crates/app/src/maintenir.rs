@@ -168,10 +168,10 @@ mod tests {
     fn la_touche_tenue_supprime_une_fois_et_ne_fait_rien_d_autre() {
         let touche = |key| KeyEvent { key, mods: Default::default() };
         let mut rt = ouvrir();
-        // « Garder » a le focus : Entrée seule ne supprime rien.
+        // « Garder » a le focus : Espace ferme sans rien supprimer.
         rt.update(|_, tx| assert_eq!(tx.focused(), Some("jeter/non")));
-        rt.key(touche(Key::Enter));
-        rt.key_up(touche(Key::Enter));
+        rt.key(touche(Key::Text(" ".into())));
+        rt.key_up(touche(Key::Text(" ".into())));
         rt.frame(0.02);
         assert!(rt.state.fenetre.is_none() && rt.state.projet().scenes.len() == 1);
         demander(&mut rt);
