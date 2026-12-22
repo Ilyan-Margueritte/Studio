@@ -159,7 +159,7 @@ mod tests {
         let id = s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Texte, scene: None, media: None }).unwrap();
         s.choisir(Some(id));
         s.demander_nom(id);
-        s.motion.nom = TextEdit::new("Titre".into());
+        s.motion.nom = TextEdit::new("Titre");
         s.nommer();
         assert!(s.fenetre.is_none() && s.texte.text == "Votre texte");
         assert_eq!(nom_calque(s.calque_choisi().unwrap()), "Titre");
@@ -168,7 +168,7 @@ mod tests {
         s.motion.nom = TextEdit::new("a".repeat(200));
         s.nommer();
         assert!(s.fenetre.is_some() && s.message.is_some(), "un nom trop long est refusé");
-        s.motion.nom = TextEdit::new("Intro".into());
+        s.motion.nom = TextEdit::new("Intro");
         s.nommer();
         assert_eq!(nom_scene(&s, scene), "Intro");
         s.annuler();

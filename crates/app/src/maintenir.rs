@@ -119,12 +119,18 @@ mod tests {
         let mut s = Etat::nouveau(Arc::default());
         s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Rond, scene: None, media: None });
         s.ouvrir_page(Page::Motion);
-        s.demander_supprimer_scene(s.scene.unwrap());
         let mut rt = Runtime::new(s, crate::vue::vue, (1366.0, 768.0), Env::new(true, 1.0));
+        rt.window_focus(true);
+        rt.frame(0.02);
+        demander(&mut rt);
+        rt
+    }
+
+    fn demander(rt: &mut Runtime<Etat>) {
+        rt.update(|s, _| s.demander_supprimer_scene(s.scene.unwrap()));
         for _ in 0..30 {
             rt.frame(1.0 / 30.0);
         }
-        rt
     }
 
     /// Fait passer le temps. Rend le nombre de scènes qui restent.
@@ -163,12 +169,12 @@ mod tests {
         let touche = |key| KeyEvent { key, mods: Default::default() };
         let mut rt = ouvrir();
         // « Garder » a le focus : Entrée seule ne supprime rien.
+        rt.update(|_, tx| assert_eq!(tx.focused(), Some("jeter/non")));
         rt.key(touche(Key::Enter));
         rt.key_up(touche(Key::Enter));
         rt.frame(0.02);
         assert!(rt.state.fenetre.is_none() && rt.state.projet().scenes.len() == 1);
-        rt.update(|s, _| s.demander_supprimer_scene(s.scene.unwrap()));
-        passer(&mut rt, 0.0, 1.0);
+        demander(&mut rt);
         rt.update(|_, tx| tx.focus("maintenir", true));
         rt.frame(0.02);
         rt.key(touche(Key::Text(" ".into())));
