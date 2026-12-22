@@ -84,7 +84,7 @@ fn main() {
     let compteurs = Arc::new(Compteurs::default());
     let (pour_etat, pour_images) = (compteurs.clone(), compteurs);
     let spec = AppSpec {
-        min_size: (1100.0, 680.0),
+        min_size: Some((1100.0, 680.0)),
         setup: Some(|s: &mut Etat, reveil| s.demarrer(reveil)),
         poll: Some(Etat::battre),
         on_key: Some(touche),

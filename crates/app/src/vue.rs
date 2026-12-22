@@ -94,7 +94,7 @@ fn gauche(s: &Etat) -> El {
         .child(row().w_full().shrink_by(0.0).child(onglet(Onglet::Medias, "Médias")).child(onglet(Onglet::Titres, "Titres")).child(onglet(Onglet::Sons, "Sons")))
         .child(
             col().key("gauche/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
-                .child(contenu.w_full().p(12.0).gap(12.0)),
+                .child(contenu.w_full().padding(12.0).gap(12.0)),
         )
 }
 
@@ -209,7 +209,7 @@ fn ecran(s: &Etat) -> El {
 fn reglages(s: &Etat) -> El {
     let th = &s.theme;
     let p = s.projet();
-    let c = col().w_full().p(12.0).gap(16.0);
+    let c = col().w_full().padding(12.0).gap(16.0);
     let c = if let Some(t) = s.titre_choisi() {
         reglages_titre(s, t, c)
     } else if let Some(x) = p.clips.iter().find(|x| Some(x.id) == s.choix) {
