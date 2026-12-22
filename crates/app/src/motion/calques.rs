@@ -34,7 +34,7 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         let (d, l) = s.place(k.id, k.debut, k.duree);
         let [r, v, b] = if k.forme == Forme::Image { [0.0; 3] } else { k.couleur.map(f32::from) };
         let encre = Color::srgb(if r * 0.3 + v * 0.59 + b * 0.11 > 110.0 { 0x17181c } else { 0xffffff });
-        let barre = clip(s, k.id, d, l, (y, RANGEE), teinte(k, Color::srgb(0x505764)), encre, nom_calque(k), Some(zones(s, k, l, encre)));
+        let barre = clip(s, k.id, d, l, (y, RANGEE), teinte(k, Color::srgb(0x505764)), encre, nom_calque(k), Some(zones(s, k, l)));
         dessus.push(if k.visible { barre } else { barre.opacity(0.4) });
         y += RANGEE;
         if !choisi {
@@ -130,14 +130,14 @@ fn scenes(s: &Etat) -> El {
 }
 
 /// En bas de la barre : la place de l'entrée et de la sortie.
-fn zones(s: &Etat, k: &Calque, duree: Images, encre: Color) -> El {
+fn zones(s: &Etat, k: &Calque, duree: Images) -> El {
     let large = |d: Images| d.min(duree / 2) as f32 * s.echelle;
     let mut forme = Shape::new();
     if let Some(p) = k.entree {
-        forme = forme.rect([0.0, RANGEE - 9.0, large(p.duree), 5.0], encre);
+        forme = forme.rect([0.0, RANGEE - 9.0, large(p.duree), 5.0], s.theme.motion);
     }
     if let Some(p) = k.sortie {
-        forme = forme.rect([duree as f32 * s.echelle - 1.0 - large(p.duree), RANGEE - 9.0, large(p.duree), 5.0], encre);
+        forme = forme.rect([duree as f32 * s.echelle - 1.0 - large(p.duree), RANGEE - 9.0, large(p.duree), 5.0], s.theme.motion);
     }
     el().absolute(0.0, 0.0).w_full().h_full().shape(forme)
 }

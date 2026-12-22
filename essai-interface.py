@@ -78,6 +78,9 @@ servir = lambda *a: http.server.SimpleHTTPRequestHandler(*a, directory="essais/m
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), servir).serve_forever, daemon=True).start()
 
 programme, fenetre = ouvrir()
+capture("0-accueil")
+cliquer(160, 232)  # nouveau film, Montage
+time.sleep(1)
 r = wintypes.RECT(); u.GetClientRect(fenetre, ctypes.byref(r))
 print("fenêtre", r.right, r.bottom)
 capture("1-vide")
@@ -91,13 +94,13 @@ time.sleep(1); capture("3-importe")
 
 L, H = r.right, r.bottom
 # Clic dans la règle, au milieu, puis « Couper ici ».
-cliquer(L // 2, H - 224)
-cliquer(70, H - 263)
+cliquer(L // 2, H - 262)
+cliquer(70, H - 301)
 f = attendre("le clip est coupé en deux", lambda: len(film()["clips"]) == 2 and film())
 assert f["clips"][0]["duree"] + f["clips"][1]["duree"] == 360, f["clips"]
 capture("4-coupe")
 
-cliquer(345, H - 263)  # Ajouter un titre
+cliquer(472, H - 301)  # Ajouter un titre
 attendre("le titre est ajouté", lambda: film()["titres"])
 coller("Ça marche"); time.sleep(1.5)
 capture("5-titre")
@@ -120,16 +123,16 @@ touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
-cliquer(584, 27)
-cliquer(72, 169)
+cliquer(625, 27)
+cliquer(229, 131)
 attendre("le rond est ajouté", lambda: film()["calques"][0]["forme"] == "rond")
-cliquer(72, 328)
-attendre("il rebondit", lambda: len(film()["calques"][0]["taille"]["cles"]) == 2)
+cliquer(219, 393)
+attendre("il rebondit", lambda: film()["calques"][0]["entree"]["effet"] == "rebondit")
 time.sleep(4); capture("5b-motion")
 milieu = 58 + (H - 54 - min(max(H * 0.4, 200), 310) - 8 - 54) / 2
 cliquer(682, round(milieu), vers=(782, round(milieu)))
 attendre("le rond suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.6)
-cliquer(1332, 133)
+cliquer(1332, 137)
 attendre("un losange est posé", lambda: len(film()["calques"][0]["x"]["cles"]) == 1)
 capture("5c-losange")
 
@@ -141,14 +144,15 @@ def agent(*a):
     return r.stdout.split("\n")
 texte = agent("faire", "Film 1", json.dumps({"action": "ajouter_calque", "debut": 0, "forme": "texte"}))[0]
 assert [c["id"] for c in film()["calques"]][-1] == int(texte), "déjà enregistré par Studio"
-agent("faire", "Film 1", json.dumps({"action": "animer_calque", "id": int(texte), "modele": "glisse"}))
+agent("faire", "Film 1", json.dumps({"action": "animer_calque", "id": int(texte), "moment": "entree", "effet": "mots"}))
 agent("voir", "Film 1", str(sortie / "agent"), "60")
 capture("5d-agent")
 cliquer(200, H - 40)  # la liste, pour quitter les champs
 touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
 attendre("Annuler enlève ce que l'agent a fait", lambda: len(film()["calques"]) == 1)
-cliquer(465, 27)
-cliquer(L // 2, H - 224)
+cliquer(510, 27)
+time.sleep(0.5); capture("5e-scene-dans-le-montage")
+cliquer(L // 2, H - 262)
 
 touche(0x24)  # Début
 touche(ESPACE); time.sleep(2.5); capture("6-lecture"); touche(ESPACE)
@@ -176,6 +180,8 @@ programme.wait(20)
 assert (studio / "essai-maj.txt").exists(), (donnees / "journal.txt").read_text("utf-8")
 programme, fenetre = ouvrir()
 time.sleep(2); capture("10-rouvert")
+cliquer(460, 150)
+time.sleep(2); capture("11-film-repris")
 assert len(film()["clips"]) == 2
 u.PostMessageW(fenetre, 0x10, 0, 0)
 programme.wait(20)

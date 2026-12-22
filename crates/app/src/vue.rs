@@ -206,8 +206,8 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let scene_vide = s.page == Page::Motion && !s.projet().calques.iter().any(|c| Some(c.scene) == s.scene);
     let zone = if scene_vide && vide {
         zone.gap(14.0)
-            .child(mot("Créez un dessin animé", 24.0, 800.0, th.encre))
-            .child(mot("Ajoutez un fond, une forme ou un texte avec les boutons de gauche.", 16.0, 500.0, th.attenue))
+            .child(mot("Créez une scène animée", 24.0, 800.0, th.encre))
+            .child(mot("Ajoutez un fond, un texte, une forme ou une photo avec les boutons de gauche.", 16.0, 500.0, th.attenue))
     } else if vide {
         zone.gap(14.0)
             .child(mot("Commencez par ajouter une vidéo", 24.0, 800.0, th.encre))
