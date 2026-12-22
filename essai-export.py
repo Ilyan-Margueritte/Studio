@@ -61,7 +61,7 @@ for nom, taille, *option in (("paysage", (1920, 1080)), ("vertical-9x16", (1080,
         {"action": "regler_clip", "id": clips[1], "zoom": 0.4, "lumiere": 1.3},
         {"action": "ajouter_titre", "debut": 0, "texte": "Été à la mer", "style": "grand"},
         {"action": "ajouter_titre", "debut": 60, "texte": "Un bandeau", "style": "bandeau"},
-        {"action": "ajouter_calque", "debut": 100, "forme": "rond"},
+        {"action": "ajouter_calque", "debut": 80, "forme": "rond"},
     )))
     rond = json.loads(cli("lire", projet))["calques"][0]["id"]
     cli("faire", projet, *(json.dumps(a) for a in (
