@@ -104,6 +104,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         }
         y += haut + ECART;
     }
+    y -= ECART;
     // Le clip choisi passe devant ses voisins.
     if let Some(i) = ids.iter().position(|id| s.choix == Some(*id)) {
         let c = clips.remove(i);
@@ -134,7 +135,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         .fill(th.timeline)
         .child(outils(s, cx.window_size().0 >= 1100.0))
         .child(row().w_full().child(vide()).child(bandeau(s, "timeline/regle", REGLE + ECART)))
-        .child(col().key("timeline/liste").w_full().h(montre + ECART * 5.0).scroll(ScrollSpec::default())
+        .child(col().key("timeline/liste").w_full().h(montre + ECART * 4.0).scroll(ScrollSpec::default())
             .child(row().w_full().gap(ECART).child(noms).child(zone)))
         .child(row().w_full().child(vide()).child(barre(s, "timeline/barre")))
 }

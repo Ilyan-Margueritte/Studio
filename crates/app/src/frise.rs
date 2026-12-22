@@ -66,7 +66,7 @@ impl Etat {
     }
 
     /// La place des pistes dans la fenêtre vient d'être mesurée. Rend vrai si elle a changé.
-    fn mesurer(&mut self, x: f32, l: f32) -> bool {
+    fn mesurer_frise(&mut self, x: f32, l: f32) -> bool {
         let l = l.max(100.0);
         if (self.gauche_frise, self.largeur.get()) == (x, l) {
             return false;
@@ -164,7 +164,7 @@ pub fn tirer_la_barre(s: &mut Etat, d: &mut Drag, tx: &mut Tx) {
 pub fn regle_vive(e: El) -> El {
     e.grow(1.0).min_w(0.0).clip_soft(0.0).cursor(Cursor::Pointer)
         .on_layout_tx(|s: &mut Etat, [x, _, l, _], tx| {
-            if !s.mesurer(x, l) {
+            if !s.mesurer_frise(x, l) {
                 tx.live_only();
             }
         })
@@ -225,11 +225,11 @@ mod tests {
     fn tout_voir_ne_laisse_rien_a_defiler_et_suit_la_largeur() {
         let mut s = etat();
         assert_eq!(s.defile_max(), 0.0);
-        s.mesurer(200.0, 500.0);
+        s.mesurer_frise(200.0, 500.0);
         assert!((s.x(1800) - 460.0).abs() < 0.1, "recadré à la nouvelle largeur");
         s.zoomer(2.0);
         let e = s.echelle;
-        s.mesurer(200.0, 800.0);
+        s.mesurer_frise(200.0, 800.0);
         assert_eq!(s.echelle, e, "un zoom choisi est gardé");
     }
 
