@@ -895,15 +895,17 @@ pub mod tests {
         s.annuler();
         assert!(s.projet().calques.is_empty());
 
-        // Sous Windows, un dossier ne se renomme pas tant qu'un fichier y est ouvert.
-        s.verrou = None;
-        std::fs::rename(d.join("films"), d.join("parti")).unwrap();
+        // Un dossier à la place du fichier de passage : l'écriture échoue, comme sur un disque plein.
+        let panne = film.with_extension("nouveau");
+        std::fs::create_dir(&panne).unwrap();
         s.agir(Action::ChangerFormat { format: Format::Paysage });
         assert!(!s.enregistrer() && !s.enregistre(), "il reste à enregistrer");
         s.nouveau_film();
         assert_eq!(s.nom, "Film 2", "on ne quitte pas un film non enregistré");
-        std::fs::rename(d.join("parti"), d.join("films")).unwrap();
+        std::fs::remove_dir(&panne).unwrap();
         assert!(s.enregistrer());
-        std::fs::remove_dir_all(d).unwrap();
+        drop(s);
+        // Sous Windows, le dossier peut être lu à cet instant : il est temporaire de toute façon.
+        let _ = std::fs::remove_dir_all(d);
     }
 }
