@@ -7,6 +7,7 @@ mod demo;
 mod dossier;
 mod ecoute;
 mod etat;
+mod ia;
 mod icones;
 mod lecture;
 mod mesures;
@@ -71,7 +72,7 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(t) if t == " " => s.jouer(!s.joue),
         // Sur la page Motion, rien ne doit toucher à un clip qu'on ne voit pas.
         Key::Delete | Key::Backspace if s.page == Page::Motion && (s.motion.cle.is_some() || s.motion.teinte.is_some()) => s.enlever_cle(),
-        Key::Text(t) if s.page == Page::Montage && t.eq_ignore_ascii_case("c") => s.couper(),
+        Key::Text(t) if s.page != Page::Motion && t.eq_ignore_ascii_case("c") => s.couper(),
         Key::Delete | Key::Backspace => s.supprimer(),
         Key::Left => s.aller(s.position.saturating_sub(pas)),
         Key::Right => s.aller(s.position + pas),
@@ -122,6 +123,7 @@ fn main() {
     .on_quit_request(|s: &mut Etat, _| {
         s.arreter_export();
         s.ecoute.arreter();
+        s.ia.quitter();
         if !s.enregistrer() && !std::mem::replace(&mut s.prevenu, true) {
             s.dire("Le film n'est pas enregistré : le disque est plein ou bloqué. Fermez encore une fois pour quitter sans enregistrer.");
             return QuitResponse::Defer;

@@ -37,6 +37,7 @@ pub enum Fait {
     Paroles(String, Result<Vec<(Id, Vec<Phrase>)>, String>),
     /// Modèle de parole téléchargé.
     Modele(Result<(), String>),
+    Ia(crate::ia::Nouvelle),
 }
 
 pub struct Travaux {

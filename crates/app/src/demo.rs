@@ -1,6 +1,7 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
 use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
+use crate::ia::demo as ia;
 use crate::motion::Souris;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
@@ -103,6 +104,14 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         }
     }),
     ("accueil-vide", |s| s.accueil = true),
+    ("ia-sans-assistant", ia::sans_assistant),
+    ("ia-vide", ia::vide),
+    ("ia-attente", ia::attente),
+    ("ia-proposition", ia::proposition),
+    ("ia-clair", ia::clair),
+    ("ia-erreur", ia::erreur),
+    ("ia-assistants", ia::assistants),
+    ("ia-installer", ia::installer),
 ];
 
 fn motion(s: &mut Etat) {
@@ -139,7 +148,7 @@ fn motion(s: &mut Etat) {
     s.figer();
 }
 
-fn montage(s: &mut Etat) {
+pub fn montage(s: &mut Etat) {
     let noms = [("Plage du matin avec les enfants.mp4", Genre::Video, 420, [70, 130, 180]), ("Marché.mp4", Genre::Video, 300, [190, 110, 60]), ("Photo de groupe.jpg", Genre::Image, 0, [90, 140, 90])];
     for (i, (nom, genre, duree, c)) in noms.into_iter().enumerate() {
         s.agir(Action::Importer { chemin: nom.into(), genre, duree, a_du_son: genre == Genre::Video, bruitage: None, proportion: 0.0, calque: None });

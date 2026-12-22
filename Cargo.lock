@@ -53,6 +53,7 @@ dependencies = [
  "anim",
  "audio",
  "film",
+ "ia",
  "maj",
  "media",
  "parole",

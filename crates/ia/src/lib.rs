@@ -3,11 +3,13 @@
 mod actions;
 mod film;
 mod guide;
+mod installation;
 mod outils;
 mod processus;
 mod resume;
 
 pub use actions::resoudre;
+pub use installation::{Recette, connecter, installer};
 pub use outils::{Outil, Trouve, chercher, chercher_dans};
 pub use processus::Arret;
 pub use resume::{moment, resume};
@@ -82,7 +84,8 @@ impl Reponse {
 pub struct Echange {
     pub demande: String,
     pub reponse: String,
-    /// « gardé », « refusé », ou rien.
+    pub actions: Vec<Value>,
+    /// « gardé », « refusé », ou rien : pas encore décidé.
     pub suite: &'static str,
 }
 
@@ -104,7 +107,7 @@ impl Demande<'_> {
             return Err(Erreur::Autre("Ce film est trop long à décrire à l'assistant.".into()));
         }
         let fil: Vec<_> = (self.fil[self.fil.len().saturating_sub(FIL)..].iter())
-            .map(|e| json!({ "demande": e.demande, "reponse": e.reponse, "suite": e.suite }))
+            .map(|e| json!({ "demande": e.demande, "message": e.reponse, "actions": e.actions, "suite": e.suite }))
             .collect();
         let tout = json!({ "discussion_passee": fil, "film": film, "demande": self.texte }).to_string();
         // « @chemin » ferait lire ce fichier par l'outil : dans un texte JSON, \u0040 dit la même chose sans l'écrire.
