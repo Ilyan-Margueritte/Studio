@@ -81,8 +81,20 @@ fn preparer(nom: &str, fond: bool) -> Result<Command, Erreur> {
         const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x4000;
         c.creation_flags(CREATE_NO_WINDOW | if fond { BELOW_NORMAL_PRIORITY_CLASS } else { 0 });
     }
-    #[cfg(not(windows))]
-    let _ = fond;
+    #[cfg(unix)]
+    if fond {
+        use std::os::unix::process::CommandExt;
+        unsafe extern "C" {
+            fn nice(plus: std::ffi::c_int) -> std::ffi::c_int;
+        }
+        // SAFETY: `nice` est permis entre `fork` et `exec`, et ne touche à aucune mémoire.
+        unsafe {
+            c.pre_exec(|| {
+                nice(19);
+                Ok(())
+            });
+        }
+    }
     Ok(c)
 }
 

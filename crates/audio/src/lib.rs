@@ -1,24 +1,30 @@
 //! Sortie son. Le nombre d'échantillons réellement joués sert d'horloge à la vidéo.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub const FREQUENCE: u32 = 48_000;
 
 /// Temps de lecture. Suit la carte son, ou l'horloge du PC s'il n'y en a pas.
 #[derive(Clone)]
 pub enum Horloge {
-    Son { joues: Arc<AtomicU64> },
+    Son { joue: Arc<Mutex<Joue>> },
     Pc { depart: Instant },
 }
 
 impl Horloge {
     pub fn secondes(&self) -> f64 {
         match self {
-            Self::Son { joues } => joues.load(Ordering::Relaxed) as f64 / f64::from(FREQUENCE),
+            Self::Son { joue } => {
+                let j = joue.lock().unwrap_or_else(|e| e.into_inner());
+                let maintenant = Instant::now();
+                let depuis = maintenant.saturating_duration_since(j.entendu).as_secs_f64()
+                    - j.entendu.saturating_duration_since(maintenant).as_secs_f64();
+                entendu(j.avant, j.ecrits, depuis)
+            }
             Self::Pc { depart } => depart.elapsed().as_secs_f64(),
         }
     }
@@ -27,10 +33,26 @@ impl Horloge {
     }
 }
 
+/// Dernier morceau donné à la carte son : il ne sera entendu qu'un peu plus tard.
+pub struct Joue {
+    /// Instants donnés avant ce morceau, et en tout.
+    avant: u64,
+    ecrits: u64,
+    /// Quand le début de ce morceau est entendu.
+    entendu: Instant,
+}
+
+/// Temps du film entendu, `depuis` secondes après le début du dernier morceau (négatif : pas encore).
+/// Ne dépasse jamais ce qui a été donné : sans son prêt, l'horloge attend.
+fn entendu(avant: u64, ecrits: u64, depuis: f64) -> f64 {
+    let s = |n: u64| n as f64 / f64::from(FREQUENCE);
+    (s(avant) + depuis).clamp(0.0, s(ecrits))
+}
+
 /// Sortie ouverte. La lecture s'arrête quand elle est détruite.
 pub struct Sortie {
     _flux: cpal::Stream,
-    joues: Arc<AtomicU64>,
+    joue: Arc<Mutex<Joue>>,
     manques: Arc<AtomicU64>,
 }
 
@@ -44,20 +66,25 @@ impl Sortie {
         let config = cpal::StreamConfig {
             channels: voies,
             sample_rate: FREQUENCE,
-            buffer_size: cpal::BufferSize::Default,
+            // Sous Linux, le tampon par défaut (40 ms) se vide sur un petit PC : le son craque et l'image se décale.
+            buffer_size: if cfg!(target_os = "linux") { cpal::BufferSize::Fixed(FREQUENCE / 10) } else { cpal::BufferSize::Default },
         };
         let (tx, rx) = sync_channel::<Vec<f32>>(8);
-        let joues = Arc::new(AtomicU64::new(0));
+        let joue = Arc::new(Mutex::new(Joue { avant: 0, ecrits: 0, entendu: Instant::now() }));
         let manques = Arc::new(AtomicU64::new(0));
         let mut melange = Remplisseur { rx, courant: Vec::new(), lu: 0 };
-        let (j, m) = (joues.clone(), manques.clone());
+        let (j, m) = (joue.clone(), manques.clone());
         let flux = sortie
             .build_output_stream(
                 config,
-                move |s: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                move |s: &mut [f32], info: &cpal::OutputCallbackInfo| {
                     let voulu = s.len() / usize::from(voies);
                     let servis = melange.remplir(s, usize::from(voies));
-                    j.fetch_add(servis as u64, Ordering::Relaxed);
+                    let t = info.timestamp();
+                    let attente = t.playback.saturating_duration_since(t.callback).min(Duration::from_secs(1));
+                    let mut j = j.lock().unwrap_or_else(|e| e.into_inner());
+                    *j = Joue { avant: j.ecrits, ecrits: j.ecrits + servis as u64, entendu: Instant::now() + attente };
+                    drop(j);
                     m.fetch_add((voulu - servis) as u64, Ordering::Relaxed);
                 },
                 |e| eprintln!("son : {e}"),
@@ -65,11 +92,11 @@ impl Sortie {
             )
             .map_err(|e| e.to_string())?;
         flux.play().map_err(|e| e.to_string())?;
-        Ok((Self { _flux: flux, joues, manques }, tx))
+        Ok((Self { _flux: flux, joue, manques }, tx))
     }
 
     pub fn horloge(&self) -> Horloge {
-        Horloge::Son { joues: self.joues.clone() }
+        Horloge::Son { joue: self.joue.clone() }
     }
 
     /// Échantillons demandés par la carte son alors que rien n'était prêt.
@@ -114,6 +141,15 @@ impl Remplisseur {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn l_horloge_suit_ce_qu_on_entend() {
+        let f = u64::from(FREQUENCE);
+        assert_eq!(entendu(0, 0, 5.0), 0.0, "rien de donné");
+        assert_eq!(entendu(f, 2 * f, -0.25), 0.75, "le morceau d'avant est encore entendu");
+        assert_eq!(entendu(f, 2 * f, 0.5), 1.5);
+        assert_eq!(entendu(f, 2 * f, 9.0), 2.0, "en panne de son, elle attend");
+    }
 
     #[test]
     fn remplit_puis_complete_en_silence() {

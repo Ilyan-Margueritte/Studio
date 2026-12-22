@@ -114,8 +114,8 @@ fn main() {
     })
     // Les petits écrans n'ont pas la place d'une fenêtre de 1366 x 768 avec ses barres.
     .maximized(!essai)
-    // Mesuré sur un PC sans carte graphique : plus fluide et sans blocage que la carte simulée.
-    .cpu_first(CpuFirst::Only)
+    // La puce graphique s'il y en a une. Sinon le processeur : plus fluide que la carte simulée.
+    .cpu_first(CpuFirst::Gpu)
     .on_quit_request(|s: &mut Etat, _| {
         s.arreter_export();
         s.ecoute.arreter();

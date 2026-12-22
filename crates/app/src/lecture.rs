@@ -51,6 +51,21 @@ impl Drop for Lecture {
     }
 }
 
+/// Une image en retard est jetée, mais une lecture à la peine montre toujours quelque chose.
+const SANS_IMAGE_MAX: Duration = Duration::from_millis(200);
+/// Au-delà, jeter les images une à une ne rattraperait plus le son : on saute.
+const RETARD_MAX: f64 = 1.0;
+
+fn a_montrer(retard: f64, sans_image: Duration) -> bool {
+    retard <= 1.0 / f64::from(IMAGES_PAR_SECONDE) || sans_image >= SANS_IMAGE_MAX
+}
+
+/// Où reprendre pour être à l'heure, si ouvrir le film demande `ouverture`.
+fn reprise(depart: u32, entendu: f64, ouverture: Duration) -> u32 {
+    let marge = ouverture.as_secs_f64().clamp(0.2, 2.0);
+    depart + ((entendu + marge) * f64::from(IMAGES_PAR_SECONDE)).ceil() as u32
+}
+
 #[allow(clippy::too_many_arguments)]
 fn lire(
     projet: Arc<Projet>,
@@ -64,9 +79,11 @@ fn lire(
     reveil: &Waker,
 ) {
     let taille = projet.format.taille_apercu();
+    let debut = Instant::now();
     let mut images = Images::nouveau(projet.clone(), ou.clone(), depart, taille);
     // La première image est prête avant de lancer le son.
     let mut prochaine = images.suivante();
+    let mut ouverture = debut.elapsed();
     let stop = || arret.load(Ordering::Relaxed);
     if !jouer {
         if let Some((_, rgba)) = prochaine.filter(|_| !stop()) {
@@ -81,7 +98,7 @@ fn lire(
     // `_sortie` garde le son ouvert pendant la lecture.
     let (_sortie, horloge) = match Sortie::ouvrir() {
         Ok((s, tx)) => {
-            let mut son = Son::nouveau(projet, ou, depart);
+            let mut son = Son::nouveau(projet.clone(), ou.clone(), depart);
             // S'arrête quand la sortie est détruite.
             std::thread::spawn(move || while son.suivant().is_some_and(|m| tx.send(m).is_ok()) {});
             let h = s.horloge();
@@ -93,6 +110,7 @@ fn lire(
         }
     };
 
+    let mut derniere = Instant::now();
     while let Some((n, rgba)) = prochaine {
         let prevue = f64::from(n - depart) / f64::from(IMAGES_PAR_SECONDE);
         loop {
@@ -107,17 +125,38 @@ fn lire(
             std::thread::sleep(Duration::from_secs_f64(attente.min(0.005)));
         }
         let retard = horloge.secondes() - prevue;
-        if retard > 1.0 / f64::from(IMAGES_PAR_SECONDE) {
+        if !a_montrer(retard, derniere.elapsed()) {
             c.perdue();
         } else {
+            derniere = Instant::now();
             image.set(taille.0, taille.1, rgba);
             position.store(n, Ordering::Relaxed);
             reveil();
             c.envoyee();
         }
         let debut = Instant::now();
-        prochaine = images.suivante();
+        if retard > RETARD_MAX {
+            // Rouvrir prend aussi la copie légère, si elle est devenue prête.
+            images = Images::nouveau(projet.clone(), ou.clone(), reprise(depart, horloge.secondes(), ouverture), taille);
+            prochaine = images.suivante();
+            ouverture = debut.elapsed();
+        } else {
+            prochaine = images.suivante();
+        }
         c.composee(debut.elapsed(), retard);
     }
     c.fini();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn une_lecture_a_la_peine_montre_des_images_et_se_rattrape() {
+        let peu = Duration::from_millis(50);
+        assert!(a_montrer(0.01, peu) && !a_montrer(0.5, peu) && a_montrer(5.0, SANS_IMAGE_MAX));
+        assert_eq!(reprise(30, 4.0, Duration::from_millis(500)), 30 + 135);
+        assert_eq!(reprise(0, 1.0, Duration::ZERO), 36, "toujours un peu d'avance");
+    }
 }
