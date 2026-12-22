@@ -47,6 +47,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.theme = Theme::nouveau(false);
         s.choisir(s.projet().calques.first().map(|c| c.id));
     }),
+    ("montage-vide", |_| {}),
     ("motion-vide", |s| s.page = Page::Motion),
     ("motion-texte", |s| {
         motion(s);

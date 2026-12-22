@@ -222,7 +222,10 @@ impl Etat {
         {
             t.chercher_maj();
         }
-        self.aller_a_l_accueil();
+        // Une scène de démonstration est déjà en place : la garder pour la capture.
+        if !std::env::args().any(|a| a == "--scene") {
+            self.aller_a_l_accueil();
+        }
     }
 
     /// Ferme le film et montre la liste.

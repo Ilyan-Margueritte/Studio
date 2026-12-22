@@ -41,13 +41,13 @@ Autres actions : `{"action":"rogner","id":2,"depuis":30,"duree":90}`, `{"action"
 studio-cli sous-titres "Film 1"
 studio-cli faire "Film 1" '{"action":"ajouter_titre","debut":0,"texte":"Mon titre","style":"grand"}'
 studio-cli faire "Film 1" '{"action":"ajouter_calque","debut":0,"forme":"rond"}'
-studio-cli faire "Film 1" '{"action":"animer_calque","id":5,"modele":"rebondit"}'
+studio-cli faire "Film 1" '{"action":"animer_calque","id":5,"moment":"entree","effet":"rebondit"}'
 studio-cli faire "Film 1" '{"action":"regler_calque","id":5,"propriete":"x","valeur":0.2,"image":30}'
 ```
 - Sous-titres en dernier, après les coupes. Relancer la commande en ajoute d'autres : supprime d'abord les anciens.
-- Styles : `simple`, `bandeau`, `grand`, `sous_titre`. Formes : `texte`, `rond`, `carre`, `fond`.
-- Modèles : `apparait`, `glisse`, `rebondit`, `tourne`, `grossit`.
-- Propriétés : `x`, `y`, `taille`, `rotation`, `opacite`. Le centre de l'image est à x 0.5, y 0.5.
+- Styles : `simple`, `bandeau`, `grand`, `sous_titre`. Formes, effets et photos : voir `animer-un-film`.
+- Un calque va dans une scène, qui prend un numéro elle aussi. `{"action":"deplacer","id":6,"debut":90}` déplace toute la scène.
+- Propriétés : `x`, `y`, `taille`, `largeur`, `rotation`, `opacite`. Le centre de l'image est à x 0.5, y 0.5.
 - Avec `image`, `regler_calque` pose un losange à ce moment du film. Deux losanges différents font un mouvement.
 - Texte ou couleur d'un calque : prends-le dans `lire`, change-le, renvoie-le entier avec `{"action":"modifier_calque","calque":{...}}`.
 

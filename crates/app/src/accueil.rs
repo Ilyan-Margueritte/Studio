@@ -17,7 +17,7 @@ pub fn vue(s: &Etat, page: El) -> El {
 fn neuf(s: &Etat) -> El {
     let th = &s.theme;
     let format = |f: Format, titre: &'static str| {
-        bouton(titre, None, titre).fort_si(s.format_neuf == f).el(th, move |s: &mut Etat| s.format_neuf = f)
+        bouton(titre, None, titre).fort_si(s.format_neuf == f).el(th, move |s: &mut Etat| s.format_neuf = f).w(137.0)
     };
     let grand = |page: Page, titre: &'static str, phrase: &'static str, icone, fond| {
         let e = col().w_full().h(116.0).padding(14.0).gap(4.0).justify_end().fill(fond)
@@ -29,7 +29,7 @@ fn neuf(s: &Etat) -> El {
     let contenu = col().w_full().padding(20.0).gap(14.0)
         .child(mot("Studio", 40.0, 800.0, th.encre))
         .child(mot("Nouveau film", 19.0, 800.0, th.encre))
-        .child(row().w_full().flex_wrap().gap(6.0).child(format(Format::Paysage, "Large, YouTube")).child(format(Format::Portrait, "Vertical, téléphone")))
+        .child(row().w_full().gap(6.0).child(format(Format::Paysage, "Large")).child(format(Format::Portrait, "Vertical")))
         .child(grand(Page::Montage, "Montage", "À partir de vos vidéos", &ic::FILM, th.son))
         .child(grand(Page::Motion, "Motion", "Textes, formes et photos animés", &ic::ANIMATION, th.motion))
         .child(mot("Le montage et le motion vont dans le même film : vous passez de l'un à l'autre quand vous voulez.", 14.0, 500.0, th.attenue).wrap());
