@@ -61,7 +61,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         });
         s.motion.teinte = Some(1);
         s.position = 90;
-        s.guide = Some(90);
+        s.guide = Some(60);
     }),
     ("ancrage", |s| {
         motion(s);
@@ -76,6 +76,14 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("montage-grand", |s| {
         montage(s);
         s.gouts.bas = 1.4;
+    }),
+    ("montage-serre", |s| {
+        montage(s);
+        s.gouts.bas = 0.7;
+    }),
+    ("motion-serre", |s| {
+        motion(s);
+        s.gouts.bas = 0.7;
     }),
     ("jeter", |s| {
         s.accueil = true;

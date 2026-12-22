@@ -738,6 +738,34 @@ mod tests {
     }
 
     #[test]
+    fn la_timeline_colle_aux_calques_et_aux_losanges() {
+        use crate::etat::{Glisse, Prise};
+        let mut s = etat();
+        // Le premier calque va de 0 à 100, avec un losange à 40.
+        s.modifier_calque("a", |c| {
+            (c.debut, c.duree) = (0, 100);
+            c.poser_cle(Propriete::X, 40, 0.5);
+        });
+        s.ajouter_calque(Forme::Rond);
+        let id = s.choix.unwrap();
+        s.modifier_calque("b", |c| (c.debut, c.duree) = (10, 200));
+        (s.echelle, s.position) = (2.0, 0);
+        let glisser = |s: &mut Etat, prise, images: f32| {
+            s.glisse = Some(Glisse { id, prise, ecart: 0 });
+            s.glisser(images * 2.0);
+            (s.glisse.take().unwrap().ecart, s.guide)
+        };
+        assert_eq!(glisser(&mut s, Prise::Milieu, 88.0), (90, Some(100)), "le bord de l'autre calque");
+        assert_eq!(glisser(&mut s, Prise::Gauche, 32.0), (30, Some(40)), "son losange");
+        assert_eq!(glisser(&mut s, Prise::Milieu, 60.0), (60, None), "rien à côté");
+        // La tête de lecture et les losanges tirés passent par le même calcul.
+        assert_eq!([98, 42, 70].map(|t| s.repere_pres(t, s.reperes(None))), [Some(100), Some(40), None]);
+        s.aimant = false;
+        assert_eq!(glisser(&mut s, Prise::Milieu, 88.0), (88, None));
+        assert_eq!(s.repere_pres(98, s.reperes(None)), None);
+    }
+
+    #[test]
     fn supprimer_une_scene_ouvre_sa_voisine() {
         let mut s = etat();
         s.ouvrir_page(Page::Motion);
