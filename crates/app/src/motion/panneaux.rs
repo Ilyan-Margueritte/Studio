@@ -238,7 +238,7 @@ fn bouton_losange(s: &Etat, nom: &str, posee: bool, action: impl Fn(&mut Etat) +
     };
     let e = el().size(38.0, 38.0).fill(if posee { th.choix } else { th.bouton }).shape(dessin);
     let aide = format!("{} une image clé pour {nom}", if posee { "Enlever" } else { "Poser" });
-    appuyable(e, &format!("losange/{nom}"), &aide, true, th, action).checked(posee)
+    appuyable(e, &format!("losange/{nom}"), &aide, true, th, action).checked(posee).help(&*aide)
 }
 
 /// Couleur d'un calque dans les listes. Une photo n'en a pas.

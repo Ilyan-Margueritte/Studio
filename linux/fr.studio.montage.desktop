@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Studio
+GenericName=Montage vidéo
+Comment=Monter des vidéos et créer des animations
+Exec=studio
+Icon=fr.studio.montage
+Terminal=false
+Categories=AudioVideo;AudioVideoEditing;Video;
+Keywords=vidéo;montage;film;animation;titre;
+StartupWMClass=fr.studio.montage

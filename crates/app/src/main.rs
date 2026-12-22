@@ -3,10 +3,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod accueil;
+mod confort;
 mod demo;
 mod dossier;
 mod ecoute;
 mod etat;
+mod icone_fenetre;
 mod icones;
 mod lecture;
 mod mesures;
@@ -22,6 +24,9 @@ use projet::{Action, Effet, Format, Forme, Historique, Moment, Projet, StyleTitr
 use rune::{App, AppSpec, CpuFirst, Key, KeyEvent, QuitResponse, Tx};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+/// Le même que celui du fichier `.desktop` : la barre des tâches retrouve ainsi l'icône.
+const NOM_DU_PROGRAMME: &str = "fr.studio.montage";
 
 struct Options {
     fichiers: Vec<PathBuf>,
@@ -82,19 +87,8 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn main() {
-    let o = options();
-    let essai = o.essai.is_some();
-    if !essai {
-        // Un seul Studio à la fois : deux fenêtres écriraient le même film.
-        if !rune::single_instance("fr.studio.montage") {
-            return;
-        }
-        dossier::ouvrir_journal();
-    }
-    let compteurs = Arc::new(Compteurs::default());
-    let (pour_etat, pour_images) = (compteurs.clone(), compteurs);
-    let spec = AppSpec {
+fn programme() -> AppSpec<Etat> {
+    AppSpec {
         min_size: Some((900.0, 520.0)),
         setup: Some(|s: &mut Etat, reveil| s.demarrer(reveil)),
         poll: Some(Etat::battre),
@@ -103,8 +97,22 @@ fn main() {
         fonts: &[rendu::JOST],
         families: ("Jost", "Jost"),
         ..AppSpec::without_init("Studio", (1366.0, 768.0), vue::vue)
-    };
-    App::new_with(spec, move || {
+    }
+}
+
+fn main() {
+    let o = options();
+    let essai = o.essai.is_some();
+    if !essai {
+        // Un seul Studio à la fois : deux fenêtres écriraient le même film.
+        if !rune::single_instance(NOM_DU_PROGRAMME) {
+            return;
+        }
+        dossier::ouvrir_journal();
+    }
+    let compteurs = Arc::new(Compteurs::default());
+    let (pour_etat, pour_images) = (compteurs.clone(), compteurs);
+    App::new_with(programme(), move || {
         let mut s = Etat::nouveau(pour_etat);
         if essai {
             match film_d_essai(&o.fichiers) {
@@ -115,6 +123,8 @@ fn main() {
         }
         s
     })
+    .app_id(NOM_DU_PROGRAMME)
+    .on_window(icone_fenetre::poser)
     // Les petits écrans n'ont pas la place d'une fenêtre de 1366 x 768 avec ses barres.
     .maximized(!essai)
     // La puce graphique s'il y en a une. Sinon le processeur : plus fluide que la carte simulée.

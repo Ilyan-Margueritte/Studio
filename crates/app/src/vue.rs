@@ -4,7 +4,7 @@ use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
-use crate::{accueil, ecoute, motion, timeline};
+use crate::{accueil, confort, ecoute, motion, timeline};
 use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
@@ -33,6 +33,7 @@ const COULEURS: [([u8; 3], &str); 12] = [
 
 pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let th = &s.theme;
+    confort::regler(s, cx);
     let ((gauche_n, droite_n), g, large) = ((Gouts::NORMAUX.gauche, Gouts::NORMAUX.droite), s.gouts, cx.window_size().0);
     let l = g.gauche.min(large - droite_n - IMAGE.0).max(gauche_n);
     let d = g.droite.min(large - l - IMAGE.0).max(droite_n);
@@ -141,8 +142,8 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
         .child(spacer())
         .child(row().child(onglet(Page::Montage, "Montage", &ic::FILM)).child(onglet(Page::Motion, "Motion", &ic::ANIMATION)))
         .child(spacer())
-        .child(bouton("entete/annuler", Some(&ic::ANNULER), if large { "Annuler" } else { "" }).aide("Annuler").actif(s.film.peut_annuler()).el(th, |s: &mut Etat| s.annuler()))
-        .child(bouton("entete/retablir", Some(&ic::REFAIRE), if large { "Refaire" } else { "" }).aide("Refaire").actif(s.film.peut_retablir()).el(th, |s: &mut Etat| s.retablir()))
+        .child(bouton("entete/annuler", Some(&ic::ANNULER), if large { "Annuler" } else { "" }).aide("Annuler").touches(&["Ctrl", "Z"]).actif(s.film.peut_annuler()).el(th, |s: &mut Etat| s.annuler()))
+        .child(bouton("entete/retablir", Some(&ic::REFAIRE), if large { "Refaire" } else { "" }).aide("Refaire").touches(&["Ctrl", "Y"]).actif(s.film.peut_retablir()).el(th, |s: &mut Etat| s.retablir()))
         .child(if th.sombre {
             bouton("entete/theme", Some(&ic::SOLEIL), "Clair").el(th, |s: &mut Etat| s.changer_theme())
         } else {
@@ -281,10 +282,10 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     };
     let large = cx.window_size().0 >= 1000.0;
     let (icone, nom) = if s.joue { (&ic::PAUSE, "Pause") } else { (&ic::LIRE, "Lire") };
-    let lire = bouton("lire", Some(icone), if large { nom } else { "" }).aide(nom);
+    let lire = bouton("lire", Some(icone), if large { nom } else { "" }).aide(nom).touches(&["Espace"]);
     col().grow(1.0).min_w(0.0).min_h(0.0).fill(th.panneau).child(zone).child(
         row().w_full().h(54.0).shrink_by(0.0).px(12.0).gap(8.0).items_center()
-            .child(bouton("debut", Some(&ic::DEBUT), "").aide("Revenir au début").actif(!vide).el(th, |s: &mut Etat| s.aller(0)))
+            .child(bouton("debut", Some(&ic::DEBUT), "").aide("Revenir au début").touches(&["Début"]).actif(!vide).el(th, |s: &mut Etat| s.aller(0)))
             .child(lire.allure(Allure::Fort).actif(!vide).el(th, |s: &mut Etat| s.jouer(!s.joue)))
             .child(mot(temps(0, true), 18.0, 700.0, th.encre).w(84.0).live_text(&s.temps))
             .children(large.then(|| mot(format!("sur {}", temps(s.limites().1 - s.limites().0, true)), 15.0, 500.0, th.attenue)))
@@ -365,7 +366,7 @@ pub fn couleurs(s: &Etat, actuelle: [u8; 3], en_tete: Option<El>, change: fn(&mu
         appuyable(e, &format!("couleur/{n}"), n, true, th, move |s: &mut Etat| {
             change(s, rvb);
             s.film.finir();
-        }).checked(choisie)
+        }).checked(choisie).help(n)
     }));
     let titre = row().w_full().h(38.0).gap(8.0).items_center()
         .child(mot("Couleur", 15.0, 600.0, th.encre)).child(spacer())
