@@ -161,7 +161,8 @@ impl Projet {
                 {
                     return Err(Refus("Le texte sortirait de l'image."));
                 }
-                *self.titres.iter_mut().find(|t| t.id == titre.id).ok_or(INTROUVABLE)? = titre;
+                let place = self.titres.iter_mut().find(|t| t.id == titre.id).ok_or(INTROUVABLE)?;
+                *place = titre;
             }
             Action::Supprimer { id } => {
                 let avant = self.clips.len() + self.titres.len() + self.musiques.len();
