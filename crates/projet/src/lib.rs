@@ -5,11 +5,13 @@
 
 mod action;
 mod calque;
+mod coller;
 mod historique;
 
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
 pub use anim::Effet;
 pub use calque::{Calque, Forme, Moment, Passage, Propriete, Valeur};
+pub use coller::Morceaux;
 pub use historique::Historique;
 
 use anim::Animation;

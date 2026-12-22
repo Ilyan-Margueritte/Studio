@@ -1,6 +1,6 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
-use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
+use crate::etat::{Etat, Fenetre, Fichier, Glisse, Miniature, Onglet, Page, Prise};
 use crate::motion::Souris;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
@@ -84,6 +84,33 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("motion-serre", |s| {
         motion(s);
         s.gouts.bas = 0.7;
+    }),
+    ("montage-zoom", |s| {
+        montage(s);
+        s.zoomer(3.0);
+        s.faire_defiler(260.0);
+        s.aussi = s.projet().titres.iter().map(|t| t.id).chain(s.projet().musiques.first().map(|m| m.id)).collect();
+    }),
+    ("motion-zoom", |s| {
+        motion(s);
+        s.zoomer(3.0);
+    }),
+    ("insertion", |s| {
+        montage(s);
+        let id = s.projet().clips[0].id;
+        s.glisse = Some(Glisse { id, prise: Prise::Milieu, ecart: 0 });
+        s.glisser(420.0);
+    }),
+    ("long-film", |s| {
+        montage(s);
+        for _ in 0..60 {
+            s.agir(Action::Importer { chemin: "Marché.mp4".into(), genre: Genre::Video, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None });
+        }
+        for i in 0..500 {
+            s.agir(Action::AjouterTitre { debut: i * 36, texte: format!("Sous-titre {}", i + 1), style: StyleTitre::Simple });
+        }
+        s.zoomer(8.0);
+        s.aller(9000);
     }),
     ("jeter", |s| {
         s.accueil = true;

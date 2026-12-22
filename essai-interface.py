@@ -47,6 +47,17 @@ def cliquer(x, y, vers=None, double=False):
     u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.3)
 
 
+def molette(x, y, crans, ctrl=False):
+    p = wintypes.POINT(x, y)
+    u.ClientToScreen(fenetre, ctypes.byref(p))
+    u.SetCursorPos(p.x, p.y); time.sleep(0.15)
+    if ctrl: u.keybd_event(CTRL, 0, 0, 0)
+    for _ in range(abs(crans)):
+        u.mouse_event(0x0800, 0, 0, (120 if crans > 0 else -120) & 0xFFFFFFFF, 0); time.sleep(0.03)
+    if ctrl: u.keybd_event(CTRL, 0, 2, 0)
+    time.sleep(0.3)
+
+
 def touche(*codes):
     for c in codes: u.keybd_event(c, 0, 0, 0)
     for c in reversed(codes): u.keybd_event(c, 0, 2, 0)
@@ -123,6 +134,19 @@ f = attendre("le morceau est raccourci", lambda: film()["clips"][0]["duree"] < d
 assert f["clips"][0]["depuis"] == duree - f["clips"][0]["duree"], f["clips"]
 touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
+
+# De tout près, on se balade dans le film : la barre de défilement mène à la fin, la molette au début.
+molette(L // 2, H - 262, 8, ctrl=True)
+cliquer(L // 2, H - 8, vers=(L - 20, H - 8))
+cliquer(L // 2, H - 262); cliquer(70, H - 301)
+attendre("la barre de défilement mène à la fin", lambda: len(film()["clips"]) == 3 and film()["clips"][-1]["duree"] < 60)
+capture("5a-defile")
+molette(L // 2, H - 262, 70)
+cliquer(L // 2, H - 262); cliquer(70, H - 301)
+attendre("la molette ramène au début", lambda: len(film()["clips"]) == 4 and film()["clips"][0]["duree"] < 60)
+touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
+attendre("Annuler recolle les morceaux", lambda: len(film()["clips"]) == 2)
+cliquer(L - 70, H - 301)  # Tout voir
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
 cliquer(625, 27)

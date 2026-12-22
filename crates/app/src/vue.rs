@@ -15,7 +15,7 @@ use std::sync::atomic::Ordering;
 /// Marges et barre de défilement d'un panneau de côté.
 pub const MARGES: f32 = 26.0;
 /// Place laissée à l'image du film, au moins.
-const IMAGE: (f32, f32) = (340.0, 130.0);
+pub const IMAGE: (f32, f32) = (340.0, 130.0);
 const COULEURS: [([u8; 3], &str); 12] = [
     ([255, 255, 255], "Blanc"),
     ([23, 24, 28], "Noir"),
@@ -506,6 +506,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             .child(phrase("3. La page « Motion » crée des scènes animées : textes, formes, photos. Choisissez un calque, puis une entrée et une sortie. Chaque scène est un bloc rose dans le montage.".into()))
             .child(phrase("4. « Exporter » crée votre vidéo.".into()))
             .child(phrase("Touches : Espace pour lire, C pour couper, Ctrl+D pour dupliquer, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
+            .child(phrase("Timeline : la molette avance dans le temps, Ctrl+molette zoome. Ctrl+clic choisit plusieurs morceaux. Ctrl+C, X et V les copient, les coupent et les collent.".into()))
             .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio ne l'envoie pas tout seul. Il contient le nom de vos fichiers.".into()))
             .child(row().gap(8.0)
                 .child(bouton("aide/diagnostic", None, "Créer un diagnostic").el(th, |s: &mut Etat, tx: &mut rune::Tx| s.diagnostic(tx)))

@@ -3,10 +3,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod accueil;
+mod choix;
 mod demo;
 mod dossier;
 mod ecoute;
 mod etat;
+mod frise;
 mod icones;
 mod lecture;
 mod mesures;
@@ -65,14 +67,28 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
         _ if e.is_command('z') && e.mods.shift => s.retablir(),
         _ if e.is_command('z') => s.annuler(),
         _ if e.is_command('y') => s.retablir(),
+        _ if e.is_command('c') && !tx.text_focused() => return s.copier(),
+        _ if e.is_command('x') && !tx.text_focused() => return s.emporter(),
+        _ if e.is_command('v') && !tx.text_focused() => s.coller(),
         _ if e.is_command('d') => s.dupliquer(),
         _ if e.is_command('i') && s.page == Page::Motion => s.demander_fichiers(projet::Piste::Motion, tx),
         _ if e.is_command('i') => s.demander_fichiers(projet::Piste::Video, tx),
         Key::Text(t) if t == " " => s.jouer(!s.joue),
         // Sur la page Motion, rien ne doit toucher à un clip qu'on ne voit pas.
         Key::Delete | Key::Backspace if s.page == Page::Motion && (s.motion.cle.is_some() || s.motion.teinte.is_some()) => s.enlever_cle(),
-        Key::Text(t) if s.page == Page::Montage && t.eq_ignore_ascii_case("c") => s.couper(),
+        Key::Text(t) if s.page == Page::Montage && !e.mods.cmd && t.eq_ignore_ascii_case("c") => s.couper(),
         Key::Delete | Key::Backspace => s.supprimer(),
+        Key::Escape if s.choix.is_some() => s.choisir(None),
+        // Sur la page Motion, les flèches poussent l'objet choisi.
+        Key::Left | Key::Right | Key::Up | Key::Down if s.page == Page::Motion && s.calque_choisi().is_some() => {
+            let (x, y) = match e.key {
+                Key::Left => (-1.0, 0.0),
+                Key::Right => (1.0, 0.0),
+                Key::Up => (0.0, -1.0),
+                _ => (0.0, 1.0),
+            };
+            s.pousser(x, y, e.mods.shift);
+        }
         Key::Left => s.aller(s.position.saturating_sub(pas)),
         Key::Right => s.aller(s.position + pas),
         Key::Home => s.aller(0),

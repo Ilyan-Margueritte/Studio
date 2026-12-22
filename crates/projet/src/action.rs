@@ -70,6 +70,14 @@ pub enum Action {
     /// Copie un clip, un titre, un son, un calque ou une scène. La copie suit l'original,
     /// sauf un calque : il se pose par-dessus.
     Dupliquer { id: Id },
+    /// Colle des éléments copiés, le premier à `image`. Des clips se glissent entre deux clips.
+    /// Des calques rejoignent `scene`, sinon celle qu'on voit à cette image, sinon une neuve.
+    Coller {
+        morceaux: Morceaux,
+        image: Images,
+        #[serde(default)]
+        scene: Option<Id>,
+    },
     /// Ajoute un calque animable, au-dessus des autres. Sans `scene`, il rejoint celle qui est
     /// visible à `debut`, ou en crée une. `media` : la photo d'un calque `image`.
     AjouterCalque {
@@ -336,6 +344,7 @@ impl Projet {
                 }
             }
             Action::Dupliquer { id } => return self.dupliquer(id).map(Some),
+            Action::Coller { morceaux, image, scene } => return self.coller(morceaux, image, scene),
             Action::AjouterCalque { debut, forme, scene, media } => {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
@@ -455,7 +464,7 @@ impl Projet {
         Ok(id)
     }
 
-    fn id(&mut self) -> Id {
+    pub(crate) fn id(&mut self) -> Id {
         self.prochain_id += 1;
         self.prochain_id - 1
     }
