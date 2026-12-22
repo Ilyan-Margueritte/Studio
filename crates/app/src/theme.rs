@@ -36,8 +36,9 @@ impl Theme {
         let c = Color::srgb;
         let v = |s: u32, l: u32| c(if sombre { s } else { l });
         let (champ, encre, choix) = (v(0x2c2f37, 0xffffff), v(0xf3f4f6, 0x17181c), v(0xf9c80e, 0x17181c));
-        let mut kit = Kit::from_palette(PaletteSeed { bg: champ, fg: encre, accent: choix });
+        let mut kit = Kit::from_palette(PaletteSeed { bg: v(0x1f2127, 0xdfe4ea), fg: encre, accent: choix });
         kit.radius = Radius::square();
+        kit.elevation.overlay.clear();
         for s in [&mut kit.ty.ui, &mut kit.ty.ui_medium, &mut kit.ty.ui_compact, &mut kit.ty.body] {
             (s.size, s.weight, s.line_height) = (15.0, 600.0, 0.0);
         }
@@ -49,8 +50,8 @@ impl Theme {
             encre,
             attenue: v(0xa9afbb, 0x505764),
             bouton: v(0x33363f, 0xffffff),
-            timeline: v(0x1f2127, 0xffffff),
-            piste: v(0x282b32, 0xeef1f5),
+            timeline: v(0x1f2127, 0xdfe4ea),
+            piste: v(0x282b32, 0xf4f6f9),
             ligne: v(0x3b3f49, 0xcbd2db),
             choix,
             sur_choix: v(0x17181c, 0xffffff),

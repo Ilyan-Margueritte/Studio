@@ -1,0 +1,234 @@
+//! Mises à jour : cherche une nouvelle version, vérifie sa signature, puis remplace les fichiers.
+
+use rune_sha::Sha256;
+use rune_update::trust::verify_signature_strict;
+use serde::Deserialize;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Seules les versions signées avec la clé privée correspondante sont acceptées.
+const CLE: [u8; 32] = [
+    238, 89, 25, 218, 65, 248, 222, 129, 112, 177, 10, 185, 65, 41, 252, 117, 21, 173, 60, 50, 191, 225, 255, 15, 208,
+    250, 192, 244, 7, 78, 86, 216,
+];
+const VIEUX: &str = "vieux";
+
+/// Contenu de `maj.json`, publié à côté du zip.
+#[derive(Deserialize)]
+struct Annonce {
+    version: String,
+    /// SHA-256 du zip, en hexadécimal.
+    empreinte: String,
+    signature: String,
+    /// Nom du zip, au même endroit que `maj.json`.
+    fichier: String,
+}
+
+impl Annonce {
+    fn verifier(&self) -> Result<(), String> {
+        let message = format!("studio-maj\n{}\n{}\n", self.version, self.empreinte);
+        verify_signature_strict(&[CLE], message.as_bytes(), &self.signature).map_err(|e| e.to_string())?;
+        if self.fichier.contains(['/', '\\', ':']) {
+            return Err("nom de fichier refusé".into());
+        }
+        Ok(())
+    }
+}
+
+/// Une version téléchargée et vérifiée, prête à être installée.
+pub struct Prete {
+    pub version: String,
+    dossier: PathBuf,
+}
+
+/// Cherche à `adresse` (l'adresse de `maj.json`) une version plus récente que `actuelle`, et la
+/// prépare dans `travail`. Rend `None` si le programme est à jour. Peut durer plusieurs minutes.
+pub fn chercher(adresse: &str, actuelle: &str, travail: &Path, programme: &Path) -> Result<Option<Prete>, String> {
+    let dire = |e: io::Error| e.to_string();
+    let _ = std::fs::remove_dir_all(travail);
+    std::fs::create_dir_all(travail).map_err(dire)?;
+    let annonce = travail.join("maj.json");
+    telecharger(adresse, &annonce, 60)?;
+    let a: Annonce = serde_json::from_slice(&std::fs::read(&annonce).map_err(dire)?).map_err(|e| e.to_string())?;
+    a.verifier()?;
+    if !plus_recente(&a.version, actuelle) {
+        return Ok(None);
+    }
+    let zip = travail.join("maj.zip");
+    let (base, _) = adresse.rsplit_once('/').ok_or("adresse sans dossier")?;
+    telecharger(&format!("{base}/{}", a.fichier), &zip, 3600)?;
+    if empreinte(&zip).map_err(dire)? != a.empreinte {
+        return Err("le fichier téléchargé est abîmé".into());
+    }
+    let nouveau = travail.join("nouveau");
+    std::fs::create_dir(&nouveau).map_err(dire)?;
+    // Le `tar` de Windows ouvre aussi les zips.
+    lancer(systeme("tar").arg("-xf").arg(&zip).arg("-C").arg(&nouveau))?;
+    let _ = std::fs::remove_file(zip);
+    let dossier = nouveau.join("Studio");
+    // Rien à remplacer pour les fichiers qui n'ont pas changé, comme ffmpeg.
+    for f in fichiers(&dossier).map_err(dire)? {
+        let actuel = programme.join(&f);
+        if actuel.is_file() && empreinte(&actuel).map_err(dire)? == empreinte(&dossier.join(&f)).map_err(dire)? {
+            std::fs::remove_file(dossier.join(&f)).map_err(dire)?;
+        }
+    }
+    Ok(Some(Prete { version: a.version, dossier }))
+}
+
+/// Remplace les fichiers du programme. Sous Windows, un programme ouvert peut être renommé mais
+/// pas effacé : l'ancien est mis de côté, et `nettoyer` l'efface au démarrage suivant.
+/// Au moindre souci, tout revient comme avant.
+pub fn installer(p: &Prete, programme: &Path) -> io::Result<()> {
+    let mut faits = vec![];
+    let r = fichiers(&p.dossier).and_then(|liste| {
+        for f in liste {
+            let (cible, vieux) = (programme.join(&f), mis_de_cote(&programme.join(&f)));
+            std::fs::create_dir_all(cible.parent().expect("dans le programme"))?;
+            let existait = cible.exists();
+            if existait {
+                std::fs::rename(&cible, &vieux)?;
+            }
+            faits.push((cible.clone(), existait.then_some(vieux)));
+            std::fs::copy(p.dossier.join(f), &cible)?;
+        }
+        Ok(())
+    });
+    if r.is_err() {
+        for (cible, vieux) in faits.into_iter().rev() {
+            let _ = std::fs::remove_file(&cible);
+            if let Some(v) = vieux {
+                let _ = std::fs::rename(v, cible);
+            }
+        }
+    }
+    r
+}
+
+/// Efface les anciennes versions laissées par `installer`.
+pub fn nettoyer(programme: &Path) {
+    for f in fichiers(programme).unwrap_or_default() {
+        if f.extension().is_some_and(|e| e == VIEUX) {
+            let _ = std::fs::remove_file(programme.join(f));
+        }
+    }
+}
+
+fn mis_de_cote(f: &Path) -> PathBuf {
+    let mut n = f.as_os_str().to_owned();
+    n.push(".");
+    n.push(VIEUX);
+    n.into()
+}
+
+/// Tous les fichiers d'un dossier, en chemins relatifs.
+fn fichiers(dossier: &Path) -> io::Result<Vec<PathBuf>> {
+    let (mut v, mut a_voir) = (vec![], vec![dossier.to_owned()]);
+    while let Some(d) = a_voir.pop() {
+        for e in std::fs::read_dir(d)? {
+            let e = e?;
+            if e.file_type()?.is_dir() {
+                a_voir.push(e.path());
+            } else {
+                v.push(e.path().strip_prefix(dossier).expect("vient du dossier").to_owned());
+            }
+        }
+    }
+    Ok(v)
+}
+
+fn plus_recente(nouvelle: &str, actuelle: &str) -> bool {
+    let nombres = |v: &str| v.split('.').map(|n| n.parse::<u32>().ok()).collect::<Option<Vec<_>>>();
+    matches!((nombres(nouvelle), nombres(actuelle)), (Some(n), Some(a)) if n > a)
+}
+
+fn empreinte(f: &Path) -> io::Result<String> {
+    let (mut f, mut h, mut tampon) = (std::fs::File::open(f)?, Sha256::new(), vec![0; 1 << 16]);
+    loop {
+        let n = f.read(&mut tampon)?;
+        if n == 0 {
+            return Ok(h.finalize().iter().map(|o| format!("{o:02x}")).collect());
+        }
+        h.update(&tampon[..n]);
+    }
+}
+
+fn telecharger(adresse: &str, sortie: &Path, secondes: u32) -> Result<(), String> {
+    lancer(systeme("curl").args(["-sSfL", "--max-time", &secondes.to_string(), "-o"]).arg(sortie).arg(adresse))
+}
+
+/// Outil fourni avec Windows 10 et 11, pris dans le dossier du système et nulle part ailleurs.
+fn systeme(nom: &str) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        let racine = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let mut c = Command::new(PathBuf::from(racine).join("System32").join(format!("{nom}.exe")));
+        c.creation_flags(0x0800_0000);
+        c
+    }
+    #[cfg(not(windows))]
+    Command::new(nom)
+}
+
+fn lancer(c: &mut Command) -> Result<(), String> {
+    let r = c.output().map_err(|e| e.to_string())?;
+    if r.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().to_owned()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seule_la_bonne_signature_passe() {
+        let mut a = Annonce {
+            version: "0.2.0".into(),
+            empreinte: "abcd".into(),
+            signature: "DS1mMSb+Dqaesc5Y+XOaJzx007tbXwzVU0C6Uv6BYd1QcSDK3PpbOroGrH4MzwltrtfLskJFrQjd18zd3RgsAA==".into(),
+            fichier: "Studio-Windows.zip".into(),
+        };
+        a.verifier().unwrap();
+        a.fichier = "../x.zip".into();
+        assert!(a.verifier().is_err());
+        a.fichier = "x.zip".into();
+        a.version = "0.3.0".into();
+        assert!(a.verifier().is_err());
+    }
+
+    #[test]
+    fn versions() {
+        assert!(plus_recente("0.10.0", "0.9.3"));
+        assert!(!plus_recente("0.1.0", "0.1.0"));
+        assert!(!plus_recente("0.0.9", "0.1.0"));
+        assert!(!plus_recente("n'importe quoi", "0.1.0"));
+    }
+
+    #[test]
+    fn installer_remplace_ou_ne_touche_a_rien() {
+        let base = std::env::temp_dir().join(format!("studio-maj-{}", std::process::id()));
+        let (prog, neuf) = (base.join("prog"), base.join("neuf"));
+        std::fs::create_dir_all(prog.join("outils")).unwrap();
+        std::fs::create_dir_all(neuf.join("outils")).unwrap();
+        for (f, t) in [(prog.join("a"), "1"), (prog.join("outils/b"), "1"), (neuf.join("a"), "2"), (neuf.join("outils/b"), "2"), (neuf.join("c"), "2")] {
+            std::fs::write(f, t).unwrap();
+        }
+        let p = Prete { version: "2".into(), dossier: neuf };
+        let lire = |f: &str| std::fs::read_to_string(prog.join(f)).ok();
+
+        // Un dossier à la place de `c.vieux` empêche de mettre `c` de côté : retour en arrière.
+        std::fs::write(prog.join("c"), "1").unwrap();
+        std::fs::create_dir_all(prog.join("c.vieux/plein")).unwrap();
+        assert!(installer(&p, &prog).is_err());
+        assert_eq!([lire("a"), lire("outils/b"), lire("c")], [Some("1".into()), Some("1".into()), Some("1".into())]);
+
+        std::fs::remove_dir_all(prog.join("c.vieux")).unwrap();
+        installer(&p, &prog).unwrap();
+        assert_eq!([lire("a"), lire("outils/b"), lire("c")], [Some("2".into()), Some("2".into()), Some("2".into())]);
+        assert_eq!(lire("a.vieux"), Some("1".into()));
+        nettoyer(&prog);
+        assert_eq!(lire("outils/b.vieux"), None);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+}

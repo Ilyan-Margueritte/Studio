@@ -21,6 +21,11 @@ pub fn donnees() -> &'static Path {
     })
 }
 
+/// Dossier du programme.
+pub fn programme() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.to_owned())
+}
+
 fn chemin(nom: &str) -> PathBuf {
     donnees().join("films").join(format!("{nom}.json"))
 }

@@ -28,7 +28,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p cli
+      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p cli
       - run: cargo build --locked --release -p cli
       - name: Exporter un film et le vérifier
         run: |
@@ -94,7 +94,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo test --locked --workspace
       - run: cargo build --locked --release -p app -p cli
       - name: Préparer le dossier
         shell: pwsh
@@ -112,7 +111,6 @@ jobs:
           & $ff -hide_banner -version
           & $ff -hide_banner -encoders 2>$null | Select-String '264|aac|mpeg4'
           if (& $ff -hide_banner -buildconf | Select-String 'enable-gpl|enable-nonfree') { throw 'FFmpeg sous GPL' }
-          New-Item -ItemType Directory mesures | Out-Null
           # Deux clips différents, avec un bip par seconde pour juger le son à l'oreille.
           foreach ($i in 1, 2) {
             $src = @('testsrc2', 'smptehdbars')[$i - 1]
@@ -133,9 +131,42 @@ jobs:
         with:
           name: essai-export-windows
           path: essai/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Windows
+          path: paquet
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exemples
+          path: exemple-*.mp4
+
+  windows-tests:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: rustup default 1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo test --locked --workspace
+
+  windows-mesures:
+    needs: windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Studio-Windows
+          path: paquet
+      - uses: actions/download-artifact@v4
+        with:
+          name: exemples
       - name: Mesurer sur 2 cœurs sans carte graphique
         shell: pwsh
         run: |
+          New-Item -ItemType Directory mesures | Out-Null
           Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion | Tee-Object mesures/pc.txt
           Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors | Tee-Object -Append mesures/pc.txt
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -158,7 +189,29 @@ jobs:
         with:
           name: mesures-windows
           path: mesures
-      - uses: actions/upload-artifact@v4
+
+  windows-interface:
+    needs: windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
           name: Studio-Windows
           path: paquet
+      - uses: actions/download-artifact@v4
+        with:
+          name: exemples
+      - name: Se servir de Studio
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = '1'
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          pip install -q pillow
+          python essai-interface.py paquet/Studio essai
+          if ($LASTEXITCODE) { throw 'interface' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-interface
+          path: essai/*.png

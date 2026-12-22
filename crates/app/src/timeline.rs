@@ -235,7 +235,7 @@ fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), fond
     let (x, l) = (s.x(debut), (duree as f32 * s.echelle).max(3.0));
     let choisi = s.choix == Some(id);
     // Le nom reste visible quand le début du clip est sorti de l'écran.
-    let marge = (-x).max(0.0).min((l - 60.0).max(0.0));
+    let marge = if choisi { 10.0 } else { 0.0 } + (-x).max(0.0).min((l - 60.0).max(0.0));
     let mut e = el()
         .key(cle(id))
         .role("button")

@@ -109,6 +109,7 @@ fn main() {
     .on_quit_request(|s: &mut Etat, _| {
         s.arreter_export();
         s.enregistrer();
+        s.installer_maj();
         QuitResponse::Quit
     })
     .on_frame_drawn(move |rt| pour_images.dessinee(rt.render_tier()))

@@ -101,6 +101,8 @@ pub struct Etat {
     enregistrer_a: Option<f64>,
     a_enregistrer: bool,
     pub essai: Option<(f64, PathBuf)>,
+    /// Nouvelle version, installée quand on ferme Studio.
+    pub maj: Option<maj::Prete>,
     /// Export en 720p.
     pub leger: bool,
     /// Image du film où la lecture doit s'arrêter.
@@ -145,6 +147,7 @@ impl Etat {
             enregistrer_a: None,
             a_enregistrer: false,
             essai: None,
+            maj: None,
             leger: false,
             fin_revue: None,
         }
@@ -158,7 +161,15 @@ impl Etat {
             self.preparer_fichiers();
             self.voir_tout();
             self.jouer(true);
-        } else if let Some(nom) = dossier::films().into_iter().next() {
+            return;
+        }
+        // Les mises à jour ne remplacent que la version Windows du zip.
+        if cfg!(windows)
+            && let Some(t) = &self.travaux
+        {
+            t.chercher_maj();
+        }
+        if let Some(nom) = dossier::films().into_iter().next() {
             self.ouvrir(&nom);
         }
     }
@@ -415,6 +426,10 @@ impl Etat {
                 self.fichiers.entry(f.clone()).or_default().copie = true;
                 self.copies.lock().expect("jamais empoisonné").insert(f, copie);
             }
+            Fait::MiseAJour(p) => {
+                self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
+                self.maj = Some(p);
+            }
             Fait::Exporte(f, r) => {
                 self.fenetre = match r {
                     Ok(true) => Some(Fenetre::Fini(f)),
@@ -611,6 +626,14 @@ impl Etat {
             let (l, h) = self.projet().format.taille_export();
             let taille = if self.leger { (l * 2 / 3, h * 2 / 3) } else { (l, h) };
             t.exporter(self.projet().clone(), taille, sortie, self.suivi.clone());
+        }
+    }
+
+    pub fn installer_maj(&mut self) {
+        let (Some(p), Some(programme)) = (self.maj.take(), dossier::programme()) else { return };
+        match maj::installer(&p, &programme) {
+            Ok(()) => dossier::noter(&format!("version {} installée", p.version)),
+            Err(e) => dossier::noter(&format!("mise à jour non installée : {e}")),
         }
     }
 

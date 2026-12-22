@@ -125,6 +125,7 @@
 | rune | 0.0.1 | MIT |
 | rune-a11y | 0.0.1 | MIT |
 | rune-alloc | 0.1.0 | MIT |
+| rune-base64 | 0.1.0 | MIT |
 | rune-brotli | 0.1.0 | MIT |
 | rune-codecs | 0.1.0 | MIT |
 | rune-core | 0.0.1 | MIT |
@@ -148,6 +149,7 @@
 | rune-present | 0.0.1 | MIT |
 | rune-preview | 0.0.1 | MIT |
 | rune-render | 0.0.1 | MIT |
+| rune-sha | 0.1.0 | MIT |
 | rune-spell | 0.0.1 | MIT |
 | rune-staging | 0.0.1 | MIT |
 | rune-svg | 0.0.1 | MIT AND BSD-3-Clause |
@@ -156,6 +158,7 @@
 | rune-transfer | 0.0.1 | MIT |
 | rune-unicode | 0.1.0 | MIT |
 | rune-unix | 0.1.0 | MIT |
+| rune-update | 0.0.1 | MIT |
 | rune-webp | 0.1.0 | MIT |
 | rune-win32 | 0.1.0 | MIT |
 | rune-window | 0.0.1 | MIT |

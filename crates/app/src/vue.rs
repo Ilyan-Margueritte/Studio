@@ -311,8 +311,8 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             let (faites, total) = (s.suivi.faites.load(Ordering::Relaxed), s.projet().duree().max(1));
             let part = (faites as f32 / total as f32).min(1.0);
             ("Création de la vidéo…", col().gap(14.0)
-                .child(el().w(452.0).h(14.0).fill(th.ligne).role("progressbar").label(format!("{:.0} %", part * 100.0))
-                    .child(el().absolute(0.0, 0.0).size(452.0 * part, 14.0).fill(th.exporter)))
+                .child(el().w(480.0).h(14.0).fill(th.ligne).role("progressbar").label(format!("{:.0} %", part * 100.0))
+                    .child(el().absolute(0.0, 0.0).size(480.0 * part, 14.0).fill(th.exporter)))
                 .child(phrase(format!("{:.0} % terminé. Laissez Studio ouvert.", part * 100.0)))
                 .child(row().child(bouton("export/arreter", None, "Arrêter").el(th, |s: &mut Etat| s.arreter_export()))))
         }
@@ -339,11 +339,11 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
     };
     Dialog::new("fenetre", titre)
         .open(true)
-        .width(500.0)
+        .width(520.0)
         .fit()
         .close_disabled(*f == Fenetre::EnCours)
         .on_close(|s: &mut Etat| s.fenetre = None)
-        .child(contenu)
+        .child(contenu.w_full().px(20.0).pt(4.0).pb(20.0))
         .build(&th.kit, dessus);
 }
 

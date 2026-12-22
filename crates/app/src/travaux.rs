@@ -9,6 +9,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+/// `STUDIO_MAJ` la remplace pendant les essais ; la signature reste exigée.
+const MAJ: &str = "https://github.com/Ilyan-Margueritte/Studio/releases/latest/download/maj.json";
+
 pub enum Demande {
     /// Fichier choisi par l'utilisateur.
     Importer(PathBuf),
@@ -22,6 +25,7 @@ pub enum Fait {
     Volumes(PathBuf, Vec<f32>),
     Copie(PathBuf, PathBuf),
     Exporte(PathBuf, Result<bool, String>),
+    MiseAJour(maj::Prete),
 }
 
 pub struct Travaux {
@@ -93,6 +97,24 @@ impl Travaux {
 
     pub fn fait(&self) -> Option<Fait> {
         self.faits.try_recv().ok()
+    }
+
+    /// Cherche une nouvelle version, sans jamais déranger : un échec va au journal.
+    pub fn chercher_maj(&self) {
+        let Some(programme) = dossier::programme() else { return };
+        let (envoi, reveil) = (self.envoi.clone(), self.reveil.clone());
+        std::thread::spawn(move || {
+            maj::nettoyer(&programme);
+            let adresse = std::env::var("STUDIO_MAJ").unwrap_or_else(|_| MAJ.into());
+            match maj::chercher(&adresse, env!("CARGO_PKG_VERSION"), &dossier::donnees().join("maj"), &programme) {
+                Ok(Some(p)) => {
+                    let _ = envoi.send(Fait::MiseAJour(p));
+                    reveil();
+                }
+                Ok(None) => {}
+                Err(e) => dossier::noter(&format!("mise à jour : {e}")),
+            }
+        });
     }
 
     pub fn exporter(&self, projet: Projet, taille: (u32, u32), sortie: PathBuf, suivi: Arc<Suivi>) {

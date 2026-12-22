@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Se sert de Studio comme une personne, sous Windows : souris, clavier, vrais fichiers.
+
+Usage : python essai-interface.py <dossier de Studio> <dossier de sortie>
+"""
+import ctypes, http.server, json, os, pathlib, subprocess, sys, threading, time
+from ctypes import wintypes
+from PIL import ImageGrab
+
+studio, sortie = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
+sortie.mkdir(parents=True, exist_ok=True)
+donnees = sortie / "donnees"
+u = ctypes.windll.user32
+u.SetProcessDPIAware()
+
+
+def attendre(quoi, condition, secondes=20):
+    fin = time.time() + secondes
+    while time.time() < fin:
+        try:
+            r = condition()
+        except (OSError, ValueError, KeyError, IndexError):
+            r = None
+        if r:
+            return r
+        time.sleep(0.2)
+    capture("echec")
+    journal = donnees / "journal.txt"
+    print(journal.read_text("utf-8") if journal.exists() else "pas de journal")
+    sys.exit(f"ÉCHEC : {quoi}")
+
+
+def capture(nom):
+    ImageGrab.grab().save(sortie / f"{nom}.png")
+
+
+def cliquer(x, y, vers=None):
+    p = wintypes.POINT(x, y)
+    u.ClientToScreen(fenetre, ctypes.byref(p))
+    u.SetCursorPos(p.x, p.y); time.sleep(0.15)
+    u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.05)
+    if vers:
+        for i in range(1, 11):
+            u.SetCursorPos(p.x + (vers[0] - x) * i // 10, p.y + (vers[1] - y) * i // 10); time.sleep(0.03)
+    u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.3)
+
+
+def touche(*codes):
+    for c in codes: u.keybd_event(c, 0, 0, 0)
+    for c in reversed(codes): u.keybd_event(c, 0, 2, 0)
+    time.sleep(0.3)
+
+
+CTRL, ENTREE, FIN, SUPPR, ESPACE = 0x11, 0x0D, 0x23, 0x2E, 0x20
+
+
+def coller(texte):
+    subprocess.run("clip", input=texte.encode("utf-16"), check=True, shell=True)
+    touche(CTRL, ord("A")); touche(CTRL, ord("V"))
+
+
+def film():
+    return json.loads((donnees / "films" / "Film 1.json").read_text("utf-8"))
+
+
+def ouvrir():
+    p = subprocess.Popen([studio / "studio.exe"], env={**os.environ, "STUDIO_DONNEES": str(donnees), "STUDIO_MAJ": "http://127.0.0.1:8123/maj.json"})
+    f = attendre("la fenêtre s'ouvre", lambda: u.FindWindowW(None, "Studio"), 40)
+    time.sleep(2)
+    u.SetForegroundWindow(f)
+    return p, f
+
+
+# Un nom avec espace et accent, comme sur un vrai PC.
+clip, video = sortie / "clip été.mp4", sortie / "ma vidéo.mp4"
+os.replace("exemple-1.mp4", clip)
+servir = lambda *a: http.server.SimpleHTTPRequestHandler(*a, directory="essais/maj")
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), servir).serve_forever, daemon=True).start()
+
+programme, fenetre = ouvrir()
+r = wintypes.RECT(); u.GetClientRect(fenetre, ctypes.byref(r))
+print("fenêtre", r.right, r.bottom)
+capture("1-vide")
+
+touche(CTRL, ord("I")); time.sleep(2)
+capture("2-choisir")
+coller(str(clip)); touche(ENTREE)
+attendre("le clip est importé et enregistré", lambda: len(film()["clips"]) == 1)
+attendre("la copie légère est faite", lambda: list((donnees / "copies").glob("*.mp4")), 40)
+time.sleep(1); capture("3-importe")
+
+L, H = r.right, r.bottom
+# Clic dans la règle, au milieu, puis « Couper ici ».
+cliquer(L // 2, H - 224)
+cliquer(70, H - 263)
+f = attendre("le clip est coupé en deux", lambda: len(film()["clips"]) == 2 and film())
+assert f["clips"][0]["duree"] + f["clips"][1]["duree"] == 360, f["clips"]
+capture("4-coupe")
+
+cliquer(345, H - 263)  # Ajouter un titre
+attendre("le titre est ajouté", lambda: film()["titres"])
+coller("Ça marche"); time.sleep(1.5)
+capture("5-titre")
+assert film()["titres"][0]["texte"] == "Ça marche", film()["titres"]
+
+# Glisse le premier morceau après le second.
+avant = [c["id"] for c in film()["clips"]]
+cliquer(260, H - 130, vers=(L - 200, H - 130))
+attendre("les morceaux ont changé de place", lambda: [c["id"] for c in film()["clips"]] == avant[::-1])
+touche(CTRL, ord("Z"))
+attendre("Annuler remet l'ordre", lambda: [c["id"] for c in film()["clips"]] == avant)
+
+touche(0x24)  # Début
+touche(ESPACE); time.sleep(2.5); capture("6-lecture"); touche(ESPACE)
+
+cliquer(L - 68, 27); time.sleep(1); capture("7-exporter")
+cliquer(L // 2, H // 2 + 85); time.sleep(2); capture("8-enregistrer")
+coller(str(video)); touche(ENTREE)
+attendre("la vidéo est exportée", video.exists, 60)
+time.sleep(1); capture("9-fini")
+infos = json.loads(subprocess.run([studio / "outils/ffprobe.exe", "-v", "error", "-of", "json", "-show_streams", video], capture_output=True, check=True).stdout)
+v = infos["streams"][0]
+assert (v["width"], v["height"], int(v["nb_frames"])) == (1920, 1080, 360), v
+
+# Fermer installe la mise à jour, et le film est toujours là après.
+u.PostMessageW(fenetre, 0x10, 0, 0)
+programme.wait(20)
+assert (studio / "essai-maj.txt").exists(), (donnees / "journal.txt").read_text("utf-8")
+programme, fenetre = ouvrir()
+time.sleep(2); capture("10-rouvert")
+assert len(film()["clips"]) == 2
+u.PostMessageW(fenetre, 0x10, 0, 0)
+programme.wait(20)
+print((donnees / "journal.txt").read_text("utf-8"))
+print("interface vérifiée")

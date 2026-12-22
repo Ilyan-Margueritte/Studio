@@ -21,8 +21,8 @@ Jost (embarquée, SIL OFL), chiffres à largeur fixe. Titres 19/800, onglets 18/
 | encre | `#f3f4f6` | `#17181c` |
 | texte atténué | `#a9afbb` | `#505764` |
 | bouton | `#33363f` | `#ffffff` |
-| timeline | `#1f2127` | `#ffffff` |
-| piste | `#282b32` | `#eef1f5` |
+| timeline | `#1f2127` | `#dfe4ea` |
+| piste | `#282b32` | `#f4f6f9` |
 | ligne | `#3b3f49` | `#cbd2db` |
 | choisi / action | `#f9c80e` sur `#17181c` | `#17181c` sur `#ffffff` |
 | titres | `#4b7bff` | `#1e50d8` |
