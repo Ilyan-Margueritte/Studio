@@ -379,7 +379,7 @@ mod tests {
         let vide = p.appliquer(Action::AjouterScene { debut: 500 }).unwrap().unwrap();
         assert_eq!((p.bornes(vide).0, p.duree()), (500, 200), "une scène vide n'allonge pas le film");
         p.appliquer(ajouter(510, Some(vide))).unwrap();
-        assert_eq!(p.bornes(vide), (510, 150));
+        assert_eq!(p.bornes(vide), (500, 160), "elle garde son début, même si rien n'y bouge encore");
     }
 
     #[test]

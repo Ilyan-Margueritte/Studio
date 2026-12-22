@@ -331,7 +331,8 @@ impl Projet {
                     calque.media = ancien.media;
                 }
                 self.lien_du_calque(&calque)?;
-                *self.calque(calque.id)? = calque;
+                let place = self.calque(calque.id)?;
+                *place = calque;
             }
             Action::ReglerCalque { id, propriete, valeur, image } => {
                 let c = self.calque(id)?;

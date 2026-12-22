@@ -147,7 +147,7 @@ pub struct Musique {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Scene {
     pub id: Id,
-    /// Ne compte que si elle est vide : sinon ses calques donnent ses bornes.
+    /// Un calque placé avant la fait commencer plus tôt. Le dernier calque donne sa fin.
     pub debut: Images,
 }
 
@@ -205,7 +205,7 @@ impl Projet {
         if v < 3 && !p.calques.is_empty() {
             let id = p.prochain_id;
             p.prochain_id = id.saturating_add(1);
-            p.scenes = vec![Scene { id, debut: 0 }];
+            p.scenes = vec![Scene { id, debut: p.calques.iter().map(|c| c.debut).min().unwrap_or(0) }];
             p.calques.iter_mut().for_each(|c| c.scene = id);
         }
         p.verifier().map_err(|e| format!("Ce fichier de projet est abîmé ({e})."))?;
@@ -270,10 +270,9 @@ impl Projet {
     /// Début et durée d'une scène.
     pub fn bornes(&self, scene: Id) -> (Images, Images) {
         let siens = || self.calques.iter().filter(|c| c.scene == scene);
-        match siens().map(|c| c.debut).min() {
-            Some(d) => (d, siens().map(|c| c.debut + c.duree).max().unwrap_or(d) - d),
-            None => (self.scenes.iter().find(|s| s.id == scene).map_or(0, |s| s.debut), SCENE_VIDE),
-        }
+        let depart = self.scenes.iter().filter(|s| s.id == scene).map(|s| s.debut);
+        let debut = siens().map(|c| c.debut).chain(depart).min().unwrap_or(0);
+        (debut, siens().map(|c| c.debut + c.duree).max().map_or(SCENE_VIDE, |fin| fin - debut))
     }
 
     /// La scène visible à `image`. La dernière créée passe devant.

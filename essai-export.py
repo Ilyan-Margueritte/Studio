@@ -65,10 +65,16 @@ for nom, taille, *option in (("paysage", (1920, 1080)), ("vertical-9x16", (1080,
     )))
     rond = json.loads(cli("lire", projet))["calques"][0]["id"]
     cli("faire", projet, *(json.dumps(a) for a in (
-        {"action": "animer_calque", "id": rond, "modele": "rebondit"},
+        {"action": "animer_calque", "id": rond, "moment": "entree", "effet": "rebondit"},
         {"action": "regler_calque", "id": rond, "propriete": "x", "valeur": 0.2, "image": 100},
         {"action": "regler_calque", "id": rond, "propriete": "x", "valeur": 0.8, "image": 140},
     )))
+    # Une photo avec sa transparence, posée dans un calque.
+    decoupe = sortie / "découpe.png"
+    ffmpeg("-f", "lavfi", "-i", "color=red@0.6:s=600x300,format=rgba", "-frames:v", 1, decoupe)
+    cli("photo", projet, decoupe, 90)
+    assert json.loads(cli("lire", projet))["medias"][-1]["proportion"] == 2
+    print("redessiner :", cli("mesurer", projet, 110))
     avant = projet.read_bytes()
     r = subprocess.run([programmes / f"studio-cli{exe}", "faire", projet, json.dumps({"action": "supprimer", "id": rond}), '{"action": "supprimer", "id": 999}'], capture_output=True)
     assert r.returncode and projet.read_bytes() == avant, "une liste d'actions se fait en entier ou pas du tout"
