@@ -2,6 +2,7 @@
 
 use crate::etat::{Etat, Glisse, Prise, nom};
 use crate::icones as ic;
+use crate::motion::nom_calque;
 use crate::theme::{Theme, appuyable, bouton, mot, temps};
 use projet::{Action, Genre, Id, Images, Piste, StyleTitre};
 use rune::{Cursor, Cx, Drag, El, Phase, Shape, SurfaceFit, Tx, WheelEvent, col, el, icon, row, spacer};
@@ -22,6 +23,10 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let titres = lignes(p.titres.iter().map(|t| (t.id, t.debut, t.duree)));
     let son = |piste| lignes(p.musiques.iter().filter(|m| m.piste == piste).map(|m| (m.id, m.debut, m.duree)));
     let (sons, musique) = (son(Piste::Sons), son(Piste::Musique));
+    let scenes = lignes(p.scenes.iter().map(|x| {
+        let (d, l) = p.bornes(x.id);
+        (x.id, d, l)
+    }));
 
     // Petit écran : les pistes laissent plus de place à l'image.
     let petit = cx.window_size().1 < 640.0;
@@ -29,6 +34,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let (hv, hs) = if petit { (50.0, 32.0) } else { (66.0, 40.0) };
     let pistes = [
         (Piste::Titres, "Titres", 34.0, th.titre, &ic::TEXTE, titres.1),
+        (Piste::Motion, "Motion", 34.0, th.motion, &ic::ANIMATION, scenes.1),
         (Piste::Video, "Vidéo", hv, th.encre, &ic::FILM, 1),
         (Piste::Sons, "Sons", hs, th.son, &ic::SON, sons.1),
         (Piste::Musique, "Musique", hs, th.musique, &ic::MUSIQUE, musique.1),
@@ -51,6 +57,14 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
                 let t = p.titres.iter().find(|t| t.id == *id).expect("vient du film");
                 let (d, l) = s.place(t.id, t.debut, t.duree);
                 clip(s, t.id, d, l, place(*r), couleur, th.sur_titre, &t.texte, None)
+                }));
+            }
+            Piste::Motion => {
+                ids.extend(scenes.0.iter().map(|x| x.0));
+                clips.extend(scenes.0.iter().map(|(id, r)| {
+                    let (debut, duree) = p.bornes(*id);
+                    let (d, l) = s.place(*id, debut, duree);
+                    clip(s, *id, d, l, place(*r), couleur, th.noir, &nom_scene(s, *id), None)
                 }));
             }
             Piste::Video => {
@@ -126,12 +140,20 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         .w_full()
         .shrink_by(0.0)
         .fill(th.timeline)
-        .child(outils(s))
+        .child(outils(s, cx.window_size().0 >= 1100.0))
         .child(row().w_full().px(12.0).pb(12.0).gap(ECART).child(noms.shrink_by(0.0)).child(zone))
 }
 
 fn cle(id: Id) -> String {
     format!("clip/{id}")
+}
+
+/// « Scène 2 : Bonjour » : son rang et son premier texte.
+pub fn nom_scene(s: &Etat, id: Id) -> String {
+    let p = s.projet();
+    let rang = p.scenes.iter().position(|x| x.id == id).map_or(0, |i| i + 1);
+    let texte = p.calques.iter().find(|c| c.scene == id && !c.texte.trim().is_empty());
+    texte.map_or_else(|| format!("Scène {rang}"), |c| format!("Scène {rang} : {}", nom_calque(c)))
 }
 
 /// Début de la partie utilisée, en suivant le bord gauche qu'on tire.
@@ -166,7 +188,7 @@ fn ranger(v: &[(Images, Images)]) -> Vec<usize> {
         .collect()
 }
 
-fn outils(s: &Etat) -> El {
+fn outils(s: &Etat, large: bool) -> El {
     let th = &s.theme;
     let vide = s.projet().duree() == 0;
     row()
@@ -177,10 +199,12 @@ fn outils(s: &Etat) -> El {
         .items_center()
         .child(bouton("outil/couper", Some(&ic::CISEAUX), "Couper ici").actif(!vide).el(th, |s: &mut Etat| s.couper()))
         .child(bouton("outil/supprimer", Some(&ic::CORBEILLE), "Supprimer").actif(s.choix.is_some()).el(th, |s: &mut Etat| s.supprimer()))
+        .child(bouton("outil/dupliquer", Some(&ic::COPIER), "Dupliquer").actif(s.choix.is_some()).el(th, |s: &mut Etat| s.dupliquer()))
         .child(bouton("outil/titre", Some(&ic::TEXTE), "Ajouter un titre").actif(!vide).el(th, |s: &mut Etat| s.ajouter_titre(StyleTitre::Simple)))
         .child(spacer())
         .child(
-            bouton("outil/aimant", Some(&ic::AIMANT), if s.aimant { "Aimant activé" } else { "Aimant coupé" })
+            bouton("outil/aimant", Some(&ic::AIMANT), if !large { "" } else if s.aimant { "Aimant activé" } else { "Aimant coupé" })
+                .aide("Aimant : coller aux bords des autres morceaux")
                 .el(th, |s: &mut Etat| s.aimant = !s.aimant)
                 .checked(s.aimant),
         )
@@ -192,7 +216,7 @@ fn outils(s: &Etat) -> El {
 fn entete(s: &Etat, piste: Piste, titre: &'static str, icone: &'static rune::Icon, h: f32) -> El {
     let th = &s.theme;
     let active = s.projet().active(piste);
-    let visuel = matches!(piste, Piste::Titres | Piste::Video);
+    let visuel = matches!(piste, Piste::Titres | Piste::Motion | Piste::Video);
     let (i, aide) = match (visuel, active) {
         (true, true) => (&ic::OEIL, format!("Cacher la piste {titre}")),
         (true, false) => (&ic::OEIL_BARRE, format!("Montrer la piste {titre}")),
@@ -227,7 +251,7 @@ pub fn regle(s: &Etat) -> El {
     let nombre = (s.largeur.get() / (pas as f32 * s.echelle)) as Images + 2;
     el().absolute(0.0, 0.0).w_full().h(REGLE).children((premier..premier + nombre).map(|i| {
         let t = i * pas;
-        row().absolute(s.x(t), 0.0).h(REGLE).gap(5.0).items_center()
+        row().absolute(s.x(t + s.limites().0), 0.0).h(REGLE).gap(5.0).items_center()
             .child(el().size(1.0, 12.0).fill(th.attenue))
             .child(mot(temps(t, false), 13.0, 500.0, th.attenue))
     }))
@@ -270,7 +294,11 @@ pub fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), 
         };
         e = e.child(el().absolute(0.0, 0.0).size((l - 1.0).max(2.0), h - 2.0).border(3.0, th.cadre));
         if l > 30.0 {
-            e = e.child(bord("gauche", Prise::Gauche).absolute(0.0, 0.0)).child(bord("droite", Prise::Droite).absolute(l - 11.0, 0.0));
+            // Une scène commence avec ses calques : on la déplace, on ne rogne que sa fin.
+            if !s.projet().scenes.iter().any(|x| x.id == id) {
+                e = e.child(bord("gauche", Prise::Gauche).absolute(0.0, 0.0));
+            }
+            e = e.child(bord("droite", Prise::Droite).absolute(l - 11.0, 0.0));
         }
     }
     e
@@ -278,6 +306,8 @@ pub fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), 
 
 fn glisser(s: &mut Etat, d: &mut Drag, _: &mut Tx, id: Id, prise: Prise) {
     match d.phase {
+        // Un double-clic ouvre la scène dans la page Motion.
+        Phase::Down if d.clicks == 2 && s.projet().scenes.iter().any(|x| x.id == id) => s.ouvrir_scene(id),
         Phase::Down => {
             s.choisir(Some(id));
             s.glisse = Some(Glisse { id, prise, ecart: 0 });

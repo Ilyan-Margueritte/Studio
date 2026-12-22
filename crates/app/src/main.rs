@@ -2,6 +2,7 @@
 //! `studio --essai 15 --rapport r.json a.mp4 b.mp4` lit les clips à la suite, écrit les mesures, quitte.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod accueil;
 mod demo;
 mod dossier;
 mod ecoute;
@@ -17,7 +18,7 @@ mod vue;
 
 use etat::{Etat, Page};
 use mesures::Compteurs;
-use projet::{Action, Format, Forme, Historique, Modele, Projet, StyleTitre};
+use projet::{Action, Effet, Format, Forme, Historique, Moment, Projet, StyleTitre};
 use rune::{App, AppSpec, CpuFirst, Key, KeyEvent, QuitResponse, Tx};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -46,9 +47,9 @@ fn film_d_essai(fichiers: &[PathBuf]) -> Result<Projet, Box<dyn std::error::Erro
         p.appliquer(film::importer(f)?)?;
     }
     let duree = p.duree();
-    let fond = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Carre })?.expect("un calque est créé");
-    p.appliquer(Action::AnimerCalque { id: fond, modele: Modele::Tourne })?;
-    p.appliquer(Action::AnimerCalque { id: fond, modele: Modele::Grossit })?;
+    let fond = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Carre, scene: None, media: None })?.expect("un calque est créé");
+    p.appliquer(Action::AnimerCalque { id: fond, moment: Moment::Entree, effet: Some(Effet::Tourne), duree: None })?;
+    p.appliquer(Action::AnimerCalque { id: fond, moment: Moment::Continu, effet: Some(Effet::ZoomLent), duree: None })?;
     for debut in (0..duree).step_by(120) {
         p.appliquer(Action::AjouterTitre { debut, texte: "Un titre animé".into(), style: StyleTitre::Grand })?;
     }
@@ -56,7 +57,7 @@ fn film_d_essai(fichiers: &[PathBuf]) -> Result<Projet, Box<dyn std::error::Erro
 }
 
 fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.fenetre.is_some() {
+    if s.fenetre.is_some() || s.accueil {
         return false;
     }
     let pas = if e.mods.shift { 30 } else { 1 };
@@ -64,6 +65,8 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
         _ if e.is_command('z') && e.mods.shift => s.retablir(),
         _ if e.is_command('z') => s.annuler(),
         _ if e.is_command('y') => s.retablir(),
+        _ if e.is_command('d') => s.dupliquer(),
+        _ if e.is_command('i') && s.page == Page::Motion => s.demander_fichiers(projet::Piste::Motion, tx),
         _ if e.is_command('i') => s.demander_fichiers(projet::Piste::Video, tx),
         Key::Text(t) if t == " " => s.jouer(!s.joue),
         // Sur la page Motion, rien ne doit toucher à un clip qu'on ne voit pas.

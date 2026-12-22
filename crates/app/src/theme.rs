@@ -25,6 +25,7 @@ pub struct Theme {
     pub ecran: Color,
     pub son: Color,
     pub musique: Color,
+    pub motion: Color,
     pub exporter: Color,
     pub noir: Color,
     pub focus: Color,
@@ -63,6 +64,7 @@ impl Theme {
             ecran: v(0x121317, 0xbcc4cf),
             son: c(0x18a877),
             musique: c(0xf9c80e),
+            motion: c(0xf49ac1),
             exporter: c(0xf2542d),
             noir: c(0x17181c),
             focus: c(0x1e8bff),
@@ -150,14 +152,44 @@ pub struct Curseur<'a> {
     pub valeur: f32,
     pub min: f32,
     pub max: f32,
-    /// Montre des degrés plutôt qu'un pourcentage.
-    pub degres: bool,
+    pub unite: Unite,
+    /// Valeur normale : un clic sur la valeur y revient.
+    pub repos: Option<f32>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Unite {
+    Pourcent,
+    /// S'arrête tout seul sur 0, 45, 90…
+    Degres,
+    Secondes,
+}
+
+/// Colle à un angle droit ou à sa moitié quand on en est tout près.
+pub fn aimanter(degres: f64) -> f64 {
+    let rond = (degres / 45.0).round() * 45.0;
+    if (degres - rond).abs() <= 5.0 { rond } else { degres }
 }
 
 impl Curseur<'_> {
-    pub fn el<S: 'static>(self, th: &Theme, large: f32, change: impl Fn(&mut S, f32, bool) + 'static) -> El {
+    pub fn el<S: 'static>(self, th: &Theme, large: f32, change: impl Fn(&mut S, f32, bool) + Clone + 'static) -> El {
         const POIGNEE: f32 = 16.0;
-        let (pas, pourcent) = if self.degres { (1.0, format!("{:.0}°", self.valeur)) } else { (0.01, format!("{:.0} %", self.valeur * 100.0)) };
+        let (pas, texte) = match self.unite {
+            Unite::Pourcent => (0.01, format!("{:.0} %", self.valeur * 100.0)),
+            Unite::Degres => (1.0, format!("{:.0}°", self.valeur)),
+            Unite::Secondes => (0.1, format!("{:.1} s", self.valeur)),
+        };
+        let revenir = self.repos.filter(|r| (r - self.valeur).abs() > pas / 2.0);
+        let valeur = match revenir {
+            None => mot(texte.clone(), 15.0, 700.0, th.encre),
+            Some(repos) => {
+                let change = change.clone();
+                let e = row().h(24.0).px(6.0).gap(5.0).items_center().fill(th.bouton)
+                    .child(icon(&crate::icones::ANNULER, 14.0).color(th.encre)).child(mot(texte.clone(), 15.0, 700.0, th.encre));
+                appuyable(e, &format!("{}/repos", self.cle), &format!("Remettre {} comme au départ", self.nom), true, th, move |s: &mut S| change(s, repos, true))
+            }
+        };
+        let degres = self.unite == Unite::Degres;
         let part = ((self.valeur - self.min) / (self.max - self.min)).clamp(0.0, 1.0);
         let dessin = el()
             .size(large, 24.0)
@@ -166,18 +198,18 @@ impl Curseur<'_> {
         let curseur = headless::Slider::new(self.cle, self.valeur)
             .range(self.min..=self.max)
             .step(pas)
-            .keyboard_step(pas * 5.0)
+            .keyboard_step(if degres { 15.0 } else { pas * 5.0 })
             .knob_size(POIGNEE)
             .label(self.nom)
-            .value_text(pourcent.clone())
-            .on_change(change)
+            .value_text(texte)
+            .on_change(move |s: &mut S, v: f32, fini: bool| change(s, if degres { aimanter(f64::from(v)) as f32 } else { v }, fini))
             .content(dessin)
             .build()
             .focus_ring(3.0, 2.0, th.focus);
         col().w(large).gap(2.0).child(
-            row().w(large).justify_between()
+            row().w(large).h(24.0).items_center().justify_between()
                 .child(mot(self.nom, 15.0, 600.0, th.encre))
-                .child(mot(pourcent, 15.0, 700.0, th.encre)),
+                .child(valeur),
         ).child(curseur)
     }
 }
@@ -191,6 +223,11 @@ pub fn temps(images: u32, precis: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn la_rotation_colle_aux_angles_ronds() {
+        assert_eq!([3.0, -4.0, 12.0, 47.0, 176.0, -91.0].map(super::aimanter), [0.0, 0.0, 12.0, 45.0, 180.0, -90.0]);
+    }
+
     #[test]
     fn temps() {
         assert_eq!(super::temps(30 * 83 + 15, true), "01:23:15");

@@ -26,6 +26,7 @@ Jost (embarquée, SIL OFL), chiffres à largeur fixe. Titres 19/800, onglets 18/
 | ligne | `#3b3f49` | `#cbd2db` |
 | choisi / action | `#f9c80e` sur `#17181c` | `#17181c` sur `#ffffff` |
 | titres | `#4b7bff` | `#1e50d8` |
+| scènes Motion | `#f49ac1` | `#f49ac1` |
 | tête de lecture | `#ffffff` | `#e0102f` |
 | autour de l'image | `#121317` | `#bcc4cf` |
 
@@ -36,14 +37,19 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - En-tête 54 px. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
 - Timeline en bas : outils 46 px, règle 24 px, en-têtes de piste 172 px. Pistes : Titres 34, Vidéo 66 (vignettes), Sons 40 et Musique 40 (forme du son).
 
+## Accueil
+- Premier écran. Gauche, 320 : le format, puis deux grands blocs de 116 de haut, Montage (vert) et Motion (rose).
+- Droite : les films en tuiles de 232, une vraie image du film, son nom, sa durée.
+
 ## Page Motion
-- Deux onglets dans l'en-tête, Montage et Motion ; l'onglet ouvert est jaune.
-- Gauche : ajouter (Texte, Rond, Carré, Fond), puis les animations en tuiles de couleur 120 x 58 avec un petit dessin.
-- Droite : réglages du calque choisi. Chaque curseur a son losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
-- Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. À droite, la courbe du losange choisi.
+- Une scène à la fois : règle à zéro, lecture limitée à la scène. « Film derrière » montre ou cache le montage dessous.
+- Dans le montage, une scène est un bloc rose sur la piste Motion. Double-clic : elle s'ouvre.
+- Gauche : ajouter (Texte, Photo, Fond, formes), puis les animations du calque choisi en trois onglets, Entrée, Sortie, En continu. Tuiles de 120 x 60 : trois instants de l'effet, calculés par le vrai moteur. L'effet en place est jaune.
+- Droite : réglages. Un clic sur une valeur changée la remet comme au départ. Losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
+- Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. Un trait de 5 en bas d'une barre montre l'entrée et la sortie. À droite, la courbe du losange choisi, à tirer par ses deux carrés.
 - Losanges : `Shape` à plat de 14 points, blancs ; orange `#f2542d` quand il est choisi. Jamais un carré tourné.
-- Cadre de sélection sur l'image : trait de 2 bleu `#1e8bff`, poignées blanches de 10.
-- Sous 1000 points de large, Annuler, Refaire et Lire perdent leur texte ; « Enregistré » et la durée totale disparaissent.
+- Sur l'image : trait de 2 bleu `#1e8bff`, huit poignées blanches de 12, une poignée ronde pour tourner. La rotation colle à 0, 45, 90°. Un trait rose apparaît quand le calque est au milieu, et trace son chemin.
+- Sous 1000 points de large, Accueil, Annuler, Refaire et Lire perdent leur texte ; « Enregistré » et la durée totale disparaissent.
 
 ## Écouter les vidéos
 - Onglet Titres : « Sous-titres automatiques » et « Régler l'écoute » avant les modèles. Pendant l'écoute, une phrase et « Arrêter l'écoute » les remplacent.

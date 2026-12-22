@@ -3,7 +3,7 @@
 use crate::dossier;
 use film::Suivi;
 use parole::Phrase;
-use projet::{Action, Genre, Id, Projet};
+use projet::{Action, Genre, Id, Images, Projet};
 use rune::Waker;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -19,6 +19,8 @@ pub enum Demande {
     Importer(PathBuf),
     /// Vignettes, forme du son et copie légère d'un fichier du film.
     Preparer(PathBuf, Genre, bool),
+    /// Petite image d'un film enregistré, pour l'accueil.
+    Miniature(String),
 }
 
 pub enum Fait {
@@ -26,6 +28,8 @@ pub enum Fait {
     Vignettes(PathBuf, Vec<Vec<u8>>),
     Volumes(PathBuf, Vec<f32>),
     Copie(PathBuf, PathBuf),
+    /// Nom du film, sa durée, taille et points de l'image.
+    Miniature(String, Images, (u32, u32), Vec<u8>),
     Exporte(PathBuf, Result<bool, String>),
     MiseAJour(maj::Prete),
     Demande(partage::Demande),
@@ -65,6 +69,14 @@ impl Travaux {
                         Demande::Importer(f) => {
                             let r = film::importer(&f).map_err(|e| e.to_string());
                             dire(Fait::Importe(f, r));
+                        }
+                        Demande::Miniature(nom) => {
+                            // Un film abîmé garde une tuile vide : l'erreur est dite quand on l'ouvre.
+                            let Ok(p) = dossier::ouvrir(&nom) else { continue };
+                            let (l, h) = p.format.taille_apercu();
+                            let taille = (l / 4, h / 4);
+                            let rgba = film::Apercu::nouveau(taille).image(&p, &film::origine(), p.duree() / 3);
+                            dire(Fait::Miniature(nom, p.duree(), taille, rgba));
                         }
                         Demande::Preparer(f, genre, a_du_son) => {
                             if genre == Genre::Video {

@@ -2,11 +2,12 @@
 
 use crate::mesures::Compteurs;
 use audio::{Horloge, Sortie};
-use film::{Images, Ou, Son};
+use film::{Apercu, Images, Ou, Son};
 use projet::{IMAGES_PAR_SECONDE, Projet};
 use rune::{Pixels, Waker};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 /// Détruire la lecture l'arrête, sans attendre : l'interface ne se fige jamais.
@@ -18,9 +19,7 @@ pub struct Lecture {
 }
 
 impl Lecture {
-    /// `jouer` à `false` montre seulement l'image `depart`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn lancer(projet: Arc<Projet>, ou: Ou, depart: u32, jouer: bool, image: Pixels, c: Arc<Compteurs>, reveil: Waker) -> Self {
+    pub fn lancer(projet: Arc<Projet>, ou: Ou, depart: u32, image: Pixels, c: Arc<Compteurs>, reveil: Waker) -> Self {
         let l = Self {
             arret: Arc::default(),
             position: Arc::new(AtomicU32::new(depart)),
@@ -28,7 +27,7 @@ impl Lecture {
         };
         let (arret, position, finie) = (l.arret.clone(), l.position.clone(), l.finie.clone());
         std::thread::spawn(move || {
-            lire(projet, ou, depart, jouer, &image, &c, &arret, &position, &reveil);
+            lire(projet, ou, depart, &image, &c, &arret, &position, &reveil);
             finie.store(true, Ordering::Relaxed);
             reveil();
         });
@@ -48,6 +47,54 @@ impl Lecture {
 impl Drop for Lecture {
     fn drop(&mut self) {
         self.arret.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Montre une image du film quand la lecture est arrêtée. Garde son moteur d'une fois sur l'autre.
+pub struct Fixe {
+    demandes: Sender<(Arc<Projet>, Ou, u32)>,
+    /// Pendant la lecture, une réponse en retard n'est pas montrée.
+    muet: Arc<AtomicBool>,
+}
+
+impl Fixe {
+    pub fn demarrer(image: Pixels, c: Arc<Compteurs>, reveil: Waker) -> Self {
+        let (demandes, recues) = channel::<(Arc<Projet>, Ou, u32)>();
+        let muet = Arc::new(AtomicBool::new(false));
+        let tais = muet.clone();
+        std::thread::spawn(move || {
+            let mut apercu: Option<Apercu> = None;
+            while let Ok(mut d) = recues.recv() {
+                // Seule la plus récente compte.
+                while let Ok(plus_recente) = recues.try_recv() {
+                    d = plus_recente;
+                }
+                let (projet, ou, n) = d;
+                let debut = Instant::now();
+                let taille = projet.format.taille_apercu();
+                if apercu.as_ref().is_none_or(|a| a.taille() != taille) {
+                    apercu = Some(Apercu::nouveau(taille));
+                }
+                let Some(a) = &mut apercu else { continue };
+                let rgba = a.image(&projet, &ou, n);
+                c.redessinee(debut.elapsed());
+                if !tais.load(Ordering::Relaxed) {
+                    image.set(taille.0, taille.1, rgba);
+                    reveil();
+                }
+            }
+        });
+        Self { demandes, muet }
+    }
+
+    pub fn montrer(&self, projet: Arc<Projet>, ou: Ou, n: u32) {
+        self.muet.store(false, Ordering::Relaxed);
+        let _ = self.demandes.send((projet, ou, n));
+    }
+
+    /// La lecture prend la main.
+    pub fn taire(&self) {
+        self.muet.store(true, Ordering::Relaxed);
     }
 }
 
@@ -71,7 +118,6 @@ fn lire(
     projet: Arc<Projet>,
     ou: Ou,
     depart: u32,
-    jouer: bool,
     image: &Pixels,
     c: &Compteurs,
     arret: &AtomicBool,
@@ -85,12 +131,6 @@ fn lire(
     let mut prochaine = images.suivante();
     let mut ouverture = debut.elapsed();
     let stop = || arret.load(Ordering::Relaxed);
-    if !jouer {
-        if let Some((_, rgba)) = prochaine.filter(|_| !stop()) {
-            image.set(taille.0, taille.1, rgba);
-        }
-        return;
-    }
     if stop() {
         return;
     }

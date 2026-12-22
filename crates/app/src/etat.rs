@@ -1,7 +1,7 @@
 //! L'état de l'interface et tout ce que les boutons font. Le film ne change que par des actions.
 
 use crate::dossier;
-use crate::lecture::Lecture;
+use crate::lecture::{Fixe, Lecture};
 use crate::mesures::{Charge, Compteurs};
 use crate::theme::{Theme, temps};
 use crate::travaux::{Demande, Fait, Travaux};
@@ -40,7 +40,8 @@ pub enum Fenetre {
     /// Export en cours.
     EnCours,
     Fini(PathBuf),
-    Films,
+    /// Changer le nom du film.
+    Renommer,
     Aide,
     /// Qui écoute les vidéos pour les sous-titres.
     Parole,
@@ -68,7 +69,26 @@ pub struct Fichier {
     pub copie: bool,
 }
 
+/// Un film montré sur l'accueil.
+pub struct Miniature {
+    pub image: Pixels,
+    pub duree: Images,
+}
+
 pub struct Etat {
+    /// L'écran d'accueil est affiché : aucun film n'est ouvert.
+    pub accueil: bool,
+    pub films: Vec<String>,
+    pub miniatures: HashMap<String, Miniature>,
+    /// Format choisi pour le prochain film.
+    pub format_neuf: Format,
+    /// Scène ouverte dans la page Motion.
+    pub scene: Option<Id>,
+    /// La page Motion montre aussi le film sous la scène.
+    pub derriere: bool,
+    fixe: Option<Fixe>,
+    /// Où revenir quand l'animation revue est finie.
+    retour: Option<Images>,
     pub film: Historique,
     pub nom: String,
     /// Tant qu'il est là, les autres programmes passent par Studio pour changer ce film.
@@ -130,6 +150,14 @@ pub struct Etat {
 impl Etat {
     pub fn nouveau(compteurs: Arc<Compteurs>) -> Self {
         Self {
+            accueil: false,
+            films: vec![],
+            miniatures: HashMap::new(),
+            format_neuf: Format::Paysage,
+            scene: None,
+            derriere: true,
+            fixe: None,
+            retour: None,
             film: Historique::nouveau(Projet::nouveau(Format::Paysage)),
             nom: "Film 1".into(),
             verrou: None,
@@ -180,27 +208,74 @@ impl Etat {
     /// La fenêtre est prête : lance le travail de fond et reprend le dernier film.
     pub fn demarrer(&mut self, reveil: Waker) {
         self.reveil = reveil.clone();
-        self.travaux = Some(Travaux::demarrer(reveil));
+        self.travaux = Some(Travaux::demarrer(reveil.clone()));
+        self.fixe = Some(Fixe::demarrer(self.image.clone(), self.compteurs.clone(), reveil));
         if self.essai.is_some() {
             self.preparer_fichiers();
             self.voir_tout();
             self.jouer(true);
             return;
         }
-        // Jamais le nom d'un film existant : s'il est abîmé, on n'écrit pas par-dessus.
-        self.nom = dossier::nom_libre();
         // Les mises à jour ne remplacent que la version Windows du zip.
         if cfg!(windows)
             && let Some(t) = &self.travaux
         {
             t.chercher_maj();
         }
-        if let Some(nom) = dossier::films().into_iter().next() {
-            self.ouvrir(&nom);
+        self.aller_a_l_accueil();
+    }
+
+    /// Ferme le film et montre la liste.
+    pub fn aller_a_l_accueil(&mut self) {
+        if !self.enregistrer() {
+            return;
         }
-        if self.verrou.is_none() {
-            self.verrouiller();
+        self.jouer(false);
+        self.verrou = None;
+        if let Some(t) = &self.travaux {
+            t.surveiller(None);
         }
+        (self.accueil, self.fenetre, self.choix) = (true, None, None);
+        self.films = dossier::films();
+        if let Some(t) = &self.travaux {
+            for n in &self.films {
+                t.demander(Demande::Miniature(n.clone()));
+            }
+        }
+    }
+
+    /// Change le nom du film ouvert. Jamais par-dessus un autre.
+    pub fn renommer(&mut self) {
+        let neuf = self.texte.text.trim().to_owned();
+        if neuf == self.nom {
+            self.fenetre = None;
+            return;
+        }
+        // Ces signes sont interdits dans un nom de fichier sous Windows.
+        let interdit = |c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c);
+        if neuf.is_empty() || neuf.chars().count() > 80 || neuf.contains(interdit) || neuf.ends_with('.') {
+            return self.dire("Choisissez un nom simple, sans / \\ : * ? \" < > |");
+        }
+        if dossier::chemin(&neuf).exists() {
+            return self.dire("Un autre film porte déjà ce nom.");
+        }
+        self.a_enregistrer = true;
+        if !self.enregistrer() {
+            return;
+        }
+        let avant = dossier::chemin(&self.nom);
+        self.verrou = None;
+        match std::fs::rename(&avant, dossier::chemin(&neuf)) {
+            Ok(()) => {
+                let _ = std::fs::remove_file(avant.with_extension("verrou"));
+                (self.nom, self.fenetre, self.message) = (neuf, None, None);
+            }
+            Err(e) => {
+                dossier::noter(&format!("film non renommé : {e}"));
+                self.dire("Le film n'a pas pu changer de nom. Essayez-en un autre.");
+            }
+        }
+        self.verrouiller();
     }
 
     pub fn projet(&self) -> &Projet {
@@ -217,30 +292,40 @@ impl Etat {
         // Le verrou d'abord : personne ne change le film entre la lecture et l'ouverture.
         self.verrouiller();
         match dossier::ouvrir(nom) {
-            Ok(p) => self.remplacer(p),
+            Ok(p) => {
+                self.page = if p.clips.is_empty() && !p.calques.is_empty() { Page::Motion } else { Page::Montage };
+                self.remplacer(p);
+            }
             Err(e) => {
                 dossier::noter(&format!("film illisible : {e}"));
                 self.dire(e);
                 self.nom = avant;
-                self.verrouiller();
+                self.verrou = None;
+                if !self.accueil {
+                    self.verrouiller();
+                } else if let Some(t) = &self.travaux {
+                    t.surveiller(None);
+                }
             }
         }
     }
 
-    pub fn nouveau_film(&mut self) {
+    pub fn nouveau_film(&mut self, format: Format, page: Page) {
         if !self.enregistrer() {
             return;
         }
         self.nom = dossier::nom_libre();
         self.verrouiller();
-        self.remplacer(Projet::nouveau(Format::Paysage));
+        self.page = page;
+        self.remplacer(Projet::nouveau(format));
     }
 
     fn remplacer(&mut self, p: Projet) {
         self.jouer(false);
         self.film = Historique::nouveau(p);
-        (self.choix, self.position, self.fenetre) = (None, 0, None);
+        (self.choix, self.position, self.fenetre, self.accueil) = (None, 0, None, false);
         self.motion = Default::default();
+        self.scene = self.projet().scenes.first().map(|s| s.id);
         self.preparer_fichiers();
         self.voir_tout();
         self.montrer();
@@ -347,7 +432,11 @@ impl Etat {
     fn film_change(&mut self) {
         self.a_enregistrer = true;
         self.enregistrer_a = None;
-        self.position = self.position.min(self.projet().duree());
+        if self.scene.is_some_and(|x| !self.existe(x)) {
+            self.scene = self.projet().scene_a(self.position).or(self.projet().scenes.last().map(|s| s.id));
+        }
+        let (debut, fin) = self.limites();
+        self.position = self.position.clamp(debut, fin.max(debut));
         if self.choix.is_some_and(|c| !self.existe(c)) {
             self.choix = None;
         }
@@ -360,7 +449,7 @@ impl Etat {
 
     fn existe(&self, id: Id) -> bool {
         let p = self.projet();
-        p.clips.iter().any(|c| c.id == id) || p.titres.iter().any(|t| t.id == id) || p.musiques.iter().any(|m| m.id == id) || p.calques.iter().any(|c| c.id == id)
+        p.clips.iter().any(|c| c.id == id) || p.titres.iter().any(|t| t.id == id) || p.musiques.iter().any(|m| m.id == id) || p.calques.iter().any(|c| c.id == id) || p.scenes.iter().any(|s| s.id == id)
     }
 
     pub fn annuler(&mut self) {
@@ -387,14 +476,15 @@ impl Etat {
     /// Joue le titre choisi depuis son début, le temps de voir son animation.
     pub fn montrer_titre(&mut self) {
         if let Some((debut, duree)) = self.titre_choisi().map(|t| (t.debut, t.duree)) {
-            self.revoir(debut, duree);
+            self.revoir(debut, duree.min(crate::vue::REVOIR), self.position);
         }
     }
 
-    pub fn revoir(&mut self, debut: Images, duree: Images) {
+    /// Joue ce morceau, puis revient à `retour`.
+    pub fn revoir(&mut self, debut: Images, duree: Images, retour: Images) {
         self.position = debut;
         self.jouer(true);
-        self.fin_revue = Some(debut + duree.min(crate::vue::REVOIR));
+        (self.fin_revue, self.retour) = (Some(debut + duree), Some(retour));
     }
 
     /// Tout ce qui précède est déjà à l'écran et enregistré : sert aux captures.
@@ -437,6 +527,12 @@ impl Etat {
         }
     }
 
+    pub fn dupliquer(&mut self) {
+        let Some(id) = self.choix else { return };
+        let neuf = self.agir(Action::Dupliquer { id });
+        self.choisir(neuf);
+    }
+
     pub fn ajouter_titre(&mut self, style: StyleTitre) {
         if self.projet().duree() == 0 {
             return self.dire("Importez d'abord une vidéo ou une image.");
@@ -452,12 +548,13 @@ impl Etat {
 
     pub fn demander_fichiers(&mut self, piste: Piste, tx: &mut Tx) {
         let ext = |v: &[&str]| v.iter().map(|e| (*e).to_owned()).collect::<Vec<_>>();
+        let photos = ext(&["png", "jpg", "jpeg", "webp", "bmp"]);
         let sons = ext(&["mp3", "wav", "m4a", "aac", "ogg", "flac", "wma"]);
         let images = ext(&["mp4", "mov", "mkv", "avi", "webm", "m4v", "wmv", "png", "jpg", "jpeg", "webp", "bmp", "gif"]);
-        let filtres = if piste == Piste::Video {
-            vec![("Vidéos, images et sons".to_owned(), [images, sons].concat())]
-        } else {
-            vec![("Sons".to_owned(), sons)]
+        let filtres = match piste {
+            Piste::Video => vec![("Vidéos, images et sons".to_owned(), [images, sons].concat())],
+            Piste::Motion => vec![("Photos".to_owned(), photos)],
+            _ => vec![("Sons".to_owned(), sons)],
         };
         self.piste_du_son = if piste == Piste::Sons { Piste::Sons } else { Piste::Musique };
         let o = FileDialogOptions { title: "Importer".into(), filters: filtres, ..Default::default() };
@@ -472,6 +569,9 @@ impl Etat {
     }
 
     pub fn importer(&mut self, fichiers: &[PathBuf]) {
+        if self.accueil {
+            self.nouveau_film(self.format_neuf, Page::Montage);
+        }
         let Some(t) = &self.travaux else { return };
         for f in fichiers {
             t.demander(Demande::Importer(f.clone()));
@@ -509,8 +609,20 @@ impl Etat {
                 {
                     *bruitage = Some(self.position);
                 }
+                // Sur la page Motion, une photo devient un calque.
+                let mut dans_un_calque = false;
+                if let Action::Importer { calque, genre: Genre::Image, .. } = &mut a
+                    && self.page == Page::Motion
+                {
+                    (*calque, dans_un_calque) = (Some(self.position), true);
+                }
                 let id = self.agir(a);
                 self.choisir(id);
+                if dans_un_calque {
+                    self.suivre_la_scene();
+                } else if self.page == Page::Motion && id.is_some() {
+                    self.dire("Ce fichier est dans le montage. Seules les photos vont dans Motion.");
+                }
                 self.preparer_fichiers();
                 if premier {
                     self.voir_tout();
@@ -530,6 +642,9 @@ impl Etat {
             Fait::Copie(f, copie) => {
                 self.fichiers.entry(f.clone()).or_default().copie = true;
                 self.copies.lock().expect("jamais empoisonné").insert(f, copie);
+            }
+            Fait::Miniature(nom, duree, (l, h), rgba) => {
+                self.miniatures.insert(nom, Miniature { image: Pixels::from_rgba(l, h, rgba), duree });
             }
             Fait::Demande(d) => self.servir(d),
             Fait::Paroles(film, r) => self.paroles_recues(&film, r),
@@ -561,28 +676,56 @@ impl Etat {
     }
 
     pub fn jouer(&mut self, oui: bool) {
-        (self.lecture, self.fin_revue) = (None, None);
-        self.joue = oui && self.projet().duree() > 0;
+        (self.lecture, self.fin_revue, self.retour) = (None, None, None);
+        let (debut, fin) = self.limites();
+        self.joue = oui && self.projet().duree() > debut && fin > debut;
         if self.joue {
-            if self.position + 1 >= self.projet().duree() {
-                self.position = 0;
+            if self.position + 1 >= fin || self.position < debut {
+                self.position = debut;
             }
-            self.lecture = Some(self.lancer(true));
+            if let Some(f) = &self.fixe {
+                f.taire();
+            }
+            let (i, c) = (self.image.clone(), self.compteurs.clone());
+            self.lecture = Some(Lecture::lancer(self.a_l_ecran(), self.ou(), self.position, i, c, self.reveil.clone()));
+            if self.page == Page::Motion {
+                self.fin_revue = Some(fin - 1);
+            }
         }
     }
 
-    fn lancer(&self, jouer: bool) -> Lecture {
-        let (p, i, c) = (Arc::new(self.projet().clone()), self.image.clone(), self.compteurs.clone());
-        Lecture::lancer(p, self.ou(), self.position, jouer, i, c, self.reveil.clone())
+    /// Ce que l'aperçu montre : tout le film, ou la scène seule.
+    fn a_l_ecran(&self) -> Arc<Projet> {
+        let mut p = self.projet().clone();
+        if self.page == Page::Motion {
+            p.coupees.retain(|c| *c != Piste::Motion);
+            if !self.derriere {
+                p.coupees.extend([Piste::Titres, Piste::Video, Piste::Sons, Piste::Musique]);
+                p.calques.retain(|c| Some(c.scene) == self.scene);
+            }
+        }
+        Arc::new(p)
     }
 
-    fn montrer(&mut self) {
+    pub fn montrer(&mut self) {
         self.a_montrer = true;
+    }
+
+    /// Début et fin de ce que la page montre : le film, ou la scène ouverte.
+    pub fn limites(&self) -> (Images, Images) {
+        match self.scene.filter(|_| self.page == Page::Motion) {
+            Some(s) => {
+                let (d, l) = self.projet().bornes(s);
+                (d, d + l)
+            }
+            None => (0, self.projet().duree()),
+        }
     }
 
     /// Place la tête de lecture.
     pub fn aller(&mut self, image: Images) {
-        self.position = image.min(self.projet().duree().saturating_sub(1));
+        let (debut, fin) = self.limites();
+        self.position = image.clamp(debut, fin.saturating_sub(1).max(debut));
         if self.joue {
             self.jouer(true);
         } else {
@@ -593,11 +736,11 @@ impl Etat {
     // ---- timeline
 
     pub fn x(&self, t: Images) -> f32 {
-        t as f32 * self.echelle - self.defile
+        (t as f32 - self.limites().0 as f32) * self.echelle - self.defile
     }
 
     pub fn image_a(&self, x: f32) -> Images {
-        ((x + self.defile) / self.echelle).round().max(0.0) as Images
+        self.limites().0 + ((x + self.defile) / self.echelle).round().max(0.0) as Images
     }
 
     pub fn zoomer(&mut self, fois: f32) {
@@ -609,12 +752,14 @@ impl Etat {
     }
 
     pub fn faire_defiler(&mut self, points: f32) {
-        let fin = self.projet().duree() as f32 * self.echelle;
+        let (debut, fin) = self.limites();
+        let fin = (fin - debut) as f32 * self.echelle;
         self.defile = (self.defile + points).clamp(0.0, (fin - self.largeur.get() * 0.5).max(0.0));
     }
 
     pub fn voir_tout(&mut self) {
-        let duree = self.projet().duree().max(300) as f32;
+        let (debut, fin) = self.limites();
+        let duree = (fin - debut).max(if self.page == Page::Motion { 60 } else { 300 }) as f32;
         self.echelle = (self.largeur.get() * 0.92 / duree).clamp(ECHELLES.0, ECHELLES.1);
         self.defile = 0.0;
     }
@@ -637,6 +782,10 @@ impl Etat {
         p.clips_places().find(|(_, c)| c.id == id).map(|(d, c)| (d, c.duree, c.depuis, total(c.media), true))
             .or_else(|| p.titres.iter().find(|t| t.id == id).map(|t| (t.debut, t.duree, t.debut, TRES_LONG, false)))
             .or_else(|| p.calques.iter().find(|c| c.id == id).map(|c| (c.debut, c.duree, c.debut, TRES_LONG, false)))
+            .or_else(|| p.scenes.iter().find(|s| s.id == id).map(|s| {
+                let (d, l) = p.bornes(s.id);
+                (d, l, d, TRES_LONG, false)
+            }))
             .or_else(|| p.musiques.iter().find(|m| m.id == id).map(|m| (m.debut, m.duree, m.depuis, total(m.media), false)))
     }
 
@@ -649,7 +798,12 @@ impl Etat {
             let bord = i64::from(if g.prise == Prise::Droite { debut + duree } else { debut });
             let bords: &[i64] = if g.prise == Prise::Milieu { &[bord, bord + i64::from(duree)] } else { &[bord] };
             let p = self.projet();
-            let reperes = (p.clips_places().flat_map(|(d, c)| [d, d + c.duree])).chain([0, self.position]);
+            let bouts = |d: Images, l: Images| [d, d + l];
+            let sur_motion = self.page == Page::Motion;
+            let reperes = (p.clips_places().flat_map(|(d, c)| bouts(d, c.duree)))
+                .chain(p.scenes.iter().filter(|s| s.id != g.id && !sur_motion).flat_map(|s| { let (d, l) = p.bornes(s.id); bouts(d, l) }))
+                .chain(p.calques.iter().filter(|c| c.id != g.id && Some(c.scene) == self.scene && sur_motion).flat_map(|c| bouts(c.debut, c.duree)))
+                .chain([0, self.position]);
             let proche = reperes.flat_map(|r| bords.iter().map(move |b| i64::from(r) - b)).min_by_key(|x| (x - e).abs());
             if let Some(x) = proche.filter(|x| (x - e).abs() as f32 * self.echelle < AIMANT_PX) {
                 e = x;
@@ -659,7 +813,7 @@ impl Etat {
         let ecart = match g.prise {
             Prise::Milieu => e.max(-i(debut)),
             Prise::Gauche => e.clamp(-i(depuis).min(i(debut)), i(duree) - i(DUREE_MIN)),
-            Prise::Droite if self.titre_choisi().is_some() || self.calque_choisi().is_some() => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
+            Prise::Droite if total == TRES_LONG => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
             Prise::Droite => e.clamp(i(DUREE_MIN) - i(duree), (i(total) - i(depuis) - i(duree)).max(0)),
         };
         self.glisse = Some(Glisse { ecart, ..g });
@@ -686,6 +840,9 @@ impl Etat {
             return;
         }
         match g.prise {
+            _ if self.projet().scenes.iter().any(|s| s.id == id) => {
+                self.agir(if g.prise == Prise::Milieu { Action::Deplacer { id, debut } } else { Action::EtirerScene { id, duree } });
+            }
             Prise::Milieu if file => {
                 let milieu = debut + duree / 2;
                 let rang = (self.projet().clips_places()).filter(|(d, c)| c.id != id && d + c.duree / 2 < milieu).count();
@@ -780,27 +937,29 @@ impl Etat {
         {
             self.position = p;
             if self.x(p) > self.largeur.get() {
-                self.defile = p as f32 * self.echelle;
+                self.defile = (p - self.limites().0) as f32 * self.echelle;
                 change = true;
             }
             if finie || self.fin_revue.is_some_and(|f| p >= f) {
+                let retour = self.retour;
                 self.jouer(false);
+                if let Some(r) = retour {
+                    self.aller(r);
+                }
                 change = true;
             }
         }
-        if self.a_montrer && !self.joue && self.lecture.as_ref().is_none_or(Lecture::finie) {
+        if self.a_montrer && !self.joue
+            && let Some(f) = &self.fixe
+        {
             self.a_montrer = false;
-            if self.projet().duree() == 0 {
-                self.image.set(1, 1, vec![0, 0, 0, 255]);
-            } else {
-                self.position = self.position.min(self.projet().duree() - 1);
-                self.lecture = Some(self.lancer(false));
-            }
+            f.montrer(self.a_l_ecran(), self.ou(), self.position);
         }
+        let ici = self.position.saturating_sub(self.limites().0);
         let x = self.x(self.position);
         self.tete.snap([if x < -1.0 { -9999.0 } else { x }, 0.0]);
-        self.temps.set_instant(temps(self.position, true));
-        self.temps_court.set_instant(temps(self.position, false));
+        self.temps.set_instant(temps(ici, true));
+        self.temps_court.set_instant(temps(ici, false));
 
         // Une seconde sans changement, et le film est enregistré.
         if self.a_enregistrer {
@@ -870,7 +1029,11 @@ pub mod tests {
         std::fs::write(&abime, "{ coupé en plein mil").unwrap();
         let mut s = Etat::nouveau(Arc::default());
         s.demarrer(Arc::new(|| {}));
-        assert!(s.message.is_some(), "le problème est dit");
+        assert!(s.accueil && s.films == ["Film 1"]);
+        s.ouvrir("Film 1");
+        assert!(s.accueil && s.message.is_some(), "le problème est dit");
+        s.nouveau_film(Format::Paysage, Page::Montage);
+        assert!(!s.accueil && s.nom == "Film 2");
         s.agir(Action::ChangerFormat { format: Format::Portrait });
         assert!(s.enregistrer() && s.enregistre());
         assert_eq!(std::fs::read_to_string(&abime).unwrap(), "{ coupé en plein mil");
@@ -881,7 +1044,7 @@ pub mod tests {
         assert!(Verrou::prendre(&film).unwrap().is_none());
         let agent = std::thread::spawn({
             let film = film.clone();
-            move || partage::agir(&film, vec![Action::AjouterCalque { debut: 0, forme: projet::Forme::Texte }], Duration::from_secs(20))
+            move || partage::agir(&film, vec![Action::AjouterCalque { debut: 0, forme: projet::Forme::Texte, scene: None, media: None }], Duration::from_secs(20))
         });
         let demande = loop {
             match s.travaux.as_ref().unwrap().fait() {
@@ -900,10 +1063,21 @@ pub mod tests {
         std::fs::create_dir(&panne).unwrap();
         s.agir(Action::ChangerFormat { format: Format::Paysage });
         assert!(!s.enregistrer() && !s.enregistre(), "il reste à enregistrer");
-        s.nouveau_film();
+        s.nouveau_film(Format::Paysage, Page::Montage);
         assert_eq!(s.nom, "Film 2", "on ne quitte pas un film non enregistré");
         std::fs::remove_dir(&panne).unwrap();
         assert!(s.enregistrer());
+
+        // Un autre nom : jamais celui d'un autre film, ni un nom interdit.
+        for (nom, bon) in [("Film 1", false), ("a/b", false), (" ", false), ("Vacances d'été", true)] {
+            s.texte = TextEdit::new(nom.to_owned());
+            s.renommer();
+            assert_eq!(s.nom == nom, bon, "{nom}");
+        }
+        assert!(!film.exists() && dossier::ouvrir("Vacances d'été").is_ok());
+        assert!(Verrou::prendre(&dossier::chemin("Vacances d'été")).unwrap().is_none(), "toujours tenu");
+        s.aller_a_l_accueil();
+        assert!(Verrou::prendre(&dossier::chemin("Vacances d'été")).unwrap().is_some(), "rendu");
         drop(s);
         // Sous Windows, le dossier peut être lu à cet instant : il est temporaire de toute façon.
         let _ = std::fs::remove_dir_all(d);

@@ -2,8 +2,8 @@
 
 use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
-use crate::theme::{Allure, Curseur, Theme, appuyable, bouton, mot, temps};
-use crate::{dossier, ecoute, motion, timeline};
+use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, temps};
+use crate::{accueil, ecoute, motion, timeline};
 use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
@@ -15,24 +15,36 @@ pub const GAUCHE: f32 = 270.0;
 pub const DROITE: f32 = 272.0;
 /// Largeur utile d'un panneau de côté.
 pub const DEDANS: f32 = 246.0;
-const COULEURS: [([u8; 3], &str); 6] = [
+const COULEURS: [([u8; 3], &str); 12] = [
     ([255, 255, 255], "Blanc"),
     ([23, 24, 28], "Noir"),
     ([249, 200, 14], "Jaune"),
     ([242, 84, 45], "Orange"),
     ([75, 123, 255], "Bleu"),
     ([24, 168, 119], "Vert"),
+    ([239, 230, 208], "Crème"),
+    ([80, 87, 100], "Gris"),
+    ([244, 154, 193], "Rose"),
+    ([214, 40, 57], "Rouge"),
+    ([124, 77, 220], "Violet"),
+    ([31, 175, 63], "Vert vif"),
 ];
 
 pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let th = &s.theme;
-    let mut page = col().w_full().h_full().gap(4.0).fill(th.fond).child(entete(s, cx));
+    let mut page = col().w_full().h_full().gap(4.0).fill(th.fond);
+    if !s.accueil {
+        page = page.child(entete(s, cx));
+    }
     if let Some(m) = &s.message {
         page = page.child(
             row().w_full().px(12.0).py(8.0).gap(12.0).items_center().fill(th.choix).role("alert")
                 .child(mot(m.as_str(), 15.0, 600.0, th.sur_choix).wrap().grow(1.0).min_w(0.0))
                 .child(bouton("message/fermer", None, "D'accord").el(th, |s: &mut Etat| s.message = None)),
         );
+    }
+    if s.accueil {
+        return headless::root(accueil::vue(s, page), vec![]);
     }
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
         .child(if s.page == Page::Motion { motion::gauche(s) } else { gauche(s) })
@@ -62,7 +74,12 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
         .gap(8.0)
         .items_center()
         .fill(th.panneau)
-        .child(bouton("entete/films", Some(&ic::BAS), &s.nom).aide("Ouvrir ou créer un film").el(th, |s: &mut Etat| s.fenetre = Some(Fenetre::Films)))
+        .child(bouton("entete/accueil", Some(&ic::ACCUEIL), if large { "Accueil" } else { "" }).aide("Revenir à la liste des films").el(th, |s: &mut Etat| s.aller_a_l_accueil()))
+        .child(bouton("entete/nom", None, &s.nom).aide("Changer le nom du film").el(th, |s: &mut Etat| {
+            s.texte = rune::TextEdit::new(s.nom.clone());
+            s.texte.focused = true;
+            (s.choix, s.fenetre) = (None, Some(Fenetre::Renommer));
+        }).max_w(200.0).clip_soft(0.0))
         .children(large.then(|| mot(if s.enregistre() { "Enregistré" } else { "Enregistrement…" }, 14.0, 500.0, th.attenue)))
         .child(spacer())
         .child(row().child(onglet(Page::Montage, "Montage", &ic::FILM)).child(onglet(Page::Motion, "Motion", &ic::ANIMATION)))
@@ -186,7 +203,8 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let duree = s.projet().duree();
     let vide = duree == 0;
     let zone = col().key("ecran/zone").w_full().grow(1.0).min_h(0.0).center().fill(th.ecran);
-    let zone = if vide && s.page == Page::Motion {
+    let scene_vide = s.page == Page::Motion && !s.projet().calques.iter().any(|c| Some(c.scene) == s.scene);
+    let zone = if scene_vide && vide {
         zone.gap(14.0)
             .child(mot("Créez un dessin animé", 24.0, 800.0, th.encre))
             .child(mot("Ajoutez un fond, une forme ou un texte avec les boutons de gauche.", 16.0, 500.0, th.attenue))
@@ -232,14 +250,19 @@ fn reglages(s: &Etat) -> El {
         let m = p.media(x.media);
         let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin))));
         let c = if m.is_some_and(|m| m.a_du_son) { c.child(volume(th, id, x.volume)) } else { c };
-        c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, degres: false }
+        c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, unite: Unite::Pourcent, repos: Some(1.0) }
             .el(th, DEDANS, move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
-            .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, degres: false }
+            .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
                 .el(th, DEDANS, move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
-            .child(bouton("reglage/origine", None, "Remettre comme au départ").actif(zoom != 1.0 || lumiere != 1.0)
-                .el(th, move |s: &mut Etat| _ = s.agir(Action::ReglerClip { id, zoom: 1.0, lumiere: 1.0 })))
     } else if let Some(m) = p.musiques.iter().find(|m| Some(m.id) == s.choix) {
         c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).child(volume(th, m.id, m.volume))
+    } else if let Some(x) = p.scenes.iter().find(|x| Some(x.id) == s.choix) {
+        let id = x.id;
+        let nombre = p.calques.iter().filter(|c| c.scene == id).count();
+        c.child(grand_titre(th, &timeline::nom_scene(s, id)))
+            .child(mot(format!("{nombre} calque{}, {}", if nombre > 1 { "s" } else { "" }, temps(p.bornes(id).1, true)), 15.0, 500.0, th.attenue))
+            .child(bouton("scene/ouvrir", Some(&ic::ANIMATION), "Modifier dans Motion").allure(Allure::Fort).el(th, move |s: &mut Etat| s.ouvrir_scene(id)))
+            .child(mot("Un double-clic sur la scène l'ouvre aussi.", 14.0, 500.0, th.attenue).wrap())
     } else {
         c.child(grand_titre(th, "Réglages"))
             .child(mot("Cliquez sur un clip, un titre ou un son pour le régler ici.", 15.0, 500.0, th.attenue).wrap())
@@ -252,7 +275,7 @@ pub fn grand_titre(th: &Theme, texte: &str) -> El {
 }
 
 fn volume(th: &Theme, id: projet::Id, valeur: f32) -> El {
-    Curseur { cle: "reglage/volume", nom: "Volume", valeur, min: 0.0, max: 2.0, degres: false }
+    Curseur { cle: "reglage/volume", nom: "Volume", valeur, min: 0.0, max: 2.0, unite: Unite::Pourcent, repos: Some(1.0) }
         .el(th, DEDANS, move |s: &mut Etat, volume, fini| s.regler(id, "volume", Action::Volume { id, volume }, fini))
 }
 
@@ -261,7 +284,7 @@ pub fn bloc(th: &Theme, nom: &'static str, contenu: El) -> El {
 }
 
 pub fn couleurs(th: &Theme, actuelle: [u8; 3], change: fn(&mut Etat, [u8; 3])) -> El {
-    row().gap(6.0).children(COULEURS.into_iter().map(|(rvb, n)| {
+    row().w_full().flex_wrap().gap(6.0).children(COULEURS.into_iter().map(|(rvb, n)| {
         let choisie = actuelle == rvb;
         let e = el().size(36.0, 36.0).fill(rgb(rvb)).border(if choisie { 4.0 } else { 1.0 }, if choisie { th.focus } else { th.attenue });
         appuyable(e, &format!("couleur/{n}"), n, true, th, move |s: &mut Etat| {
@@ -306,7 +329,7 @@ fn reglages_titre(s: &Etat, t: &Titre, c: El) -> El {
         })
     }));
     let reglage = |cle: &'static str, nom: &'static str, valeur: f32, min: f32, max: f32, f: fn(&mut Titre, f32)| {
-        Curseur { cle, nom, valeur, min, max, degres: false }.el(th, DEDANS, move |s: &mut Etat, v, fini| {
+        Curseur { cle, nom, valeur, min, max, unite: Unite::Pourcent, repos: None }.el(th, DEDANS, move |s: &mut Etat, v, fini| {
             s.modifier_titre(cle, |t| f(t, v));
             if fini {
                 s.film.finir();
@@ -349,14 +372,16 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                     .child(bouton("fini/dossier", None, "Voir dans le dossier").el(th, move |_: &mut Etat, tx: &mut rune::Tx| _ = tx.reveal_path(&dossier)))
                     .child(bouton("fini/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fenetre = None))))
         }
-        Fenetre::Films => ("Vos films", films(s)),
+        Fenetre::Renommer => ("Nom du film", col().gap(14.0)
+            .child(TextArea::new(&s.texte).label("Nom du film").width(Some(480.0)).auto_grow(1, 1).on_edit(|s: &mut Etat| &mut s.texte).build(&th.kit))
+            .child(row().child(bouton("renommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.renommer())))),
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
             .child(phrase("1. Importez vos vidéos et vos photos : elles se suivent toutes seules.".into()))
             .child(phrase("2. Placez la barre blanche où vous voulez, puis « Couper ici ». Cliquez sur un morceau et « Supprimer » pour l'enlever.".into()))
-            .child(phrase("3. La page « Motion » ajoute des dessins et des textes animés sur la vidéo. Un losange garde un réglage à un moment ; entre deux losanges, ça bouge.".into()))
+            .child(phrase("3. La page « Motion » crée des scènes animées : textes, formes, photos. Choisissez un calque, puis une entrée et une sortie. Chaque scène est un bloc rose dans le montage.".into()))
             .child(phrase("4. « Exporter » crée votre vidéo.".into()))
-            .child(phrase("Touches : Espace pour lire, C pour couper, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
+            .child(phrase("Touches : Espace pour lire, C pour couper, Ctrl+D pour dupliquer, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
             .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio ne l'envoie pas tout seul. Il contient le nom de vos fichiers.".into()))
             .child(row().gap(8.0)
                 .child(bouton("aide/diagnostic", None, "Créer un diagnostic").el(th, |s: &mut Etat, tx: &mut rune::Tx| s.diagnostic(tx)))
@@ -389,18 +414,6 @@ fn exporter(s: &Etat) -> El {
             choix("export/rapide", "Plus rapide (720p)", s.leger).el(th, |s: &mut Etat| s.leger = true)))
         .child(bouton("export/creer", Some(&ic::EXPORTER), "Créer le fichier MP4").allure(Allure::Exporter)
             .el(th, |s: &mut Etat, tx: &mut rune::Tx| s.choisir_sortie(tx)))
-}
-
-fn films(s: &Etat) -> El {
-    let th = &s.theme;
-    let liste = dossier::films().into_iter().map(|n| {
-        let ouvert = n == s.nom;
-        let ouvrir = n.clone();
-        bouton(&format!("film/{n}"), Some(&ic::FILM), &n).fort_si(ouvert).el(th, move |s: &mut Etat| s.ouvrir(&ouvrir)).w_full().justify_start()
-    });
-    col().gap(12.0)
-        .child(bouton("films/nouveau", Some(&ic::PLUS), "Nouveau film").el(th, |s: &mut Etat| s.nouveau_film()))
-        .child(col().key("films/liste").w_full().max_h(300.0).gap(6.0).scroll(ScrollSpec::default()).children(liste))
 }
 
 /// Durée montrée après le début d'un titre pour revoir son animation.

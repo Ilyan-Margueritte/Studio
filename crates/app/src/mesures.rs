@@ -21,6 +21,7 @@ struct Detail {
     dessins: Vec<Instant>,
     composition_ms: Vec<f64>,
     retards_ms: Vec<f64>,
+    redessins_ms: Vec<f64>,
     mode: Option<RenderTier>,
     son: Option<String>,
     fini: bool,
@@ -40,6 +41,10 @@ impl Compteurs {
         let mut d = self.detail.lock().unwrap();
         d.composition_ms.push(duree.as_secs_f64() * 1e3);
         d.retards_ms.push(retard * 1e3);
+    }
+    /// Une image refaite à l'arrêt, après un changement.
+    pub fn redessinee(&self, duree: Duration) {
+        self.detail.lock().unwrap().redessins_ms.push(duree.as_secs_f64() * 1e3);
     }
     pub fn sans_son(&self, raison: String) {
         self.detail.lock().unwrap().son = Some(raison);
@@ -86,6 +91,7 @@ impl Compteurs {
             "ecart_entre_images_ms": { "p50": centile(&ecarts, 0.5), "p95": centile(&ecarts, 0.95), "max": centile(&ecarts, 1.0) },
             "preparation_ms": { "p50": centile(&d.composition_ms, 0.5), "p95": centile(&d.composition_ms, 0.95) },
             "retard_sur_horloge_ms": { "p50": centile(&d.retards_ms, 0.5), "p95": centile(&d.retards_ms, 0.95) },
+            "redessiner_a_l_arret_ms": { "fois": d.redessins_ms.len(), "p50": centile(&d.redessins_ms, 0.5), "p95": centile(&d.redessins_ms, 0.95) },
             "horloge": d.son.as_ref().map_or("son".into(), |e| format!("PC ({e})")),
             "lecture_terminee": d.fini,
             "memoire_max_mo": { "studio": charge.app_max, "ffmpeg": charge.ffmpeg_max, "total": charge.total_max },

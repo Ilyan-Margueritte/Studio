@@ -1,8 +1,8 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
-use crate::etat::{Etat, Fenetre, Fichier, Onglet, Page};
+use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
 use crate::theme::Theme;
-use projet::{Action, Format, Forme, Genre, Modele, Propriete, StyleTitre};
+use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
 use rune::Pixels;
 
 pub const SCENES: &[(&str, fn(&mut Etat))] = &[
@@ -48,12 +48,29 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.choisir(s.projet().calques.first().map(|c| c.id));
     }),
     ("motion-vide", |s| s.page = Page::Motion),
+    ("motion-texte", |s| {
+        motion(s);
+        s.choisir(s.projet().calques.last().map(|c| c.id));
+        s.motion.moment = Moment::Sortie;
+    }),
+    ("scene", |s| {
+        montage(s);
+        s.choisir(s.projet().scenes.first().map(|x| x.id));
+    }),
+    ("accueil", |s| {
+        s.accueil = true;
+        for (i, (nom, duree, c)) in [("Vacances à la mer", 2700, [70, 130, 180]), ("Annonce du concert", 450, [190, 110, 60]), ("Film 3", 0, [40, 40, 44])].into_iter().enumerate() {
+            s.films.push(nom.into());
+            s.miniatures.insert(nom.into(), Miniature { image: Pixels::from_rgba(240, 135, paysage(240, 135, c, i * 5)), duree });
+        }
+    }),
+    ("accueil-vide", |s| s.accueil = true),
 ];
 
 fn motion(s: &mut Etat) {
     s.page = Page::Motion;
     let mut ajouter = |forme, couleur, taille, y, texte: &str| {
-        let id = s.agir(Action::AjouterCalque { debut: 0, forme }).expect("toujours possible");
+        let id = s.agir(Action::AjouterCalque { debut: 0, forme, scene: None, media: None }).expect("toujours possible");
         s.choisir(Some(id));
         s.modifier_calque("démo", |c| {
             (c.couleur, c.taille.base, c.y.base, c.texte) = (couleur, taille, y, texte.into());
@@ -63,12 +80,16 @@ fn motion(s: &mut Etat) {
     ajouter(Forme::Fond, [249, 200, 14], 1.0, 0.5, "");
     let soleil = ajouter(Forme::Rond, [242, 84, 45], 0.55, 0.38, "");
     let maison = ajouter(Forme::Carre, [23, 24, 28], 0.3, 0.4, "");
-    ajouter(Forme::Texte, [23, 24, 28], 0.2, 0.84, "La ferme");
-    s.agir(Action::AnimerCalque { id: soleil, modele: Modele::Rebondit });
+    let nom = ajouter(Forme::Texte, [23, 24, 28], 0.2, 0.84, "La ferme");
+    let animer = |id, moment, effet| Action::AnimerCalque { id, moment, effet: Some(effet), duree: None };
+    s.agir(animer(soleil, Moment::Entree, Effet::Rebondit));
+    s.agir(animer(nom, Moment::Entree, Effet::Mots));
+    s.agir(animer(nom, Moment::Sortie, Effet::Bas));
     for (image, valeur) in [(15, 1.3), (42, 0.4), (126, 0.4), (144, 1.3)] {
         s.agir(Action::ReglerCalque { id: maison, propriete: Propriete::Y, valeur, image: Some(image) });
     }
-    s.agir(Action::AnimerCalque { id: maison, modele: Modele::Tourne });
+    s.agir(animer(maison, Moment::Entree, Effet::Tourne));
+    s.scene = s.projet().scenes.first().map(|x| x.id);
     s.choisir(Some(maison));
     s.motion.cle = Some((Propriete::Y, 15));
     s.position = 36;
@@ -94,6 +115,9 @@ fn montage(s: &mut Etat) {
     }
     s.agir(Action::AjouterTitre { debut: 40, texte: "Un été à la mer".into(), style: StyleTitre::Grand });
     s.agir(Action::AjouterTitre { debut: 330, texte: "Le marché".into(), style: StyleTitre::Bandeau });
+    let id = s.agir(Action::AjouterCalque { debut: 150, forme: Forme::Texte, scene: None, media: None });
+    s.choisir(id);
+    s.modifier_calque("démo", |c| c.texte = "Jour 1".into());
     s.position = 90;
     s.voir_tout();
     s.choisir(s.projet().clips.first().map(|c| c.id));

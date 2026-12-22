@@ -27,6 +27,8 @@ impl Courbe {
     pub const DOUCE: Self = Self(0.65, 0.0, 0.35, 1.0);
     /// Dépasse un peu l'arrivée puis revient.
     pub const REBOND: Self = Self(0.34, 1.56, 0.64, 1.0);
+    /// Recule un peu avant de partir.
+    pub const ELAN: Self = Self(0.36, 0.0, 0.66, -0.4);
 
     pub fn valeur(self, x: f64) -> f64 {
         let x = x.clamp(0.0, 1.0);

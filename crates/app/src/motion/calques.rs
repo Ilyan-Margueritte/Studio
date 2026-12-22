@@ -1,0 +1,299 @@
+//! Le bas de la page Motion : la scène ouverte, ses calques, leurs losanges et la courbe.
+
+use super::panneaux::teinte;
+use super::{cle_a, losange, nom, nom_calque};
+use crate::etat::Etat;
+use crate::icones as ic;
+use crate::theme::{Allure, appuyable, bouton, mot, temps};
+use crate::timeline::{REGLE, clip, regle};
+use crate::vue::{DEDANS, DROITE, grand_titre};
+use anim::Courbe;
+use projet::{Action, Calque, Forme, Images, Propriete};
+use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, Shape, WheelEvent, col, el, icon, row, spacer};
+
+const NOMS: f32 = 190.0;
+const RANGEE: f32 = 33.0;
+const LIGNE: f32 = 28.0;
+
+pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
+    let th = &s.theme;
+    if let Some([l, _]) = cx.layout_size("motion/pistes") {
+        s.largeur.set(l.max(100.0));
+    }
+    *s.ecran.borrow_mut() = format!("{:?} points", cx.window_size());
+    let haut = (cx.window_size().1 * 0.4).clamp(200.0, 310.0);
+
+    let mut noms = col().w(NOMS).shrink_by(0.0);
+    let mut fonds = col().absolute(0.0, 0.0).w_full();
+    let mut dessus = vec![];
+    let mut y = 0.0;
+    for k in s.projet().calques.iter().rev().filter(|k| Some(k.scene) == s.scene) {
+        let choisi = s.choix == Some(k.id);
+        noms = noms.child(entete(s, k, choisi));
+        fonds = fonds.child(el().w_full().h(RANGEE).pb(1.0).child(el().w_full().h(RANGEE - 1.0).fill(th.piste)));
+        let (d, l) = s.place(k.id, k.debut, k.duree);
+        let [r, v, b] = if k.forme == Forme::Image { [0.0; 3] } else { k.couleur.map(f32::from) };
+        let encre = Color::srgb(if r * 0.3 + v * 0.59 + b * 0.11 > 110.0 { 0x17181c } else { 0xffffff });
+        let barre = clip(s, k.id, d, l, (y, RANGEE), teinte(k, Color::srgb(0x505764)), encre, nom_calque(k), Some(zones(s, k, l, encre)));
+        dessus.push(if k.visible { barre } else { barre.opacity(0.4) });
+        y += RANGEE;
+        if !choisi {
+            continue;
+        }
+        for p in Propriete::TOUTES {
+            noms = noms.child(row().w_full().h(LIGNE).pl(46.0).items_center().child(mot(nom(p), 14.0, 500.0, th.attenue)));
+            fonds = fonds.child(el().w_full().h(LIGNE).child(el().absolute(0.0, LIGNE - 1.0).w_full().h(1.0).fill(th.ligne)));
+            dessus.extend(cles(s, k, p, d, y));
+            y += LIGNE;
+        }
+    }
+    if y == 0.0 {
+        noms = noms.child(row().h(RANGEE).pl(12.0).items_center().child(mot("Aucun calque", 15.0, 500.0, th.attenue)));
+    }
+
+    let roue = |s: &mut Etat, e: WheelEvent, _: &mut rune::Tx| {
+        if e.mods.cmd {
+            s.zoomer(if e.dy > 0.0 { 1.25 } else { 0.8 });
+        } else if e.dx.abs() > e.dy.abs() {
+            s.faire_defiler(-e.dx);
+        } else {
+            // La liste défile de haut en bas.
+            return false;
+        }
+        true
+    };
+    let aller = |s: &mut Etat, d: &mut Drag, _: &mut rune::Tx| {
+        if d.phase == Phase::Down {
+            s.jouer(false);
+        }
+        s.aller(s.image_a(d.x));
+    };
+    let regle = row().w_full().h(REGLE).shrink_by(0.0).child(el().w(NOMS).shrink_by(0.0)).child(
+        el().key("motion/regle").grow(1.0).min_w(0.0).h(REGLE).clip_soft(0.0).cursor(Cursor::Pointer).on_wheel(roue).on_drag(aller)
+            .child(regle(s))
+            .child(el().absolute(0.0, 0.0).size(2.0, REGLE).fill(th.tete).live_offset(&s.tete)
+                .child(row().absolute(2.0, 0.0).h(20.0).px(6.0).items_center().fill(th.tete)
+                    .child(mot(temps(0, false), 13.0, 700.0, th.sur_tete).live_text(&s.temps_court)))),
+    );
+    let h = y.max(haut - 54.0 - REGLE - 12.0);
+    let pistes = el().key("motion/pistes").grow(1.0).min_w(0.0).h(h).clip_soft(0.0).on_wheel(roue)
+        .child(fonds)
+        .child(el().key("motion/fond").absolute(0.0, 0.0).w_full().h(h).cursor(Cursor::Pointer).on_drag(aller))
+        .children(dessus)
+        .child(el().absolute(0.0, 0.0).size(2.0, h).fill(th.tete).live_offset(&s.tete));
+    let outils = row().w_full().h(54.0).shrink_by(0.0).gap(8.0).items_center()
+        .child(scenes(s))
+        .child(spacer())
+        .child(bouton("motion/derriere", Some(if s.derriere { &ic::OEIL } else { &ic::OEIL_BARRE }), if cx.window_size().0 >= 1200.0 { "Film derrière" } else { "" })
+            .aide("Montrer le film derrière la scène")
+            .el(th, |s: &mut Etat| {
+                s.derriere = !s.derriere;
+                s.aller(s.position);
+            })
+            .checked(s.derriere))
+        .child(bouton("motion/large", Some(&ic::ZOOM_MOINS), "").aide("Voir plus large").el(th, |s: &mut Etat| s.zoomer(0.7)))
+        .child(bouton("motion/pres", Some(&ic::ZOOM_PLUS), "").aide("Voir de plus près").el(th, |s: &mut Etat| s.zoomer(1.4)))
+        .child(bouton("motion/tout", None, "Tout voir").el(th, |s: &mut Etat| s.voir_tout()));
+    row().w_full().h(haut).shrink_by(0.0).gap(4.0).items_stretch()
+        .child(col().grow(1.0).min_w(0.0).min_h(0.0).px(12.0).pb(12.0).fill(th.timeline)
+            .child(outils)
+            .child(regle)
+            .child(col().key("motion/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
+                .child(row().w_full().child(noms).child(pistes))))
+        .child(courbe(s))
+}
+
+/// Passer d'une scène à l'autre, en ajouter une.
+fn scenes(s: &Etat) -> El {
+    let th = &s.theme;
+    let toutes: Vec<_> = s.projet().scenes.iter().map(|x| x.id).collect();
+    let ici = toutes.iter().position(|x| Some(*x) == s.scene);
+    let aller = |cle: &'static str, icone, aide: &'static str, vers: Option<projet::Id>| {
+        bouton(cle, Some(icone), "").aide(aide).actif(vers.is_some()).el(th, move |s: &mut Etat| {
+            if let Some(id) = vers {
+                s.ouvrir_scene(id);
+            }
+        })
+    };
+    let avant = ici.and_then(|i| i.checked_sub(1)).map(|i| toutes[i]);
+    let apres = ici.and_then(|i| toutes.get(i + 1).copied());
+    let titre = ici.map_or("Aucune scène".into(), |i| format!("Scène {} sur {}", i + 1, toutes.len()));
+    let mut r = row().gap(8.0).items_center();
+    if toutes.len() > 1 {
+        r = r.child(aller("scene/avant", &ic::GAUCHE, "Scène précédente", avant));
+    }
+    r = r.child(grand_titre(th, &titre));
+    if toutes.len() > 1 {
+        r = r.child(aller("scene/apres", &ic::DROITE, "Scène suivante", apres));
+    }
+    r.child(bouton("scene/neuve", Some(&ic::PLUS), "Nouvelle scène").el(th, |s: &mut Etat| s.nouvelle_scene()))
+}
+
+/// En bas de la barre : la place de l'entrée et de la sortie.
+fn zones(s: &Etat, k: &Calque, duree: Images, encre: Color) -> El {
+    let large = |d: Images| d.min(duree / 2) as f32 * s.echelle;
+    let mut forme = Shape::new();
+    if let Some(p) = k.entree {
+        forme = forme.rect([0.0, RANGEE - 9.0, large(p.duree), 5.0], encre);
+    }
+    if let Some(p) = k.sortie {
+        forme = forme.rect([duree as f32 * s.echelle - 1.0 - large(p.duree), RANGEE - 9.0, large(p.duree), 5.0], encre);
+    }
+    el().absolute(0.0, 0.0).w_full().h_full().shape(forme)
+}
+
+fn entete(s: &Etat, k: &Calque, choisi: bool) -> El {
+    let th = &s.theme;
+    let id = k.id;
+    let encre = if choisi { th.sur_choix } else { th.encre };
+    let oeil = el().size(30.0, RANGEE - 1.0).center().child(icon(if k.visible { &ic::OEIL } else { &ic::OEIL_BARRE }, 18.0).color(encre));
+    let aide = format!("{} {}", if k.visible { "Cacher" } else { "Montrer" }, nom_calque(k));
+    let oeil = appuyable(oeil, &format!("calque/{id}/oeil"), &aide, true, th, move |s: &mut Etat| {
+        if let Some(mut calque) = s.projet().calques.iter().find(|c| c.id == id).cloned() {
+            calque.visible = !calque.visible;
+            s.agir(Action::ModifierCalque { calque });
+        }
+    });
+    let nom = row().h(RANGEE - 1.0).grow(1.0).min_w(0.0).gap(8.0).items_center()
+        .child(el().size(13.0, 13.0).fill(teinte(k, th.attenue)).border(1.0, encre))
+        .child(mot(nom_calque(k), 15.0, 600.0, encre).single_line().grow(1.0).min_w(0.0));
+    let nom = appuyable(nom, &format!("calque/{id}/nom"), &format!("Choisir {}", nom_calque(k)), true, th, move |s: &mut Etat| s.choisir(Some(id)));
+    row().w_full().h(RANGEE).pb(1.0).child(row().w_full().h(RANGEE - 1.0).fill(if choisi { th.choix } else { th.piste }).child(oeil).child(nom))
+}
+
+/// Les losanges d'un réglage, reliés par un trait.
+fn cles(s: &Etat, k: &Calque, p: Propriete, debut: Images, y: f32) -> Vec<El> {
+    const L: f32 = 22.0;
+    let th = &s.theme;
+    let id = k.id;
+    let place = |t: f64| {
+        let t = t as Images;
+        let vise = s.motion.vers.filter(|_| s.motion.cle == Some((p, t))).unwrap_or(t);
+        s.x(debut + vise)
+    };
+    let v = &k.valeur(p).cles;
+    let mut r = vec![];
+    if let [a, .., b] = v.as_slice() {
+        let (a, b) = (place(a.t), place(b.t));
+        r.push(el().absolute(a, y + LIGNE / 2.0 - 1.0).size((b - a).max(0.0), 2.0).fill(th.attenue));
+    }
+    r.extend(v.iter().map(|c| {
+        let t = c.t as Images;
+        let choisie = s.motion.cle == Some((p, t));
+        let m = [L / 2.0, LIGNE / 2.0];
+        let mut dessin = Shape::new();
+        if choisie {
+            dessin = dessin.fill(losange(m[0], m[1], 10.0), th.encre);
+        }
+        dessin = dessin.fill(losange(m[0], m[1], 7.0), if choisie { th.exporter } else { th.encre });
+        // Au tout début du calque, le losange reste entier au bord de la liste.
+        let x = place(c.t);
+        let gauche = if x > -1.0 { (x - L / 2.0).max(-3.0) } else { x - L / 2.0 };
+        el().key(format!("losange/{id}/{}/{t}", nom(p))).role("button").label(format!("{} à {}", nom(p), temps(t, true)))
+            .absolute(gauche, y).size(L, LIGNE).cursor(Cursor::Grab).shape(dessin)
+            .on_drag(move |s: &mut Etat, d: &mut Drag, _| s.tirer_cle(d, id, p, t))
+    }));
+    r
+}
+
+/// Dessin de la courbe : hauteur, et ce qu'elle montre sous 0 et au-dessus de 1.
+const HAUTEUR: f32 = 132.0;
+const DEPASSE: f32 = 0.45;
+
+fn point(x: f64, y: f64) -> [f32; 2] {
+    [10.0 + x as f32 * (DEDANS - 20.0), HAUTEUR * (1.0 + DEPASSE - y as f32) / (1.0 + 2.0 * DEPASSE)]
+}
+
+fn valeur([x, y]: [f32; 2]) -> (f64, f64) {
+    let v = 1.0 + DEPASSE - y / HAUTEUR * (1.0 + 2.0 * DEPASSE);
+    (f64::from((x - 10.0) / (DEDANS - 20.0)).clamp(0.0, 1.0), f64::from(v.clamp(-DEPASSE, 1.0 + DEPASSE)))
+}
+
+/// Tire une des deux poignées de la courbe `i` du réglage `p`.
+fn tirer_courbe(s: &mut Etat, d: &Drag, p: Propriete, i: usize, c: Courbe) {
+    if d.phase == Phase::Down {
+        let loin = |x, y| { let q = point(x, y); (q[0] - d.x).hypot(q[1] - d.y) };
+        s.motion.seconde = Some(loin(c.2, c.3) < loin(c.0, c.1));
+        return;
+    }
+    if d.phase == Phase::Move && let Some(seconde) = s.motion.seconde {
+        let (x, y) = valeur([d.x, d.y]);
+        s.modifier_calque("courbe", |k| {
+            if let Some(cle) = k.valeur_mut(p).cles.get_mut(i) {
+                let Courbe(a, b, c, d) = cle.courbe;
+                cle.courbe = if seconde { Courbe(a, b, x, y) } else { Courbe(x, y, c, d) };
+            }
+        });
+        return;
+    }
+    s.motion.seconde = None;
+    s.film.finir();
+    if d.cancelled() {
+        s.annuler();
+    }
+}
+
+/// Le mouvement entre le losange choisi et le suivant.
+fn courbe(s: &Etat) -> El {
+    let th = &s.theme;
+    let phrase = |t: &'static str| mot(t, 15.0, 500.0, th.attenue).wrap();
+    let c = col().w_full().padding(12.0).gap(10.0);
+    let choisie = s.calque_choisi().zip(s.motion.cle).and_then(|(k, (p, t))| Some((k, p, cle_a(k, p, t)?)));
+    let c = match choisie {
+        None => c.child(grand_titre(th, "Mouvement"))
+            .child(phrase("Pour un mouvement à vous : cliquez sur le losange d'un réglage, avancez la barre blanche, puis changez ce réglage."))
+            .child(phrase("Cliquez ensuite sur un losange pour choisir comment ça bouge.")),
+        Some((k, p, i)) => {
+            let cles = &k.valeur(p).cles;
+            // Le dernier losange montre le mouvement qui y mène.
+            let i = i.min(cles.len().saturating_sub(2));
+            let c = c.child(grand_titre(th, &format!("Mouvement : {}", nom(p))));
+            let c = if cles.len() < 2 {
+                c.child(phrase("Avancez la barre blanche, puis changez ce réglage : un deuxième losange se pose et le calque bouge."))
+            } else {
+                let actuelle = cles[i].courbe;
+                let points: Vec<_> = (0..=48).map(|n| {
+                    let x = f64::from(n) / 48.0;
+                    point(x, actuelle.valeur(x))
+                }).collect();
+                let (bas, haut) = (point(0.0, 0.0), point(1.0, 1.0));
+                let (a, b) = (point(actuelle.0, actuelle.1), point(actuelle.2, actuelle.3));
+                let carre = |[x, y]: [f32; 2]| [x - 6.0, y - 6.0, 12.0, 12.0];
+                let dessin = Shape::new()
+                    .rect([10.0, bas[1], DEDANS - 20.0, 1.0], th.ligne).rect([10.0, haut[1], DEDANS - 20.0, 1.0], th.ligne)
+                    .stroke([bas, a], 2.0, th.attenue).stroke([haut, b], 2.0, th.attenue)
+                    .stroke(points, 4.0, th.exporter)
+                    .rect(carre(a), th.encre).rect(carre(b), th.encre);
+                let choix = [
+                    ("Régulier", Courbe::DROITE), ("Doux", Courbe::DOUCE), ("Accélère", Courbe::ENTREE),
+                    ("Ralentit", Courbe::SORTIE), ("Dépasse", Courbe::REBOND), ("Prend l'élan", Courbe::ELAN),
+                ];
+                c.child(el().key("motion/dessin").role("img").label("Courbe du mouvement, à tirer par ses deux carrés")
+                    .size(DEDANS, HAUTEUR).fill(th.champ).shape(dessin).cursor(Cursor::Grab).clip_soft(0.0)
+                    .on_drag(move |s: &mut Etat, d: &mut Drag, _| tirer_courbe(s, d, p, i, actuelle)))
+                    .child(row().w_full().flex_wrap().gap(6.0).children(choix.into_iter().map(|(n, v)| {
+                        bouton(n, None, n).allure(if v == actuelle { Allure::Fort } else { Allure::Normal }).el(th, move |s: &mut Etat| {
+                            s.modifier_calque("courbe", |c| c.valeur_mut(p).cles[i].courbe = v);
+                            s.film.finir();
+                        }).w(120.0)
+                    })))
+            };
+            c.child(bouton("losange/enlever", Some(&ic::CORBEILLE), "Enlever ce losange").el(th, |s: &mut Etat| s.enlever_cle()))
+        }
+    };
+    col().key("motion/courbe").w(DROITE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{point, valeur};
+
+    #[test]
+    fn la_souris_retrouve_le_point_de_la_courbe() {
+        for (x, y) in [(0.0, 0.0), (0.3, 1.2), (1.0, 1.0)] {
+            let (a, b) = valeur(point(x, y));
+            assert!((a - x).abs() < 1e-3 && (b - y).abs() < 1e-3, "{a} {b}");
+        }
+        assert_eq!(valeur([-50.0, 99999.0]).0, 0.0);
+    }
+}
