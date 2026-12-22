@@ -230,7 +230,7 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
             .child(bouton("debut", Some(&ic::DEBUT), "").aide("Revenir au début").actif(!vide).el(th, |s: &mut Etat| s.aller(0)))
             .child(lire.allure(Allure::Fort).actif(!vide).el(th, |s: &mut Etat| s.jouer(!s.joue)))
             .child(mot(temps(0, true), 18.0, 700.0, th.encre).w(84.0).live_text(&s.temps))
-            .children(large.then(|| mot(format!("sur {}", temps(duree, true)), 15.0, 500.0, th.attenue)))
+            .children(large.then(|| mot(format!("sur {}", temps(s.limites().1 - s.limites().0, true)), 15.0, 500.0, th.attenue)))
             .child(spacer())
             .child(format(Format::Paysage, "16:9", "Format large, pour YouTube"))
             .child(format(Format::Portrait, "9:16", "Format vertical, pour téléphone")),
