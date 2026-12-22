@@ -959,8 +959,8 @@ impl Etat {
     // ---- export
 
     pub fn choisir_sortie(&mut self, tx: &mut Tx) {
-        if let Some(m) = self.projet().medias_utiles().find(|m| !m.chemin.is_file()) {
-            let (n, son) = (nom(&m.chemin).to_owned(), m.genre == Genre::Son);
+        let manque = self.projet().medias_utiles().find(|m| !m.chemin.is_file()).map(|m| (nom(&m.chemin), m.genre == Genre::Son));
+        if let Some((n, son)) = manque {
             self.fenetre = None;
             // Là où se trouve le bouton « Retrouver ».
             self.ouvrir_page(Page::Montage);
