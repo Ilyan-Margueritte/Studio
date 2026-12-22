@@ -5,7 +5,7 @@
 - Mode d'emploi : `NOTICE.txt`
 - Où on en est : `ETAT.md`
 - Aspect : `DESIGN.md`
-- Pour un agent qui monte des vidéos : `agent/monter-un-film/SKILL.md`
+- Pour un agent qui monte des vidéos : les modes d'emploi du dossier `agent/`
 - Licences des composants : `LICENCES.md`
 
 Chaque dossier de `crates/` est un petit moteur indépendant, avec son README. Tout est compilé et essayé par GitHub Actions.

@@ -163,6 +163,7 @@ jobs:
           propre/Studio/studio-cli voir voix captures 60
           python3 essai-agent.py propre/Studio voix.mp4
           cp essai-agent/images/image-000045.png captures/agent.png
+          cp essai-agent/images-annonce/*.png essai-agent/annonce.mp4 captures
       - uses: actions/upload-artifact@v4
         with:
           name: Studio-Linux

@@ -7,11 +7,17 @@
 - Enregistrement automatique : le film est là quand on rouvre Studio.
 - Créer un diagnostic.
 - Mise à jour signée : trouvée, téléchargée, installée à la fermeture.
+- Page Motion : ajouter une forme, l'animer, la déplacer à la souris sur l'image, poser un losange.
+- Un agent modifie le film pendant qu'il est ouvert dans Studio, et « Annuler » enlève ses changements.
 - Écran de 1366 x 768.
 
 ## Essayé sans l'interface (tests et ligne de commande)
 - Photos, musique, vidéo verticale, export 9:16.
 - Volume, zoom, lumière, styles et animations des titres.
+- Sous-titres automatiques sur le PC, avec une vraie voix en anglais : 11 secondes écoutées en 16 secondes.
+- Écoute par un service en ligne : avec un faux serveur seulement, jamais avec une vraie clé.
+- Chaque commande de `agent/monter-un-film`, sous Windows et Linux.
+- L'exemple de `agent/animer-un-film`, sous Linux.
 - Film abîmé ou disque plein : rien n'est écrasé.
 - Remplacement du programme pendant qu'il tourne.
 - Lecture à 30 images par seconde sur 2 cœurs sans carte graphique, environ 210 Mo.
@@ -20,9 +26,10 @@
 - Glisser des fichiers depuis un dossier.
 - Importer une musique ou un bruitage, export en 720p, arrêt d'un export.
 - Curseurs de réglage, pistes masquées, liste des films.
+- Fenêtre « Régler l'écoute », et les sous-titres lancés avec le bouton.
 
 ## Pas encore dans l'app
-- Page Motion (images clés et courbes) : étape 7.
+- Animation « Lettres » dans la page Motion. Photo ou vidéo dans un calque.
 - Transitions, modèles prêts, vitesse des clips, fondu du son : après la bêta.
 - Changer le nom d'un film.
 
@@ -30,10 +37,13 @@
 - Le son n'a pas pu être écouté : les PC de GitHub n'ont pas de haut-parleurs.
 - Windows affiche un avertissement au premier lancement : le programme n'est pas signé par un éditeur connu.
 - Un clip dont la vidéo d'origine a été déplacée ne se lit plus.
+- Studio se met à jour tout seul sous Windows seulement.
+- OpenAI retire son modèle `whisper-1` le 26 février 2027 : Groq est proposé d'abord.
 - Les copies légères ne sont jamais effacées.
 
 ## À essayer sur un vrai PC
 1. Décompresser le zip, lancer Studio, suivre `NOTICE.txt`.
 2. Écouter le son pendant la lecture et dans le MP4.
 3. Importer une vraie vidéo de téléphone, longue si possible.
-4. En cas de souci : « Aide », « Créer un diagnostic ».
+4. Essayer « Sous-titres automatiques » sur une vidéo en français.
+5. En cas de souci : « Aide », « Créer un diagnostic ».

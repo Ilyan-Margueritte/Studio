@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suit le mode d'emploi de l'agent à la lettre : chaque commande écrite dedans doit marcher.
+"""Suit les modes d'emploi de l'agent à la lettre : chaque commande écrite dedans doit marcher.
 
 Usage : python3 essai-agent.py DOSSIER_STUDIO VIDEO_QUI_PARLE   (STUDIO_DONNEES indique où ranger le film)
 """
@@ -23,9 +23,16 @@ def film():
 
 cli("nouveau", "Film 1")
 cli("importer", "Film 1", "video.mp4")
-texte = (studio / "agent/monter-un-film/SKILL.md").read_text(encoding="utf-8")
-commandes = [l for bloc in re.findall(r"```\n(.*?)```", texte, re.S) for l in bloc.splitlines()]
-assert len(commandes) > 10
+
+
+def lire(skill):
+    texte = (studio / "agent" / skill / "SKILL.md").read_text(encoding="utf-8")
+    commandes = [l for bloc in re.findall(r"```\n(.*?)```", texte, re.S) for l in bloc.splitlines()]
+    assert len(commandes) > 8, skill
+    return texte, commandes
+
+
+texte, commandes = lire("monter-un-film")
 cree = None
 for ligne in commandes:
     mots = shlex.split(ligne)[1:]
@@ -50,4 +57,12 @@ f = film()
 assert len(f["clips"]) == 1 and f["clips"][0]["duree"] == 90 and len(f["titres"]) >= 2, f
 assert f["calques"][0]["couleur"] == [249, 200, 14] and (ici / "resultat.mp4").stat().st_size > 10_000
 cli("voir", "Film 1", "images", "45")
+
+# Film neuf : les numéros de l'exemple sont les vrais.
+for ligne in lire("animer-un-film")[1]:
+    cli(*shlex.split(ligne)[1:])
+    print("ok", ligne[:90])
+annonce = json.loads(cli("lire", "Annonce"))
+assert [c["texte"] for c in annonce["calques"] if c["texte"]] == ["Nouveau", "Tout en un clic", "Disponible demain"]
+assert len(list((ici / "images-annonce").glob("*.png"))) == 5 and (ici / "annonce.mp4").stat().st_size > 10_000
 print("mode d'emploi de l'agent : tout marche")
