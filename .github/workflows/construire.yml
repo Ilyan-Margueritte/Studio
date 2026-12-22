@@ -69,10 +69,11 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide; do
+          for s in montage titre clair sons exporter aide motion motion-clair motion-vide; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
+          target/debug/studio --snap captures/motion-petit.png --scene motion --size 900x540 --at 1
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
       - uses: actions/upload-artifact@v4
         if: always()

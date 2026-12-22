@@ -36,6 +36,15 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - En-tête 54 px. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
 - Timeline en bas : outils 46 px, règle 24 px, en-têtes de piste 172 px. Pistes : Titres 34, Vidéo 66 (vignettes), Sons 40 et Musique 40 (forme du son).
 
+## Page Motion
+- Deux onglets dans l'en-tête, Montage et Motion ; l'onglet ouvert est jaune.
+- Gauche : ajouter (Texte, Rond, Carré, Fond), puis les animations en tuiles de couleur 120 x 58 avec un petit dessin.
+- Droite : réglages du calque choisi. Chaque curseur a son losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
+- Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. À droite, la courbe du losange choisi.
+- Losanges : `Shape` à plat de 14 points, blancs ; orange `#f2542d` quand il est choisi. Jamais un carré tourné.
+- Cadre de sélection sur l'image : trait de 2 bleu `#1e8bff`, poignées blanches de 10.
+- Sous 1000 points de large, Annuler et Refaire perdent leur texte et « Enregistré » disparaît.
+
 ## Composants
 - `rune-kit` pour les champs de texte et les fenêtres ; `rune_kit::headless` pour les curseurs (poignée rectangulaire 16 x 20).
 - Icônes Lucide (ISC), trait de 2.

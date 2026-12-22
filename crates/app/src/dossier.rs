@@ -16,7 +16,7 @@ pub fn enregistrer(nom: &str, projet: &Projet) -> std::io::Result<()> {
 }
 
 pub fn ouvrir(nom: &str) -> Result<Projet, String> {
-    let json = std::fs::read_to_string(chemin(nom)).map_err(|e| e.to_string())?;
+    let json = std::fs::read_to_string(chemin(nom)).map_err(|e| format!("Ce film n'a pas pu être lu ({e})."))?;
     Projet::lire(&json)
 }
 

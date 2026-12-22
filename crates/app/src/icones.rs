@@ -122,3 +122,23 @@ pub static DROITE: Icon = Icon {
     view: 24.0,
     body: r##"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/>"##,
 };
+pub static ROND: Icon = Icon {
+    name: "circle",
+    view: 24.0,
+    body: r##"<circle fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="10"/>"##,
+};
+pub static CARRE: Icon = Icon {
+    name: "square",
+    view: 24.0,
+    body: r##"<rect fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" x="3" y="3" rx="2"/>"##,
+};
+pub static FOND: Icon = Icon {
+    name: "rectangle-horizontal",
+    view: 24.0,
+    body: r##"<rect fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="12" x="2" y="6" rx="2"/>"##,
+};
+pub static REFAIRE: Icon = Icon {
+    name: "redo-2",
+    view: 24.0,
+    body: r##"<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m15 14 5-5-5-5"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>"##,
+};

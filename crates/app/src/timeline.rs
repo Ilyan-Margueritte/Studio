@@ -7,7 +7,7 @@ use projet::{Action, Genre, Id, Images, Piste, StyleTitre};
 use rune::{Cursor, Cx, Drag, El, Phase, Shape, SurfaceFit, Tx, WheelEvent, col, el, icon, row, spacer};
 
 const NOMS: f32 = 172.0;
-const REGLE: f32 = 24.0;
+pub const REGLE: f32 = 24.0;
 const ECART: f32 = 4.0;
 /// Rangées montrées quand des éléments d'une même piste se chevauchent.
 // shortcut: au-delà, ils se superposent sur la dernière rangée ; ajouter un défilement si besoin.
@@ -217,7 +217,7 @@ fn entete(s: &Etat, piste: Piste, titre: &'static str, icone: &'static rune::Ico
 }
 
 /// Graduations : un repère tous les 90 points au moins, sur un nombre rond de secondes.
-fn regle(s: &Etat) -> El {
+pub fn regle(s: &Etat) -> El {
     let th = &s.theme;
     let pas = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800].into_iter()
         .map(|p: Images| p * 30)
@@ -234,7 +234,7 @@ fn regle(s: &Etat) -> El {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), fond: rune::Color, encre: rune::Color, texte: &str, dedans: Option<El>) -> El {
+pub fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), fond: rune::Color, encre: rune::Color, texte: &str, dedans: Option<El>) -> El {
     let th = &s.theme;
     let (x, l) = (s.x(debut), (duree as f32 * s.echelle).max(3.0));
     let choisi = s.choix == Some(id);

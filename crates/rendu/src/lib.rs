@@ -7,7 +7,7 @@ use parley::{
 };
 use projet::{Calque, Forme, IMAGES_PAR_SECONDE, Images, Piste, Projet, Titre};
 use std::sync::Arc;
-use vello_cpu::kurbo::{Affine, Circle, Rect, Shape};
+use vello_cpu::kurbo::{Affine, Circle, Point, Rect, Shape};
 use vello_cpu::peniko::{Blob, color::AlphaColor, color::Srgb};
 use vello_cpu::{Glyph, PixmapMut, RasterizerSettings, RenderContext, RenderMode, Resources, TargetInit};
 
@@ -25,6 +25,8 @@ pub const POLICES: [(&str, &str); 4] =
 
 /// Largeur maximale d'une ligne, en part de l'image.
 const LARGEUR_LIGNE: f32 = 0.9;
+/// Taille de mise en page des calques de texte, en part du petit côté de l'image.
+const TEXTE_BASE: f64 = 0.16;
 const MISES_GARDEES: usize = 24;
 
 struct MiseEnPage {
@@ -182,6 +184,27 @@ impl Moteur {
         }
     }
 
+    /// Les quatre coins d'un calque, en part de la largeur et de la hauteur de l'image.
+    pub fn cadre(&mut self, c: &Calque, t: Images) -> [(f64, f64); 4] {
+        let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
+        let cote = l.min(h);
+        let (a, b) = match c.forme {
+            Forme::Texte => {
+                let i = self.mise(&c.texte, "Jost", (cote * TEXTE_BASE) as f32);
+                let blocs = &self.cache[i].blocs;
+                (f64::from(blocs.width()) / TEXTE_BASE, f64::from(blocs.height()) / TEXTE_BASE)
+            }
+            Forme::Fond => (l, h),
+            Forme::Rond | Forme::Carre => (cote, cote),
+        };
+        let taille = c.taille.a(t).max(0.0) / 2.0;
+        let place = Affine::translate((l * c.x.a(t), h * c.y.a(t))) * Affine::rotate(c.rotation.a(t).to_radians());
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
+            let p = place * Point::new(x * a * taille, y * b * taille);
+            (p.x / l, p.y / h)
+        })
+    }
+
     /// `t` : images depuis le début du calque.
     fn calque(&mut self, c: &Calque, t: Images) {
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
@@ -193,7 +216,7 @@ impl Moteur {
         let couleur = couleur(c.couleur, opacite);
         if c.forme == Forme::Texte {
             // Mis en page une seule fois, puis agrandi : changer la taille ne recoupe pas les lignes.
-            let base = cote * 0.16;
+            let base = cote * TEXTE_BASE;
             let i = self.mise(&c.texte, "Jost", base as f32);
             let (ox, oy) = (l * f64::from(LARGEUR_LIGNE) / 2.0, f64::from(self.cache[i].blocs.height()) / 2.0);
             let place = place * Affine::scale(taille * cote / base) * Affine::translate((-ox, -oy));
@@ -293,6 +316,8 @@ mod tests {
         let i = dessine(&p, 0);
         assert!((bleus(&i) as i32 - 72 * 72).abs() < 300, "{}", bleus(&i));
         assert!(!point(&i, 160, 45), "au-dessus du carré");
+        let coin = Moteur::nouveau(L as u16, H as u16).cadre(&p.calques[0], 0)[0];
+        assert!((coin.0 - 124.0 / 320.0).abs() < 1e-6 && (coin.1 - 0.3).abs() < 1e-6, "{coin:?}");
         p.appliquer(regler(Propriete::Rotation, 45.0, None)).unwrap();
         assert!(point(&dessine(&p, 0), 160, 45), "la pointe du carré tourné");
         p.appliquer(regler(Propriete::X, 0.0, Some(0))).unwrap();

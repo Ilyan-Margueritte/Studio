@@ -1,8 +1,8 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
-use crate::etat::{Etat, Fenetre, Fichier, Onglet};
+use crate::etat::{Etat, Fenetre, Fichier, Onglet, Page};
 use crate::theme::Theme;
-use projet::{Action, Format, Genre, StyleTitre};
+use projet::{Action, Format, Forme, Genre, Modele, Propriete, StyleTitre};
 use rune::Pixels;
 
 pub const SCENES: &[(&str, fn(&mut Etat))] = &[
@@ -31,7 +31,44 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         montage(s);
         s.fenetre = Some(Fenetre::Aide);
     }),
+    ("motion", motion),
+    ("motion-clair", |s| {
+        motion(s);
+        s.theme = Theme::nouveau(false);
+        s.choisir(s.projet().calques.first().map(|c| c.id));
+    }),
+    ("motion-vide", |s| s.page = Page::Motion),
 ];
+
+fn motion(s: &mut Etat) {
+    s.page = Page::Motion;
+    let mut ajouter = |forme, couleur, taille, y, texte: &str| {
+        let id = s.agir(Action::AjouterCalque { debut: 0, forme }).expect("toujours possible");
+        s.choisir(Some(id));
+        s.modifier_calque("démo", |c| {
+            (c.couleur, c.taille.base, c.y.base, c.texte) = (couleur, taille, y, texte.into());
+        });
+        id
+    };
+    ajouter(Forme::Fond, [249, 200, 14], 1.0, 0.5, "");
+    let soleil = ajouter(Forme::Rond, [242, 84, 45], 0.55, 0.38, "");
+    let maison = ajouter(Forme::Carre, [23, 24, 28], 0.3, 0.4, "");
+    ajouter(Forme::Texte, [23, 24, 28], 0.2, 0.84, "La ferme");
+    s.agir(Action::AnimerCalque { id: soleil, modele: Modele::Rebondit });
+    for (image, valeur) in [(15, 1.3), (42, 0.4), (126, 0.4), (144, 1.3)] {
+        s.agir(Action::ReglerCalque { id: maison, propriete: Propriete::Y, valeur, image: Some(image) });
+    }
+    s.agir(Action::AnimerCalque { id: maison, modele: Modele::Tourne });
+    s.choisir(Some(maison));
+    s.motion.cle = Some((Propriete::Y, 15));
+    s.position = 36;
+    s.voir_tout();
+    let (l, h) = Format::Paysage.taille_apercu();
+    let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
+    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), 36, &mut image);
+    s.image.set(l, h, image);
+    s.figer();
+}
 
 fn montage(s: &mut Etat) {
     let noms = [("Plage du matin.mp4", Genre::Video, 420, [70, 130, 180]), ("Marché.mp4", Genre::Video, 300, [190, 110, 60]), ("Photo de groupe.jpg", Genre::Image, 0, [90, 140, 90])];

@@ -5,9 +5,10 @@ use film::Suivi;
 use projet::{Action, Genre, Projet};
 use rune::Waker;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 /// `STUDIO_MAJ` la remplace pendant les essais ; la signature reste exigée.
 const MAJ: &str = "https://github.com/Ilyan-Margueritte/Studio/releases/latest/download/maj.json";
@@ -26,6 +27,7 @@ pub enum Fait {
     Copie(PathBuf, PathBuf),
     Exporte(PathBuf, Result<bool, String>),
     MiseAJour(maj::Prete),
+    Demande(partage::Demande),
 }
 
 pub struct Travaux {
@@ -34,6 +36,7 @@ pub struct Travaux {
     faits: Receiver<Fait>,
     reveil: Waker,
     stop: Arc<AtomicBool>,
+    film: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl Travaux {
@@ -88,7 +91,26 @@ impl Travaux {
                 }
             }
         });
-        Self { demandes, envoi, faits, reveil, stop }
+        let film = Arc::new(Mutex::new(None::<PathBuf>));
+        std::thread::spawn({
+            let (film, stop, envoi, reveil) = (film.clone(), stop.clone(), envoi.clone(), reveil.clone());
+            move || while !stop.load(Ordering::Relaxed) {
+                // Le verrou de ce nom reste pris pendant le relevé : le film ne change pas en route.
+                if let Some(f) = film.lock().expect("jamais empoisonné").as_deref() {
+                    for d in partage::relever(f) {
+                        let _ = envoi.send(Fait::Demande(d));
+                        reveil();
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        });
+        Self { demandes, envoi, faits, reveil, stop, film }
+    }
+
+    /// Film dont on écoute les demandes des autres programmes.
+    pub fn surveiller(&self, film: Option<PathBuf>) {
+        *self.film.lock().expect("jamais empoisonné") = film;
     }
 
     pub fn demander(&self, d: Demande) {
@@ -129,6 +151,6 @@ impl Travaux {
 
 impl Drop for Travaux {
     fn drop(&mut self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.stop.store(true, Ordering::Relaxed);
     }
 }

@@ -7,6 +7,7 @@ use crate::theme::{Theme, temps};
 use crate::travaux::{Demande, Fait, Travaux};
 use film::{Ou, Suivi};
 use projet::{Action, DUREE_MIN, Format, Genre, Historique, Id, Images, Piste, Projet, StyleTitre, Titre};
+use partage::Verrou;
 use rune::{FileDialogOptions, Live, LiveText, Pixels, TextEdit, Tx, Waker};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -19,6 +20,12 @@ use std::time::Duration;
 const TRES_LONG: Images = 30 * 3600;
 const AIMANT_PX: f32 = 8.0;
 pub const ECHELLES: (f32, f32) = (0.02, 12.0);
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Page {
+    Montage,
+    Motion,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Onglet {
@@ -62,7 +69,11 @@ pub struct Fichier {
 pub struct Etat {
     pub film: Historique,
     pub nom: String,
+    /// Tant qu'il est là, les autres programmes passent par Studio pour changer ce film.
+    verrou: Option<Verrou>,
     pub theme: Theme,
+    pub page: Page,
+    pub motion: crate::motion::Motion,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
     pub avance: bool,
@@ -118,7 +129,10 @@ impl Etat {
         Self {
             film: Historique::nouveau(Projet::nouveau(Format::Paysage)),
             nom: "Film 1".into(),
+            verrou: None,
             theme: Theme::nouveau(true),
+            page: Page::Montage,
+            motion: Default::default(),
             onglet: Onglet::Medias,
             fenetre: None,
             avance: false,
@@ -180,6 +194,9 @@ impl Etat {
         if let Some(nom) = dossier::films().into_iter().next() {
             self.ouvrir(&nom);
         }
+        if self.verrou.is_none() {
+            self.verrouiller();
+        }
     }
 
     pub fn projet(&self) -> &Projet {
@@ -189,11 +206,19 @@ impl Etat {
     // ---- films enregistrés
 
     pub fn ouvrir(&mut self, nom: &str) {
+        if !self.enregistrer() {
+            return;
+        }
+        let avant = std::mem::replace(&mut self.nom, nom.to_owned());
+        // Le verrou d'abord : personne ne change le film entre la lecture et l'ouverture.
+        self.verrouiller();
         match dossier::ouvrir(nom) {
-            Ok(p) => self.remplacer(nom.to_owned(), p),
+            Ok(p) => self.remplacer(p),
             Err(e) => {
                 dossier::noter(&format!("film illisible : {e}"));
-                self.dire("Ce film n'a pas pu être ouvert. Son fichier est abîmé.");
+                self.dire(e);
+                self.nom = avant;
+                self.verrouiller();
             }
         }
     }
@@ -202,19 +227,72 @@ impl Etat {
         if !self.enregistrer() {
             return;
         }
-        self.remplacer(dossier::nom_libre(), Projet::nouveau(Format::Paysage));
+        self.nom = dossier::nom_libre();
+        self.verrouiller();
+        self.remplacer(Projet::nouveau(Format::Paysage));
     }
 
-    fn remplacer(&mut self, nom: String, p: Projet) {
-        if !self.enregistrer() {
-            return;
-        }
+    fn remplacer(&mut self, p: Projet) {
         self.jouer(false);
         self.film = Historique::nouveau(p);
-        (self.nom, self.choix, self.position, self.fenetre) = (nom, None, 0, None);
+        (self.choix, self.position, self.fenetre) = (None, 0, None);
+        self.motion = Default::default();
         self.preparer_fichiers();
         self.voir_tout();
         self.montrer();
+    }
+
+    fn verrouiller(&mut self) {
+        self.verrou = None;
+        let f = dossier::chemin(&self.nom);
+        // Un autre programme ne garde un film que le temps d'une écriture.
+        for _ in 0..20 {
+            match Verrou::prendre(&f) {
+                Ok(Some(v)) => {
+                    self.verrou = Some(v);
+                    break;
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+                Err(e) => {
+                    dossier::noter(&format!("verrou du film : {e}"));
+                    break;
+                }
+            }
+        }
+        if let Some(t) = &self.travaux {
+            t.surveiller(self.verrou.is_some().then_some(f));
+        }
+    }
+
+    /// Fait ce qu'un autre programme demande sur le film ouvert.
+    fn servir(&mut self, d: partage::Demande) {
+        if d.film != dossier::chemin(&self.nom) {
+            return d.repondre(Err("Ce film vient d'être fermé dans Studio. Recommencez.".into()));
+        }
+        let premier = self.projet().duree() == 0;
+        let ids = match self.film.lot(d.actions.clone()) {
+            Ok(ids) => ids,
+            Err(e) => return d.repondre(Err(e.to_string())),
+        };
+        self.film_change();
+        // Le champ de texte suit, sinon la prochaine lettre tapée effacerait ce changement.
+        if self.texte_choisi().is_some_and(|t| t != self.texte.text) {
+            self.choisir(self.choix);
+        }
+        self.preparer_fichiers();
+        if premier {
+            self.voir_tout();
+        }
+        if self.enregistrer() {
+            self.dire("Votre assistant a modifié le film. « Annuler » revient en arrière.");
+            d.repondre(Ok(ids));
+        } else {
+            d.repondre(Err("Le film a changé dans Studio, mais le disque est plein : il n'est pas encore enregistré.".into()));
+        }
+    }
+
+    fn texte_choisi(&self) -> Option<&str> {
+        self.titre_choisi().map(|t| t.texte.as_str()).or_else(|| self.calque_choisi().map(|c| c.texte.as_str()))
     }
 
     /// Rend `false` si le film n'est pas à l'abri sur le disque.
@@ -278,7 +356,7 @@ impl Etat {
 
     fn existe(&self, id: Id) -> bool {
         let p = self.projet();
-        p.clips.iter().any(|c| c.id == id) || p.titres.iter().any(|t| t.id == id) || p.musiques.iter().any(|m| m.id == id)
+        p.clips.iter().any(|c| c.id == id) || p.titres.iter().any(|t| t.id == id) || p.musiques.iter().any(|m| m.id == id) || p.calques.iter().any(|c| c.id == id)
     }
 
     pub fn annuler(&mut self) {
@@ -304,7 +382,12 @@ impl Etat {
 
     /// Joue le titre choisi depuis son début, le temps de voir son animation.
     pub fn montrer_titre(&mut self) {
-        let Some((debut, duree)) = self.titre_choisi().map(|t| (t.debut, t.duree)) else { return };
+        if let Some((debut, duree)) = self.titre_choisi().map(|t| (t.debut, t.duree)) {
+            self.revoir(debut, duree);
+        }
+    }
+
+    pub fn revoir(&mut self, debut: Images, duree: Images) {
         self.position = debut;
         self.jouer(true);
         self.fin_revue = Some(debut + duree.min(crate::vue::REVOIR));
@@ -320,9 +403,12 @@ impl Etat {
     }
 
     pub fn choisir(&mut self, id: Option<Id>) {
+        if id != self.choix {
+            self.motion.cle = None;
+        }
         self.choix = id.filter(|i| self.existe(*i));
-        if let Some(t) = self.titre_choisi() {
-            self.texte = TextEdit::new(t.texte.clone());
+        if let Some(t) = self.texte_choisi() {
+            self.texte = TextEdit::new(t.to_owned());
         }
     }
 
@@ -441,6 +527,7 @@ impl Etat {
                 self.fichiers.entry(f.clone()).or_default().copie = true;
                 self.copies.lock().expect("jamais empoisonné").insert(f, copie);
             }
+            Fait::Demande(d) => self.servir(d),
             Fait::MiseAJour(p) => {
                 self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
                 self.maj = Some(p);
@@ -543,6 +630,7 @@ impl Etat {
         let total = |m: Id| p.media(m).map_or(0, |m| if m.genre == Genre::Image { TRES_LONG } else { m.duree });
         p.clips_places().find(|(_, c)| c.id == id).map(|(d, c)| (d, c.duree, c.depuis, total(c.media), true))
             .or_else(|| p.titres.iter().find(|t| t.id == id).map(|t| (t.debut, t.duree, t.debut, TRES_LONG, false)))
+            .or_else(|| p.calques.iter().find(|c| c.id == id).map(|c| (c.debut, c.duree, c.debut, TRES_LONG, false)))
             .or_else(|| p.musiques.iter().find(|m| m.id == id).map(|m| (m.debut, m.duree, m.depuis, total(m.media), false)))
     }
 
@@ -565,7 +653,7 @@ impl Etat {
         let ecart = match g.prise {
             Prise::Milieu => e.max(-i(debut)),
             Prise::Gauche => e.clamp(-i(depuis).min(i(debut)), i(duree) - i(DUREE_MIN)),
-            Prise::Droite if self.titre_choisi().is_some() => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
+            Prise::Droite if self.titre_choisi().is_some() || self.calque_choisi().is_some() => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
             Prise::Droite => e.clamp(i(DUREE_MIN) - i(duree), (i(total) - i(depuis) - i(duree)).max(0)),
         };
         self.glisse = Some(Glisse { ecart, ..g });
@@ -583,6 +671,11 @@ impl Etat {
         let id = g.id;
         if self.titre_choisi().is_some() {
             self.modifier_titre("place", |t| (t.debut, t.duree) = (debut, duree));
+            self.film.finir();
+            return;
+        }
+        if self.calque_choisi().is_some() {
+            self.modifier_calque("place", |c| (c.debut, c.duree) = (debut, duree));
             self.film.finir();
             return;
         }
@@ -769,6 +862,27 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&abime).unwrap(), "{ coupé en plein mil");
         assert_eq!(dossier::ouvrir("Film 2").unwrap().format, Format::Portrait);
 
+        // Pendant que Studio tient le film, un autre programme passe par lui.
+        let film = dossier::chemin("Film 2");
+        assert!(Verrou::prendre(&film).unwrap().is_none());
+        let agent = std::thread::spawn({
+            let film = film.clone();
+            move || partage::agir(&film, vec![Action::AjouterCalque { debut: 0, forme: projet::Forme::Texte }], Duration::from_secs(20))
+        });
+        let demande = loop {
+            match s.travaux.as_ref().unwrap().fait() {
+                Some(Fait::Demande(d)) => break d,
+                _ => std::thread::sleep(Duration::from_millis(10)),
+            }
+        };
+        s.servir(demande);
+        assert_eq!(agent.join().unwrap().unwrap(), [Some(1)]);
+        assert_eq!(dossier::ouvrir("Film 2").unwrap().calques.len(), 1, "déjà enregistré");
+        s.annuler();
+        assert!(s.projet().calques.is_empty());
+
+        // Sous Windows, un dossier ne se renomme pas tant qu'un fichier y est ouvert.
+        s.verrou = None;
         std::fs::rename(d.join("films"), d.join("parti")).unwrap();
         s.agir(Action::ChangerFormat { format: Format::Paysage });
         assert!(!s.enregistrer() && !s.enregistre(), "il reste à enregistrer");

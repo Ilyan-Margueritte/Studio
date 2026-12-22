@@ -150,12 +150,14 @@ pub struct Curseur<'a> {
     pub valeur: f32,
     pub min: f32,
     pub max: f32,
+    /// Montre des degrés plutôt qu'un pourcentage.
+    pub degres: bool,
 }
 
 impl Curseur<'_> {
     pub fn el<S: 'static>(self, th: &Theme, large: f32, change: impl Fn(&mut S, f32, bool) + 'static) -> El {
         const POIGNEE: f32 = 16.0;
-        let pourcent = format!("{:.0} %", self.valeur * 100.0);
+        let (pas, pourcent) = if self.degres { (1.0, format!("{:.0}°", self.valeur)) } else { (0.01, format!("{:.0} %", self.valeur * 100.0)) };
         let part = ((self.valeur - self.min) / (self.max - self.min)).clamp(0.0, 1.0);
         let dessin = el()
             .size(large, 24.0)
@@ -163,8 +165,8 @@ impl Curseur<'_> {
             .child(el().absolute(part * (large - POIGNEE), 2.0).size(POIGNEE, 20.0).fill(th.choix));
         let curseur = headless::Slider::new(self.cle, self.valeur)
             .range(self.min..=self.max)
-            .step(0.01)
-            .keyboard_step(0.05)
+            .step(pas)
+            .keyboard_step(pas * 5.0)
             .knob_size(POIGNEE)
             .label(self.nom)
             .value_text(pourcent.clone())
