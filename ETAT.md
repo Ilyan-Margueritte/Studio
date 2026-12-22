@@ -7,11 +7,14 @@
 - Enregistrement automatique : le film est là quand on rouvre Studio.
 - Créer un diagnostic.
 - Mise à jour signée : trouvée, téléchargée, installée à la fermeture.
+- Écran d'accueil : commencer un film, en rouvrir un.
 - Page Motion : ajouter une forme, l'animer, la déplacer à la souris sur l'image, poser un losange.
 - Un agent modifie le film pendant qu'il est ouvert dans Studio, et « Annuler » enlève ses changements.
 - Écran de 1366 x 768.
 
 ## Essayé sans l'interface (tests et ligne de commande)
+- Photo avec transparence dans un calque, les 22 effets, scènes déplacées et étirées.
+- Fondus, musique coupée, éléments dupliqués, films renommés.
 - Photos, musique, vidéo verticale, export 9:16.
 - Volume, zoom, lumière, styles et animations des titres.
 - Sous-titres automatiques sur le PC, avec une vraie voix en anglais : 11 secondes écoutées en 16 secondes.
@@ -25,13 +28,14 @@
 ## Écrit, mais pas encore essayé avec l'interface
 - Glisser des fichiers depuis un dossier.
 - Importer une musique ou un bruitage, export en 720p, arrêt d'un export.
-- Curseurs de réglage, pistes masquées, liste des films.
+- Curseurs de réglage, pistes masquées.
+- Poignées pour étirer et tourner, courbe tirée à la souris (calcul testé, pas le geste).
+- Photo ajoutée avec le bouton, changement de nom, double-clic sur une scène.
 - Fenêtre « Régler l'écoute », et les sous-titres lancés avec le bouton.
 
 ## Pas encore dans l'app
-- Animation « Lettres » dans la page Motion. Photo ou vidéo dans un calque.
-- Transitions, modèles prêts, vitesse des clips, fondu du son : après la bêta.
-- Changer le nom d'un film.
+- Vidéo dans un calque, détourage automatique d'une photo, flou.
+- Fondu enchaîné entre deux clips, vitesse des clips, scènes toutes prêtes.
 
 ## Limites connues
 - Le son n'a pas pu être écouté : les PC de GitHub n'ont pas de haut-parleurs.

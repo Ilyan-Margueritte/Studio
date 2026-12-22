@@ -10,4 +10,4 @@ h.appliquer(Action::AjouterTitre { debut: 0, texte: "Bonjour".into(), style: Sty
 h.annuler();
 ```
 
-Les temps sont en images (30 par seconde). Les clips se suivent sans trou.
+Les temps sont en images (30 par seconde). Les clips se suivent sans trou. Une `Scene` groupe des calques : sa durée vient d'eux.

@@ -8,6 +8,7 @@ POUR DEMARRER
    puis « Exécuter quand même ». Faites-le seulement si le zip vient de nous.
 
 FAIRE UNE VIDEO
+Au démarrage, choisissez « Montage », ou un de vos films.
 1. IMPORTER   Cliquez sur « Importer » et choisissez vos vidéos et vos photos.
               Vous pouvez aussi les glisser dans la fenêtre.
 2. COUPER     Cliquez sur la règle de temps, en bas, là où vous voulez couper,
@@ -20,8 +21,8 @@ EN PLUS
 - Une musique : onglet « Sons », en haut à gauche, puis « Importer une musique ».
 - Des sous-titres : onglet « Titres », puis « Sous-titres automatiques ». La première
   fois, Studio télécharge de quoi écouter vos vidéos (190 Mo).
-- Un dessin animé : page « Motion », en haut. Ajoutez une forme ou un texte, puis
-  cliquez sur une animation.
+- Une scène animée : page « Motion », en haut. Ajoutez un texte, une forme ou une photo,
+  puis choisissez une animation. La scène est un bloc rose dans le montage.
 - Une vidéo pour téléphone : bouton « 9:16 » sous l'image.
 - Une erreur : « Annuler », en haut. Vous pouvez annuler autant de fois qu'il faut.
 
