@@ -8,7 +8,8 @@ mod calque;
 mod historique;
 
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
-pub use calque::{Calque, Forme, Modele, Propriete, Valeur};
+pub use anim::Effet;
+pub use calque::{Calque, Forme, Moment, Passage, Propriete, Valeur};
 pub use historique::Historique;
 
 use anim::Animation;
@@ -17,8 +18,8 @@ use std::path::PathBuf;
 
 pub const IMAGES_PAR_SECONDE: u32 = 30;
 /// À augmenter quand le fichier change de forme, avec une conversion dans [`Projet::lire`].
-/// 2 : les calques de la page Motion.
-pub const VERSION: u32 = 2;
+/// 2 : les calques de la page Motion. 3 : les calques rangés en scènes, leurs effets, les photos.
+pub const VERSION: u32 = 3;
 
 /// Un temps ou une durée, en images.
 pub type Images = u32;
@@ -63,6 +64,9 @@ pub struct Media {
     /// Longueur du fichier. Sans objet pour une image, qui dure autant qu'on veut.
     pub duree: Images,
     pub a_du_son: bool,
+    /// Largeur divisée par hauteur, pour une image. 0 : inconnue.
+    #[serde(default)]
+    pub proportion: f64,
 }
 
 /// Un morceau de vidéo ou une image. Les clips se suivent sans trou : leur place dans la liste
@@ -86,6 +90,7 @@ pub struct Clip {
 #[serde(rename_all = "snake_case")]
 pub enum Piste {
     Titres,
+    Motion,
     Video,
     Sons,
     Musique,
@@ -138,6 +143,17 @@ pub struct Musique {
     pub volume: f32,
 }
 
+/// Un morceau de motion : des calques qui vont ensemble. Un seul bloc dans le montage.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Scene {
+    pub id: Id,
+    /// Ne compte que si elle est vide : sinon ses calques donnent ses bornes.
+    pub debut: Images,
+}
+
+/// Longueur montrée pour une scène encore vide.
+const SCENE_VIDE: Images = 5 * IMAGES_PAR_SECONDE;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Projet {
     pub version: u32,
@@ -149,6 +165,8 @@ pub struct Projet {
     /// Dessins animés posés sur la vidéo, du dessous au dessus.
     #[serde(default)]
     pub calques: Vec<Calque>,
+    #[serde(default)]
+    pub scenes: Vec<Scene>,
     /// Pistes masquées ou muettes.
     pub coupees: Vec<Piste>,
     prochain_id: Id,
@@ -164,6 +182,7 @@ impl Projet {
             titres: vec![],
             musiques: vec![],
             calques: vec![],
+            scenes: vec![],
             coupees: vec![],
             prochain_id: 1,
         }
@@ -183,6 +202,12 @@ impl Projet {
         let mut p: Self = serde_json::from_str(json).map_err(abime)?;
         // Sans ça, une ancienne version relirait ce film en perdant ses calques.
         p.version = VERSION;
+        if v < 3 && !p.calques.is_empty() {
+            let id = p.prochain_id;
+            p.prochain_id = id.saturating_add(1);
+            p.scenes = vec![Scene { id, debut: 0 }];
+            p.calques.iter_mut().for_each(|c| c.scene = id);
+        }
         p.verifier().map_err(|e| format!("Ce fichier de projet est abîmé ({e})."))?;
         Ok(p)
     }
@@ -197,6 +222,7 @@ impl Projet {
             .chain(self.titres.iter().map(|x| x.id))
             .chain(self.musiques.iter().map(|x| x.id))
             .chain(self.calques.iter().map(|x| x.id))
+            .chain(self.scenes.iter().map(|x| x.id))
             .collect();
         let total = ids.len();
         ids.sort_unstable();
@@ -220,6 +246,12 @@ impl Projet {
         {
             return Err("réglage hors limites".into());
         }
+        if self.scenes.iter().any(|s| s.debut > action::TEMPS_MAX) || self.medias.iter().any(|m| !m.proportion.is_finite() || m.proportion < 0.0) {
+            return Err("réglage hors limites".into());
+        }
+        if let Some(c) = self.calques.iter().find(|c| self.lien_du_calque(c).is_err()) {
+            return Err(format!("le calque {} n'a plus sa scène ou sa photo", c.id));
+        }
         let titres = self.titres.iter().find_map(|t| action::verifier_titre(t).err());
         if let Some(e) = titres.or_else(|| self.calques.iter().find_map(|c| c.verifier().err())) {
             return Err(e.to_string());
@@ -233,6 +265,31 @@ impl Projet {
 
     pub fn media(&self, id: Id) -> Option<&Media> {
         self.medias.iter().find(|m| m.id == id)
+    }
+
+    /// Début et durée d'une scène.
+    pub fn bornes(&self, scene: Id) -> (Images, Images) {
+        let siens = || self.calques.iter().filter(|c| c.scene == scene);
+        match siens().map(|c| c.debut).min() {
+            Some(d) => (d, siens().map(|c| c.debut + c.duree).max().unwrap_or(d) - d),
+            None => (self.scenes.iter().find(|s| s.id == scene).map_or(0, |s| s.debut), SCENE_VIDE),
+        }
+    }
+
+    /// La scène visible à `image`. La dernière créée passe devant.
+    pub fn scene_a(&self, image: Images) -> Option<Id> {
+        self.scenes.iter().rev().map(|s| s.id).find(|s| {
+            let (d, l) = self.bornes(*s);
+            (d..d + l).contains(&image)
+        })
+    }
+
+    fn lien_du_calque(&self, c: &Calque) -> Result<(), Refus> {
+        let photo = c.media.and_then(|m| self.media(m)).is_some_and(|m| m.genre == Genre::Image);
+        if !self.scenes.iter().any(|s| s.id == c.scene) {
+            return Err(Refus("Cette scène n'existe plus."));
+        }
+        if (c.forme == Forme::Image) != photo { Err(Refus("Ce calque a besoin d'une photo importée.")) } else { Ok(()) }
     }
 
     /// Longueur du film. Une musique plus longue que les images est coupée à la fin du film ;
@@ -264,6 +321,6 @@ impl Projet {
 
     /// Les calques visibles à `image`, du dessous au dessus.
     pub fn calques_a(&self, image: Images) -> impl Iterator<Item = &Calque> {
-        self.calques.iter().filter(move |c| c.visible && (c.debut..c.debut + c.duree).contains(&image))
+        self.calques.iter().filter(move |c| self.active(Piste::Motion) && c.visible && (c.debut..c.debut + c.duree).contains(&image))
     }
 }

@@ -9,7 +9,7 @@ use projet::{Action, Clip, Genre, Id, Images as Temps, Media, Piste, Projet};
 use rendu::Moteur;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Un fichier s'ouvre 1,5 s avant de servir : lancer ffmpeg ne fait pas sauter la lecture.
 const AVANCE: Temps = 45;
@@ -29,8 +29,87 @@ pub fn importer(chemin: &Path) -> Result<Action, Erreur> {
         _ if i.video => Genre::Video,
         _ => Genre::Son,
     };
+    let proportion = if i.image_fixe {
+        let p = photo(chemin).ok_or_else(|| Erreur::Fichier("cette image est illisible.".into()))?;
+        f64::from(p.width()) / f64::from(p.height())
+    } else {
+        0.0
+    };
     let duree = (i.duree * f64::from(IMAGES_PAR_SECONDE)).floor() as Temps;
-    Ok(Action::Importer { chemin: chemin.to_owned(), genre, duree, a_du_son: i.son, bruitage: None })
+    Ok(Action::Importer { chemin: chemin.to_owned(), genre, duree, a_du_son: i.son, bruitage: None, proportion, calque: None })
+}
+
+/// Grand côté d'une photo dans un calque.
+const COTE_PHOTO: u32 = 1280;
+const PHOTOS_GARDEES: usize = 24;
+
+/// Lit une photo une seule fois : la lecture, l'aperçu et l'export se la partagent.
+// shortcut: un fichier modifié pendant que Studio est ouvert garde son ancienne image.
+fn photo(f: &Path) -> Option<rendu::Photo> {
+    static GARDEES: Mutex<Vec<(PathBuf, Option<rendu::Photo>)>> = Mutex::new(vec![]);
+    if let Some((_, p)) = GARDEES.lock().expect("jamais empoisonné").iter().find(|(g, _)| g == f) {
+        return p.clone();
+    }
+    let p = media::photo(f, COTE_PHOTO).ok().and_then(|(l, h, rgba)| rendu::photo(l, h, rgba));
+    // Un fichier absent peut revenir : on ne retient que ce qui a marché.
+    if p.is_some() {
+        let mut g = GARDEES.lock().expect("jamais empoisonné");
+        if g.len() == PHOTOS_GARDEES {
+            g.remove(0);
+        }
+        g.push((f.to_owned(), p.clone()));
+    }
+    p
+}
+
+/// Dessine titres et calques, en apportant leurs photos.
+fn finir(moteur: &mut Moteur, projet: &Projet, n: Temps, image: &mut [u8]) {
+    for m in projet.calques_a(n).filter_map(|c| projet.media(c.media?)) {
+        if let Some(p) = photo(&m.chemin) {
+            moteur.donner(m.id, p);
+        }
+    }
+    moteur.dessiner(projet, n, image);
+}
+
+/// Une image du film à la demande. Tant que la vidéo dessous ne change pas, elle n'est pas relue :
+/// déplacer un calque à la souris reste immédiat.
+pub struct Apercu {
+    moteur: Moteur,
+    taille: (u32, u32),
+    fond: Option<((PathBuf, Temps, u32), Vec<u8>)>,
+}
+
+impl Apercu {
+    pub fn nouveau(taille: (u32, u32)) -> Self {
+        Self { moteur: Moteur::nouveau(taille.0 as u16, taille.1 as u16), taille, fond: None }
+    }
+
+    pub fn taille(&self) -> (u32, u32) {
+        self.taille
+    }
+
+    pub fn image(&mut self, projet: &Projet, ou: &Ou, n: Temps) -> Vec<u8> {
+        let (l, h) = self.taille;
+        let visible = projet.clip_a(n).filter(|_| projet.active(Piste::Video)).and_then(|(debut, c)| Some((debut, c, projet.media(c.media)?)));
+        let mut image = match visible {
+            None => vec![],
+            Some((debut, c, m)) => {
+                let dans = if m.genre == Genre::Image { 0 } else { c.depuis + n - debut };
+                let cle = (ou(m), dans, c.zoom.to_bits());
+                if self.fond.as_ref().is_none_or(|(k, _)| *k != cle) {
+                    let lue = Flux::images(&cle.0, secondes(dans), l, h, c.zoom).ok().and_then(|f| f.suivant());
+                    self.fond = lue.map(|i| (cle, i));
+                }
+                self.fond.as_ref().map_or(vec![], |(_, i)| i.clone())
+            }
+        };
+        if image.is_empty() {
+            image = [0, 0, 0, 255].repeat((l * h) as usize);
+        }
+        finir(&mut self.moteur, projet, n, &mut image);
+        image
+    }
 }
 
 fn secondes(t: Temps) -> f64 {
@@ -110,7 +189,7 @@ impl Images {
             })
             .filter(|i| i.len() == octets)
             .unwrap_or_else(|| [0, 0, 0, 255].repeat(octets / 4));
-        self.moteur.dessiner(&projet, n, &mut image);
+        finir(&mut self.moteur, &projet, n, &mut image);
         Some((n, image))
     }
 }

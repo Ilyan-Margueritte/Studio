@@ -15,6 +15,7 @@ Il peut être ouvert dans Studio en même temps. 30 images = 1 seconde.
 studio-cli films
 studio-cli nouveau  <film> [vertical]
 studio-cli importer <film> <fichier>...
+studio-cli photo    <film> <image> <debut>        pose une photo dans un calque Motion
 studio-cli faire    <film> <action en JSON>...    toutes, ou aucune
 studio-cli lire     <film>                        le film en JSON
 studio-cli voir     <film> <dossier> <image>...   écrit image-000090.png
@@ -22,6 +23,7 @@ studio-cli ecouter  <fichier>                     ce qui est dit : debut et fin 
 studio-cli sous-titres <film>                     écoute les clips et pose les sous-titres
 studio-cli parole   installer                     télécharge le modèle (190 Mo), une fois
 studio-cli exporter <film> <video.mp4>
+studio-cli mesurer  <film> <image>                temps pour redessiner une image
 studio-cli infos    <fichier>
 studio-cli copie    <fichier> <copie.mp4>";
 
@@ -79,6 +81,28 @@ fn faire() -> Resultat<()> {
         (Some("importer"), [_, ..]) => {
             let actions = reste.iter().map(|r| Ok(film::importer(&std::path::absolute(r)?)?)).collect::<Resultat<_>>()?;
             agir(fichier, actions)?;
+        }
+        (Some("photo"), [image, debut]) => {
+            let mut a = film::importer(&std::path::absolute(image)?)?;
+            if let Action::Importer { calque, .. } = &mut a {
+                *calque = Some(debut.to_str().and_then(|d| d.parse().ok()).ok_or("Donnez l'image de début, par exemple 0.")?);
+            }
+            agir(fichier, vec![a])?;
+        }
+        (Some("mesurer"), [image]) => {
+            let p = Arc::new(ouvrir(fichier)?);
+            let n = image.to_str().and_then(|i| i.parse().ok()).ok_or("Donnez un numéro d'image, par exemple 0.")?;
+            let taille = p.format.taille_apercu();
+            let moyenne = |fois: u32, f: &mut dyn FnMut()| {
+                let debut = std::time::Instant::now();
+                (0..fois).for_each(|_| f());
+                debut.elapsed().as_secs_f64() * 1e3 / f64::from(fois)
+            };
+            let mut apercu = film::Apercu::nouveau(taille);
+            let premiere = moyenne(1, &mut || drop(apercu.image(&p, &film::origine(), n)));
+            let suivantes = moyenne(30, &mut || drop(apercu.image(&p, &film::origine(), n)));
+            let de_zero = moyenne(5, &mut || drop(film::Images::nouveau(p.clone(), film::origine(), n, taille).suivante()));
+            println!("première {premiere:.1} ms, suivantes {suivantes:.1} ms, tout recharger {de_zero:.1} ms");
         }
         (Some("faire"), [_, ..]) => {
             let actions = reste.iter().map(|r| Ok(serde_json::from_str(r.to_str().ok_or("action illisible")?)?)).collect::<Resultat<_>>()?;

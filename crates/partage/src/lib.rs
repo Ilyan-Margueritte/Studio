@@ -178,7 +178,7 @@ mod tests {
         (d, f)
     }
     fn rond() -> Action {
-        Action::AjouterCalque { debut: 0, forme: Forme::Rond }
+        Action::AjouterCalque { debut: 0, forme: Forme::Rond, scene: None, media: None }
     }
     fn calques(f: &Path) -> usize {
         Projet::lire(&std::fs::read_to_string(f).unwrap()).unwrap().calques.len()
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn film_libre_tout_ou_rien() {
         let (d, f) = film("libre");
-        assert_eq!(agir(&f, vec![rond(), rond()], Duration::ZERO).unwrap(), [Some(1), Some(2)]);
+        assert_eq!(agir(&f, vec![rond(), rond()], Duration::ZERO).unwrap(), [Some(1), Some(3)]);
         assert!(agir(&f, vec![rond(), Action::Supprimer { id: 99 }], Duration::ZERO).is_err());
         assert_eq!(calques(&f), 2);
         assert!(!d.join("Été 1.nouveau").exists());

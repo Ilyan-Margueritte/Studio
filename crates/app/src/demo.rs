@@ -83,12 +83,12 @@ fn motion(s: &mut Etat) {
 fn montage(s: &mut Etat) {
     let noms = [("Plage du matin.mp4", Genre::Video, 420, [70, 130, 180]), ("Marché.mp4", Genre::Video, 300, [190, 110, 60]), ("Photo de groupe.jpg", Genre::Image, 0, [90, 140, 90])];
     for (i, (nom, genre, duree, c)) in noms.into_iter().enumerate() {
-        s.agir(Action::Importer { chemin: nom.into(), genre, duree, a_du_son: genre == Genre::Video, bruitage: None });
+        s.agir(Action::Importer { chemin: nom.into(), genre, duree, a_du_son: genre == Genre::Video, bruitage: None, proportion: 0.0, calque: None });
         let v = (0..8).map(|k| Pixels::from_rgba(96, 54, paysage(96, 54, c, i * 9 + k * 3))).collect();
         s.fichiers.insert(nom.into(), Fichier { vignettes: v, copie: true, ..Default::default() });
     }
     for (nom, duree, bruitage) in [("Musique douce.mp3", 760, None), ("Vagues.wav", 150, Some(60))] {
-        s.agir(Action::Importer { chemin: nom.into(), genre: Genre::Son, duree, a_du_son: true, bruitage });
+        s.agir(Action::Importer { chemin: nom.into(), genre: Genre::Son, duree, a_du_son: true, bruitage, proportion: 0.0, calque: None });
         let volumes = (0..260).map(|i| 0.35 + 0.3 * (i as f32 * 0.7).sin() * (i as f32 * 0.13).cos()).collect();
         s.fichiers.insert(nom.into(), Fichier { volumes, ..Default::default() });
     }

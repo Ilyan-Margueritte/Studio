@@ -161,11 +161,48 @@ impl Flux {
     }
 }
 
+/// Une image avec sa transparence, réduite si son grand côté dépasse `cote` : (largeur, hauteur, RGBA).
+pub fn photo(f: &Path, cote: u32) -> Result<(u32, u32, Vec<u8>), Erreur> {
+    let r = commande("ffmpeg")?.args(["-v", "error", "-i"]).arg(f)
+        .args(["-frames:v", "1", "-vf", &format!("scale='min({cote},iw)':'min({cote},ih)':force_original_aspect_ratio=decrease:flags=bilinear")])
+        .args(["-pix_fmt", "rgba", "-c:v", "pam", "-f", "image2pipe", "pipe:1"])
+        .output()
+        .map_err(|e| Erreur::Fichier(e.to_string()))?;
+    lire_pam(r.stdout).ok_or_else(|| Erreur::Fichier("cette image est illisible.".into()))
+}
+
+/// PAM : quelques lignes « NOM valeur », « ENDHDR », puis les points.
+fn lire_pam(mut octets: Vec<u8>) -> Option<(u32, u32, Vec<u8>)> {
+    const FIN: &[u8] = b"ENDHDR\n";
+    let debut = octets.iter().take(200).collect::<Vec<_>>().windows(FIN.len()).position(|w| w.iter().copied().eq(FIN))? + FIN.len();
+    let entete = std::str::from_utf8(&octets[..debut]).ok()?;
+    let valeur = |nom: &str| entete.lines().find_map(|l| l.strip_prefix(nom)?.trim().parse::<u32>().ok());
+    let (l, h) = (valeur("WIDTH ")?, valeur("HEIGHT ")?);
+    octets.drain(..debut);
+    (octets.len() == l as usize * h as usize * 4).then_some((l, h, octets))
+}
+
 impl Drop for Flux {
     fn drop(&mut self) {
         // Le récepteur part d'abord : le fil de lecture ne reste pas bloqué sur une file pleine.
         self.morceaux = None;
         let _ = self.enfant.kill();
         let _ = self.enfant.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lire_pam;
+
+    #[test]
+    fn pam() {
+        let entete = b"P7\nWIDTH 2\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
+        let mut bon = entete.to_vec();
+        bon.extend([1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(lire_pam(bon.clone()), Some((2, 1, vec![1, 2, 3, 4, 5, 6, 7, 8])));
+        bon.pop();
+        assert_eq!(lire_pam(bon), None);
+        assert_eq!(lire_pam(vec![]), None);
     }
 }

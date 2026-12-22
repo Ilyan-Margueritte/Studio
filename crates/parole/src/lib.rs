@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn les_sous_titres_suivent_les_coupes() {
         let mut p = Projet::nouveau(Format::Paysage);
-        p.appliquer(Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree: 300, a_du_son: true, bruitage: None }).unwrap();
+        p.appliquer(Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None }).unwrap();
         let droite = p.appliquer(Action::Couper { image: 100 }).unwrap().unwrap();
         p.appliquer(Action::DeplacerClip { id: droite, rang: 0 }).unwrap();
         let dit = [(p.medias[0].id, vec![phrase(10, 60, "Bonjour"), phrase(95, 150, "à cheval"), phrase(200, 240, "la fin")])];

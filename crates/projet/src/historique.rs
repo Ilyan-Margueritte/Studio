@@ -121,12 +121,12 @@ mod tests {
     #[test]
     fn le_fichier_relit_ce_qu_il_ecrit_et_refuse_le_reste() {
         let mut p = Projet::nouveau(Format::Portrait);
-        p.appliquer(Action::Importer { chemin: "é.mp4".into(), genre: Genre::Video, duree: 50, a_du_son: false, bruitage: None }).unwrap();
+        p.appliquer(Action::Importer { chemin: "é.mp4".into(), genre: Genre::Video, duree: 50, a_du_son: false, bruitage: None, proportion: 0.0, calque: None }).unwrap();
         p.appliquer(Action::AjouterTitre { debut: 5, texte: "Été".into(), style: crate::StyleTitre::Simple }).unwrap();
         let json = p.ecrire();
         assert_eq!(Projet::lire(&json).unwrap(), p);
         assert!(Projet::lire(&json[..json.len() / 2]).is_err());
-        assert!(Projet::lire(&json.replace("\"version\": 2", "\"version\": 9")).unwrap_err().contains("plus récente"));
+        assert!(Projet::lire(&json.replace("\"version\": 3", "\"version\": 9")).unwrap_err().contains("plus récente"));
         assert!(Projet::lire(&json.replace("\"duree\": 50", "\"duree\": 49")).is_ok(), "clip et fichier changent ensemble");
         assert!(Projet::lire(&json.replacen("\"duree\": 50", "\"duree\": 49", 1)).is_err());
     }

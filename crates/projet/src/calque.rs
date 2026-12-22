@@ -2,7 +2,7 @@
 
 use crate::action::{DUREE_MIN, Refus, TEMPS_MAX, TROP_COURT, TROP_LOIN};
 use crate::{IMAGES_PAR_SECONDE, Id, Images};
-use anim::{Cle, Courbe, valeur_a};
+use anim::{Cle, Courbe, Effet, Mouvement, valeur_a};
 use serde::{Deserialize, Serialize};
 
 const DUREE_NEUF: Images = 5 * IMAGES_PAR_SECONDE;
@@ -16,6 +16,11 @@ pub enum Forme {
     Carre,
     /// Couvre toute l'image quand sa taille est 1.
     Fond,
+    Triangle,
+    Etoile,
+    Fleche,
+    /// Une photo importée, avec sa transparence.
+    Image,
 }
 
 /// Un réglage : fixe tant qu'il n'a pas d'image clé.
@@ -46,10 +51,12 @@ pub enum Propriete {
     Taille,
     Rotation,
     Opacite,
+    /// Étire le calque en largeur seulement : 1 garde sa forme.
+    Largeur,
 }
 
 impl Propriete {
-    pub const TOUTES: [Self; 5] = [Self::X, Self::Y, Self::Taille, Self::Rotation, Self::Opacite];
+    pub const TOUTES: [Self; 6] = [Self::X, Self::Y, Self::Taille, Self::Largeur, Self::Rotation, Self::Opacite];
 
     pub fn limites(self) -> std::ops::RangeInclusive<f64> {
         match self {
@@ -58,19 +65,40 @@ impl Propriete {
             Self::Taille => 0.0..=5.0,
             Self::Rotation => -3600.0..=3600.0,
             Self::Opacite => 0.0..=1.0,
+            Self::Largeur => 0.05..=10.0,
         }
     }
 }
 
-/// Entrées en un clic. Elles posent de simples images clés, modifiables ensuite.
+/// Quand un effet joue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Modele {
-    Apparait,
-    Glisse,
-    Rebondit,
-    Tourne,
-    Grossit,
+pub enum Moment {
+    Entree,
+    Sortie,
+    /// Pendant toute la durée du calque.
+    Continu,
+}
+
+impl Moment {
+    pub fn effets(self) -> &'static [Effet] {
+        if self == Self::Continu { &Effet::SANS_FIN } else { &Effet::PASSAGES }
+    }
+}
+
+/// Une arrivée ou un départ.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Passage {
+    pub effet: Effet,
+    pub duree: Images,
+}
+
+fn un() -> Valeur {
+    Valeur::fixe(1.0)
+}
+
+fn jost() -> String {
+    "Jost".into()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -92,15 +120,35 @@ pub struct Calque {
     /// En degrés, dans le sens des aiguilles d'une montre.
     pub rotation: Valeur,
     pub opacite: Valeur,
+    #[serde(default = "un")]
+    pub largeur: Valeur,
+    /// La scène Motion qui le contient. 0 dans une modification : il n'en change pas.
+    #[serde(default)]
+    pub scene: Id,
+    #[serde(default = "jost")]
+    pub police: String,
+    /// Fichier montré par une `Forme::Image`.
+    #[serde(default)]
+    pub media: Option<Id>,
+    #[serde(default)]
+    pub entree: Option<Passage>,
+    #[serde(default)]
+    pub sortie: Option<Passage>,
+    #[serde(default)]
+    pub continu: Option<Effet>,
 }
 
 impl Calque {
-    pub(crate) fn nouveau(id: Id, debut: Images, forme: Forme) -> Self {
+    pub(crate) fn nouveau(id: Id, scene: Id, debut: Images, forme: Forme, media: Option<Id>) -> Self {
         let (texte, couleur, taille) = match forme {
             Forme::Texte => ("Votre texte", [255, 255, 255], 0.16),
             Forme::Rond => ("", [242, 84, 45], 0.4),
             Forme::Carre => ("", [75, 123, 255], 0.4),
             Forme::Fond => ("", [249, 200, 14], 1.0),
+            Forme::Triangle => ("", [24, 168, 119], 0.4),
+            Forme::Etoile => ("", [249, 200, 14], 0.4),
+            Forme::Fleche => ("", [255, 255, 255], 0.3),
+            Forme::Image => ("", [255, 255, 255], 0.7),
         };
         Self {
             id,
@@ -115,6 +163,13 @@ impl Calque {
             taille: Valeur::fixe(taille),
             rotation: Valeur::fixe(0.0),
             opacite: Valeur::fixe(1.0),
+            largeur: un(),
+            scene,
+            police: jost(),
+            media,
+            entree: None,
+            sortie: None,
+            continu: None,
         }
     }
 
@@ -125,6 +180,7 @@ impl Calque {
             Propriete::Taille => &self.taille,
             Propriete::Rotation => &self.rotation,
             Propriete::Opacite => &self.opacite,
+            Propriete::Largeur => &self.largeur,
         }
     }
 
@@ -135,6 +191,7 @@ impl Calque {
             Propriete::Taille => &mut self.taille,
             Propriete::Rotation => &mut self.rotation,
             Propriete::Opacite => &mut self.opacite,
+            Propriete::Largeur => &mut self.largeur,
         }
     }
 
@@ -148,28 +205,49 @@ impl Calque {
         }
     }
 
-    pub(crate) fn animer(&mut self, m: Modele) {
-        let (p, images, courbe) = match m {
-            Modele::Apparait => (Propriete::Opacite, 15, Courbe::DOUCE),
-            Modele::Glisse => (Propriete::X, 21, Courbe::SORTIE),
-            Modele::Rebondit => (Propriete::Taille, 18, Courbe::REBOND),
-            Modele::Tourne => (Propriete::Rotation, 30, Courbe::SORTIE),
-            Modele::Grossit => (Propriete::Taille, self.duree - 1, Courbe::DROITE),
+    pub(crate) fn animer(&mut self, moment: Moment, effet: Option<Effet>, duree: Option<Images>) -> Result<(), Refus> {
+        if effet.is_some_and(|e| !moment.effets().contains(&e)) {
+            return Err(Refus("Cet effet ne va pas à ce moment."));
+        }
+        let passage = |ancien: Option<Passage>, normale: Images| effet.map(|effet| Passage {
+            effet,
+            duree: duree.or(ancien.map(|p| p.duree)).unwrap_or(if effet.decoupe() { 27 } else { normale }),
+        });
+        match moment {
+            Moment::Entree => self.entree = passage(self.entree, 18),
+            Moment::Sortie => self.sortie = passage(self.sortie, 12),
+            Moment::Continu => self.continu = effet,
+        }
+        Ok(())
+    }
+
+    /// Arrivée et départ en cours : effet, avancée de 0 (absent) à 1 (en place), et si c'est un départ.
+    fn passages(&self, t: Images) -> impl Iterator<Item = (Effet, f64, bool)> {
+        let part = |p: Passage, reste: Images| {
+            // Sur un calque très court, l'arrivée et le départ se partagent sa durée.
+            let duree = p.duree.min(self.duree / 2).max(1);
+            // Seul un texte se découpe.
+            let effet = if p.effet.decoupe() && self.forme != Forme::Texte { Effet::Fondu } else { p.effet };
+            (effet, f64::from(reste) / f64::from(duree))
         };
-        let fin = images.min(self.duree - 1);
-        let arrivee = self.valeur(p).a(fin);
-        let depart = match m {
-            Modele::Apparait | Modele::Rebondit => 0.0,
-            Modele::Glisse => -0.5,
-            Modele::Tourne => arrivee - 360.0,
-            Modele::Grossit => arrivee * 0.7,
-        };
-        let l = p.limites();
-        // Ce qui est réglé après l'entrée reste en place.
-        self.valeur_mut(p).cles.retain(|c| c.t > f64::from(fin));
-        self.poser_cle(p, 0, depart.clamp(*l.start(), *l.end()));
-        self.poser_cle(p, fin, arrivee);
-        self.valeur_mut(p).cles[0].courbe = courbe;
+        let entree = self.entree.map(|p| part(p, t)).map(|(e, a)| (e, a, false));
+        let sortie = self.sortie.map(|p| part(p, self.duree.saturating_sub(t))).map(|(e, a)| (e, a, true));
+        entree.into_iter().chain(sortie)
+    }
+
+    /// Ce que ses effets font au calque entier, `t` images après son début.
+    pub fn mouvement(&self, t: Images) -> Mouvement {
+        let temps = f64::from(t) / f64::from(IMAGES_PAR_SECONDE);
+        let continu = self.continu.map_or(Mouvement::POSE, |e| e.sans_fin(temps, f64::from(t) / f64::from(self.duree.max(1))));
+        self.passages(t).fold(continu, |m, (e, p, depart)| m.avec(e.passage(p, depart)))
+    }
+
+    /// Ce que ses effets font à une lettre : (son rang, le nombre de lettres), et pareil pour son mot.
+    pub fn morceau(&self, t: Images, lettre: (usize, usize), mot: (usize, usize)) -> Mouvement {
+        self.passages(t).fold(Mouvement::POSE, |m, (e, p, _)| {
+            let (rang, total) = if e == Effet::Mots { mot } else { lettre };
+            m.avec(e.morceau(p, rang, total))
+        })
     }
 
     /// Un fichier ou une action venue d'ailleurs ne doit jamais faire planter le dessin.
@@ -182,6 +260,11 @@ impl Calque {
         }
         if self.texte.chars().count() > 500 {
             return Err(Refus("Ce texte est trop long."));
+        }
+        if [self.entree, self.sortie].iter().flatten().any(|p| !(1..=TEMPS_MAX).contains(&p.duree) || !Effet::PASSAGES.contains(&p.effet))
+            || self.continu.is_some_and(|e| !Effet::SANS_FIN.contains(&e))
+        {
+            return Err(Refus("Cet effet ne va pas à ce moment."));
         }
         for p in Propriete::TOUTES {
             let (v, l) = (self.valeur(p), p.limites());
@@ -208,7 +291,7 @@ mod tests {
 
     fn film(forme: Forme) -> (Projet, Id) {
         let mut p = Projet::nouveau(Format::Paysage);
-        let id = p.appliquer(Action::AjouterCalque { debut: 30, forme }).unwrap().unwrap();
+        let id = p.appliquer(Action::AjouterCalque { debut: 30, forme, scene: None, media: None }).unwrap().unwrap();
         (p, id)
     }
 
@@ -227,20 +310,30 @@ mod tests {
     }
 
     #[test]
-    fn les_entrees_finissent_ou_le_calque_etait() {
-        for m in [Modele::Apparait, Modele::Glisse, Modele::Rebondit, Modele::Tourne, Modele::Grossit] {
-            for duree in [DUREE_MIN, 150] {
-                let (mut p, id) = film(Forme::Texte);
-                p.calques[0].duree = duree;
-                let avant = p.calques[0].clone();
-                p.appliquer(Action::AnimerCalque { id, modele: m }).unwrap();
-                p.appliquer(Action::AnimerCalque { id, modele: m }).unwrap();
-                assert_ne!(p.calques[0], avant);
-                for q in Propriete::TOUTES {
-                    assert!((p.calques[0].valeur(q).a(duree - 1) - avant.valeur(q).base).abs() < 1e-6, "{m:?} {q:?}");
+    fn les_effets_laissent_le_calque_en_place_au_milieu() {
+        for moment in [Moment::Entree, Moment::Sortie] {
+            for &e in moment.effets() {
+                for duree in [DUREE_MIN, 150] {
+                    let (mut p, id) = film(Forme::Texte);
+                    p.calques[0].duree = duree;
+                    p.appliquer(Action::AnimerCalque { id, moment, effet: Some(e), duree: None }).unwrap();
+                    let c = &p.calques[0];
+                    let bord = if moment == Moment::Entree { 0 } else { duree - 1 };
+                    if duree > DUREE_MIN {
+                        assert_ne!((c.mouvement(bord), c.morceau(bord, (4, 5), (1, 2))), (Mouvement::POSE, Mouvement::POSE), "{e:?}");
+                    }
+                    let milieu = duree / 2;
+                    assert_eq!((c.mouvement(milieu), c.morceau(milieu, (4, 5), (1, 2))), (Mouvement::POSE, Mouvement::POSE), "{e:?} {duree}");
                 }
             }
         }
+        let (mut p, id) = film(Forme::Rond);
+        let animer = |moment, effet| Action::AnimerCalque { id, moment, effet, duree: Some(10) };
+        assert!(p.appliquer(animer(Moment::Entree, Some(Effet::Flotte))).is_err());
+        p.appliquer(animer(Moment::Entree, Some(Effet::Mots))).unwrap();
+        assert!(p.calques[0].mouvement(0).opacite < 0.01, "un rond ne se découpe pas : il apparaît");
+        p.appliquer(animer(Moment::Entree, None)).unwrap();
+        assert_eq!(p.calques[0].mouvement(0), Mouvement::POSE);
     }
 
     #[test]
@@ -255,7 +348,7 @@ mod tests {
             fous.push(Action::ModifierCalque { calque: c });
         }
         fous.push(Action::ReglerCalque { id, propriete: Propriete::Opacite, valeur: 2.0, image: None });
-        fous.push(Action::AjouterCalque { debut: u32::MAX, forme: Forme::Rond });
+        fous.push(Action::AjouterCalque { debut: u32::MAX, forme: Forme::Rond, scene: None, media: None });
         for a in fous {
             assert!(p.appliquer(a.clone()).is_err(), "{a:?}");
             assert_eq!(p, avant);
@@ -265,11 +358,63 @@ mod tests {
     }
 
     #[test]
+    fn une_scene_se_deplace_s_etire_se_duplique_et_se_supprime_en_entier() {
+        let (mut p, a) = film(Forme::Fond);
+        let ajouter = |debut, scene| Action::AjouterCalque { debut, forme: Forme::Texte, scene, media: None };
+        let b = p.appliquer(ajouter(60, None)).unwrap().unwrap();
+        let s = p.scenes[0].id;
+        assert_eq!((p.scenes.len(), p.bornes(s)), (1, (30, 180)), "un calque posé pendant une scène la rejoint");
+        assert!(p.appliquer(ajouter(60, Some(a))).is_err(), "un calque n'est pas une scène");
+        p.appliquer(Action::Deplacer { id: s, debut: 0 }).unwrap();
+        assert_eq!(p.calques.iter().map(|c| c.debut).collect::<Vec<_>>(), [0, 30]);
+        p.appliquer(Action::EtirerScene { id: s, duree: 100 }).unwrap();
+        assert_eq!(p.calques.iter().map(|c| c.duree).collect::<Vec<_>>(), [100, 70]);
+        assert!(p.appliquer(Action::EtirerScene { id: s, duree: 31 }).is_err());
+        let neuve = p.appliquer(Action::Dupliquer { id: s }).unwrap().unwrap();
+        assert_eq!((p.bornes(neuve), p.calques.len(), p.duree()), ((100, 100), 4, 200));
+        assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
+        p.appliquer(Action::Supprimer { id: s }).unwrap();
+        assert_eq!((p.scenes.len(), p.calques.len()), (1, 2));
+        assert!(p.appliquer(Action::Supprimer { id: b }).is_err());
+        let vide = p.appliquer(Action::AjouterScene { debut: 500 }).unwrap().unwrap();
+        assert_eq!((p.bornes(vide).0, p.duree()), (500, 200), "une scène vide n'allonge pas le film");
+        p.appliquer(ajouter(510, Some(vide))).unwrap();
+        assert_eq!(p.bornes(vide), (510, 150));
+    }
+
+    #[test]
+    fn un_film_de_la_deuxieme_version_garde_ses_calques_dans_une_scene() {
+        let calque = |id| format!(r#"{{"id":{id},"forme":"texte","texte":"Salut","couleur":[1,2,3],"visible":true,"debut":0,"duree":150,"x":{{"base":0.5}},"y":{{"base":0.5}},"taille":{{"base":0.16}},"rotation":{{"base":-17.0,"cles":[{{"t":18.0,"valeur":11.0,"courbe":[0.65,0.0,0.35,1.0]}}]}},"opacite":{{"base":1.0}}}}"#);
+        let ancien = format!(r#"{{"version":2,"format":"paysage","medias":[],"clips":[],"titres":[],"musiques":[],"calques":[{},{}],"coupees":[],"prochain_id":4}}"#, calque(2), calque(3));
+        let p = Projet::lire(&ancien).unwrap();
+        assert_eq!((p.scenes.len(), p.bornes(p.scenes[0].id)), (1, (0, 150)));
+        assert!(p.calques.iter().all(|c| c.scene == p.scenes[0].id && c.largeur.base == 1.0 && c.police == "Jost" && c.rotation.cles.len() == 1));
+        assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
+    }
+
+    #[test]
+    fn une_photo_devient_un_calque() {
+        let mut p = Projet::nouveau(Format::Paysage);
+        let photo = |calque, genre| Action::Importer { chemin: "p.png".into(), genre, duree: 90, a_du_son: false, bruitage: None, proportion: 0.5, calque };
+        assert!(p.appliquer(photo(Some(0), crate::Genre::Video)).is_err());
+        assert!(p.medias.is_empty());
+        let id = p.appliquer(photo(Some(12), crate::Genre::Image)).unwrap().unwrap();
+        assert!(p.clips.is_empty() && p.calques[0].id == id && p.calques[0].debut == 12);
+        assert_eq!(p.media(p.calques[0].media.unwrap()).unwrap().proportion, 0.5);
+        // Une modification qui ne parle ni de la scène ni du fichier les garde.
+        let mut c = p.calques[0].clone();
+        (c.scene, c.media, c.duree) = (0, None, 60);
+        p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
+        assert!(p.calques[0].media.is_some() && p.calques[0].scene != 0 && p.calques[0].duree == 60);
+        assert!(p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Image, scene: None, media: None }).is_err());
+    }
+
+    #[test]
     fn un_film_de_la_premiere_version_s_ouvre_et_monte_de_version() {
         let ancien = r#"{"version":1,"format":"paysage","medias":[],"clips":[],"titres":[],"musiques":[],"coupees":[],"prochain_id":1}"#;
         let mut p = Projet::lire(ancien).unwrap();
         assert_eq!(p.version, crate::VERSION);
-        p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Fond }).unwrap();
+        p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Fond, scene: None, media: None }).unwrap();
         assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
     }
 }

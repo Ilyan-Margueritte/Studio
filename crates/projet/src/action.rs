@@ -27,6 +27,11 @@ pub enum Action {
         a_du_son: bool,
         #[serde(default)]
         bruitage: Option<Images>,
+        #[serde(default)]
+        proportion: f64,
+        /// Pose une photo dans un calque Motion, à cette image, plutôt que dans la piste vidéo.
+        #[serde(default)]
+        calque: Option<Images>,
     },
     /// Pose une nouvelle fois un fichier déjà importé : à la fin du film pour une vidéo ou une
     /// image, à `debut` pour un son.
@@ -37,7 +42,7 @@ pub enum Action {
     DeplacerClip { id: Id, rang: usize },
     /// Change la partie utilisée d'un clip ou d'une musique.
     Rogner { id: Id, depuis: Images, duree: Images },
-    /// Change le début d'un titre ou d'une musique.
+    /// Change le début d'un titre, d'une musique, d'un calque ou de toute une scène.
     Deplacer { id: Id, debut: Images },
     /// De 0 (muet) à 2 (deux fois plus fort).
     Volume { id: Id, volume: f32 },
@@ -50,8 +55,23 @@ pub enum Action {
     AjouterSousTitres { titres: Vec<SousTitre> },
     /// Remplace tout le contenu du titre qui a le même identifiant.
     ModifierTitre { titre: Titre },
-    /// Ajoute un calque animable, au-dessus des autres.
-    AjouterCalque { debut: Images, forme: Forme },
+    /// Ajoute une scène Motion vide.
+    AjouterScene { debut: Images },
+    /// Change la durée d'une scène : les calques qui vont jusqu'au bout suivent.
+    EtirerScene { id: Id, duree: Images },
+    /// Copie un clip, un titre, un son, un calque ou une scène. La copie suit l'original,
+    /// sauf un calque : il se pose par-dessus.
+    Dupliquer { id: Id },
+    /// Ajoute un calque animable, au-dessus des autres. Sans `scene`, il rejoint celle qui est
+    /// visible à `debut`, ou en crée une. `media` : la photo d'un calque `image`.
+    AjouterCalque {
+        debut: Images,
+        forme: Forme,
+        #[serde(default)]
+        scene: Option<Id>,
+        #[serde(default)]
+        media: Option<Id>,
+    },
     /// Remplace tout le contenu du calque qui a le même identifiant.
     ModifierCalque { calque: Calque },
     /// Change un réglage d'un calque. Avec `image` (du film), pose une image clé à ce moment.
@@ -62,8 +82,14 @@ pub enum Action {
         #[serde(default)]
         image: Option<Images>,
     },
-    /// Ajoute une entrée toute faite au calque.
-    AnimerCalque { id: Id, modele: Modele },
+    /// Donne au calque un effet d'entrée, de sortie ou continu. Sans `effet`, l'enlève.
+    AnimerCalque {
+        id: Id,
+        moment: Moment,
+        effet: Option<Effet>,
+        #[serde(default)]
+        duree: Option<Images>,
+    },
     /// Donne au calque la place `rang` dans la pile (0 = tout au fond).
     OrdonnerCalque { id: Id, rang: usize },
     Supprimer { id: Id },
@@ -117,15 +143,27 @@ impl Projet {
     pub fn appliquer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
         match action {
             Action::ChangerFormat { format } => self.format = format,
-            Action::Importer { chemin, genre, duree, a_du_son, bruitage } => {
+            Action::Importer { chemin, genre, duree, a_du_son, bruitage, proportion, calque } => {
                 if genre != Genre::Image && duree < DUREE_MIN {
                     return Err(Refus("Ce fichier est vide ou trop court."));
                 }
                 if duree > TEMPS_MAX {
                     return Err(Refus("Ce fichier est trop long."));
                 }
+                if !proportion.is_finite() || proportion < 0.0 {
+                    return Err(Refus("Les dimensions de cette image sont illisibles."));
+                }
+                if calque.is_some_and(|d| d > TEMPS_MAX) {
+                    return Err(TROP_LOIN);
+                }
+                if calque.is_some() && genre != Genre::Image {
+                    return Err(Refus("Seule une photo va dans un calque. Ajoutez les vidéos dans le montage."));
+                }
                 let media = self.id();
-                self.medias.push(Media { id: media, chemin, genre, duree, a_du_son });
+                self.medias.push(Media { id: media, chemin, genre, duree, a_du_son, proportion });
+                if let Some(debut) = calque {
+                    return self.appliquer(Action::AjouterCalque { debut, forme: Forme::Image, scene: None, media: Some(media) });
+                }
                 let piste = match (genre, bruitage) {
                     (Genre::Son, Some(_)) => Piste::Sons,
                     (Genre::Son, None) => Piste::Musique,
@@ -192,8 +230,18 @@ impl Projet {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
                 }
+                if let Some(i) = self.scenes.iter().position(|s| s.id == id) {
+                    let (ancien, duree) = self.bornes(id);
+                    if debut + duree > TEMPS_MAX {
+                        return Err(TROP_LOIN);
+                    }
+                    self.scenes[i].debut = debut;
+                    self.calques.iter_mut().filter(|c| c.scene == id).for_each(|c| c.debut = c.debut - ancien + debut);
+                    return Ok(None);
+                }
                 *(self.titres.iter_mut().map(|t| (t.id, &mut t.debut)))
                     .chain(self.musiques.iter_mut().map(|m| (m.id, &mut m.debut)))
+                    .chain(self.calques.iter_mut().map(|c| (c.id, &mut c.debut)))
                     .find_map(|(i, d)| (i == id).then_some(d))
                     .ok_or(INTROUVABLE)? = debut;
             }
@@ -226,18 +274,64 @@ impl Projet {
                 let place = self.titres.iter_mut().find(|t| t.id == titre.id).ok_or(INTROUVABLE)?;
                 *place = titre;
             }
-            Action::AjouterCalque { debut, forme } => {
+            Action::AjouterScene { debut } => {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
                 }
                 let id = self.id();
-                self.calques.push(Calque::nouveau(id, debut, forme));
+                self.scenes.push(Scene { id, debut });
                 return Ok(Some(id));
             }
-            Action::ModifierCalque { calque } => {
+            Action::EtirerScene { id, duree } => {
+                let (debut, ancienne) = self.bornes(id);
+                let (avant, fin) = (debut + ancienne, debut.saturating_add(duree));
+                if fin > TEMPS_MAX {
+                    return Err(TROP_LOIN);
+                }
+                let mut siens: Vec<_> = self.calques.iter_mut().filter(|c| c.scene == id).collect();
+                if siens.is_empty() {
+                    return Err(Refus("Cette scène est vide."));
+                }
+                if siens.iter().any(|c| c.debut + DUREE_MIN > fin) {
+                    return Err(Refus("Un calque de cette scène commence après ce moment."));
+                }
+                for c in &mut siens {
+                    if c.debut + c.duree == avant || c.debut + c.duree > fin {
+                        c.duree = fin - c.debut;
+                    }
+                }
+            }
+            Action::Dupliquer { id } => return self.dupliquer(id).map(Some),
+            Action::AjouterCalque { debut, forme, scene, media } => {
+                if debut > TEMPS_MAX {
+                    return Err(TROP_LOIN);
+                }
+                let id = self.prochain_id;
+                let trouvee = scene.or_else(|| self.scene_a(debut));
+                // Le numéro du calque d'abord, puis celui de sa scène neuve.
+                let c = Calque::nouveau(id, trouvee.unwrap_or(id + 1), debut, forme, media);
+                if trouvee.is_none() {
+                    self.scenes.push(Scene { id: id + 1, debut });
+                }
+                if let Err(e) = self.lien_du_calque(&c) {
+                    self.scenes.retain(|s| s.id != id + 1);
+                    return Err(e);
+                }
+                self.prochain_id += if trouvee.is_none() { 2 } else { 1 };
+                self.calques.push(c);
+                return Ok(Some(id));
+            }
+            Action::ModifierCalque { mut calque } => {
                 calque.verifier()?;
-                let place = self.calque(calque.id)?;
-                *place = calque;
+                let ancien = self.calque(calque.id)?;
+                if calque.scene == 0 {
+                    calque.scene = ancien.scene;
+                }
+                if calque.forme == Forme::Image && calque.media.is_none() {
+                    calque.media = ancien.media;
+                }
+                self.lien_du_calque(&calque)?;
+                *self.calque(calque.id)? = calque;
             }
             Action::ReglerCalque { id, propriete, valeur, image } => {
                 let c = self.calque(id)?;
@@ -250,10 +344,10 @@ impl Projet {
                 neuf.verifier()?;
                 *c = neuf;
             }
-            Action::AnimerCalque { id, modele } => {
+            Action::AnimerCalque { id, moment, effet, duree } => {
                 let c = self.calque(id)?;
                 let mut neuf = c.clone();
-                neuf.animer(modele);
+                neuf.animer(moment, effet, duree)?;
                 neuf.verifier()?;
                 *c = neuf;
             }
@@ -263,12 +357,13 @@ impl Projet {
                 self.calques.insert(rang.min(self.calques.len()), c);
             }
             Action::Supprimer { id } => {
-                let nombre = |p: &Self| p.clips.len() + p.titres.len() + p.musiques.len() + p.calques.len();
+                let nombre = |p: &Self| p.clips.len() + p.titres.len() + p.musiques.len() + p.calques.len() + p.scenes.len();
                 let avant = nombre(self);
                 self.clips.retain(|c| c.id != id);
                 self.titres.retain(|t| t.id != id);
                 self.musiques.retain(|m| m.id != id);
-                self.calques.retain(|c| c.id != id);
+                self.calques.retain(|c| c.id != id && c.scene != id);
+                self.scenes.retain(|s| s.id != id);
                 if avant == nombre(self) {
                     return Err(INTROUVABLE);
                 }
@@ -279,6 +374,31 @@ impl Projet {
 
     fn calque(&mut self, id: Id) -> Result<&mut Calque, Refus> {
         self.calques.iter_mut().find(|c| c.id == id).ok_or(INTROUVABLE)
+    }
+
+    fn dupliquer(&mut self, id: Id) -> Result<Id, Refus> {
+        let neuf = self.prochain_id;
+        if let Some(i) = self.clips.iter().position(|c| c.id == id) {
+            self.clips.insert(i + 1, Clip { id: neuf, ..self.clips[i].clone() });
+        } else if let Some(t) = self.titres.iter().find(|t| t.id == id).cloned() {
+            self.titres.push(Titre { id: neuf, debut: t.debut + t.duree, ..t });
+        } else if let Some(m) = self.musiques.iter().find(|m| m.id == id).cloned() {
+            self.musiques.push(Musique { id: neuf, debut: m.debut + m.duree, ..m });
+        } else if let Some(i) = self.calques.iter().position(|c| c.id == id) {
+            self.calques.insert(i + 1, Calque { id: neuf, ..self.calques[i].clone() });
+        } else if self.scenes.iter().any(|s| s.id == id) {
+            let (debut, duree) = self.bornes(id);
+            self.scenes.push(Scene { id: neuf, debut: debut + duree });
+            let siens: Vec<_> = self.calques.iter().filter(|c| c.scene == id).cloned().collect();
+            for (c, numero) in siens.into_iter().zip(neuf + 1..) {
+                self.calques.push(Calque { id: numero, scene: neuf, debut: c.debut + duree, ..c });
+                self.prochain_id = numero;
+            }
+        } else {
+            return Err(INTROUVABLE);
+        }
+        self.prochain_id += 1;
+        Ok(neuf)
     }
 
     fn poser(&mut self, media: Id, debut: Images, piste: Piste) -> Result<Id, Refus> {
@@ -311,7 +431,7 @@ mod tests {
     use super::*;
 
     fn video(duree: Images) -> Action {
-        Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree, a_du_son: true, bruitage: None }
+        Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree, a_du_son: true, bruitage: None, proportion: 0.0, calque: None }
     }
     fn morceaux(p: &Projet) -> Vec<(Images, Images, Images)> {
         p.clips_places().map(|(d, c)| (d, c.depuis, c.duree)).collect()
@@ -365,7 +485,7 @@ mod tests {
     #[test]
     fn une_image_s_allonge_librement_mais_pas_une_video() {
         let mut p = Projet::nouveau(Format::Paysage);
-        let photo = Action::Importer { chemin: "p.png".into(), genre: Genre::Image, duree: 0, a_du_son: false, bruitage: None };
+        let photo = Action::Importer { chemin: "p.png".into(), genre: Genre::Image, duree: 0, a_du_son: false, bruitage: None, proportion: 0.0, calque: None };
         let id = p.appliquer(photo).unwrap().unwrap();
         assert_eq!(p.duree(), 90);
         p.appliquer(Action::Rogner { id, depuis: 0, duree: 900 }).unwrap();
@@ -376,7 +496,7 @@ mod tests {
     fn titres_et_musique() {
         let mut p = Projet::nouveau(Format::Paysage);
         p.appliquer(video(60)).unwrap();
-        let son = Action::Importer { chemin: "m.mp3".into(), genre: Genre::Son, duree: 5000, a_du_son: true, bruitage: None };
+        let son = Action::Importer { chemin: "m.mp3".into(), genre: Genre::Son, duree: 5000, a_du_son: true, bruitage: None, proportion: 0.0, calque: None };
         let son = p.appliquer(son).unwrap().unwrap();
         assert_eq!(p.duree(), 60, "la musique n'allonge pas le film");
         p.appliquer(Action::Volume { id: son, volume: 0.5 }).unwrap();
