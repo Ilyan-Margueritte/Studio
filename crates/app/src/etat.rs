@@ -45,6 +45,8 @@ pub enum Fenetre {
     Renommer,
     /// Supprimer ce film.
     Jeter(String),
+    /// Supprimer cette scène.
+    JeterScene(Id),
     Aide,
     /// Qui écoute les vidéos pour les sous-titres.
     Parole,
@@ -116,6 +118,7 @@ pub struct Etat {
     pub ecoute: crate::ecoute::Ecoute,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
+    pub maintien: crate::maintenir::Maintien,
     pub avance: bool,
     pub message: Option<String>,
 
@@ -192,6 +195,7 @@ impl Etat {
             ecoute: crate::ecoute::Ecoute::nouveau(),
             onglet: Onglet::Medias,
             fenetre: None,
+            maintien: Default::default(),
             avance: false,
             message: None,
             image: Pixels::from_rgba(1, 1, vec![0, 0, 0, 255]),
@@ -494,6 +498,9 @@ impl Etat {
         if self.choix.is_some_and(|c| !self.existe(c)) {
             self.choix = None;
         }
+        if matches!(self.fenetre, Some(Fenetre::JeterScene(id)) if !self.existe(id)) {
+            self.fenetre = None;
+        }
         if self.joue {
             self.jouer(true);
         } else {
@@ -583,6 +590,7 @@ impl Etat {
 
     pub fn supprimer(&mut self) {
         match self.choix {
+            Some(id) if self.projet().scenes.iter().any(|x| x.id == id) => self.demander_supprimer_scene(id),
             Some(id) => _ = self.agir(Action::Supprimer { id }),
             None => self.dire("Cliquez d'abord sur le clip à supprimer."),
         }
@@ -1029,6 +1037,7 @@ impl Etat {
             self.recevoir(f);
             change = true;
         }
+        change |= crate::maintenir::battre(self, t, tx);
         if self.joue
             && let Some((p, finie)) = self.lecture.as_ref().map(|l| (l.position(), l.finie()))
         {

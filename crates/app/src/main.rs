@@ -9,6 +9,7 @@ mod ecoute;
 mod etat;
 mod icones;
 mod lecture;
+mod maintenir;
 mod mesures;
 mod motion;
 mod theme;
@@ -117,6 +118,7 @@ fn main() {
     })
     // Les petits écrans n'ont pas la place d'une fenêtre de 1366 x 768 avec ses barres.
     .maximized(!essai)
+    .on_key_capture(maintenir::avaler)
     // La puce graphique s'il y en a une. Sinon le processeur : plus fluide que la carte simulée.
     .cpu_first(CpuFirst::Gpu)
     .on_quit_request(|s: &mut Etat, _| {

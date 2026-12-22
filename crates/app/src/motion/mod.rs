@@ -6,7 +6,7 @@ mod panneaux;
 pub use calques::calques;
 pub use panneaux::{gauche, reglages};
 
-use crate::etat::{Etat, Page};
+use crate::etat::{Etat, Fenetre, Page};
 use crate::theme::aimanter;
 use projet::{Action, Calque, Effet, Format, Forme, Id, Images, Moment, Passage, Propriete};
 use rendu::Moteur;
@@ -163,8 +163,13 @@ impl Etat {
         self.aller(self.position);
     }
 
-    pub fn supprimer_scene(&mut self) {
-        let Some(id) = self.scene else { return };
+    /// Une scène porte tous ses calques : on demande avant.
+    pub fn demander_supprimer_scene(&mut self, id: Id) {
+        self.jouer(false);
+        self.fenetre = Some(Fenetre::JeterScene(id));
+    }
+
+    pub fn supprimer_scene(&mut self, id: Id) {
         self.jouer(false);
         self.choisir(None);
         // Celle d'à côté prend sa place.
@@ -173,6 +178,7 @@ impl Etat {
         let voisine = toutes.get(i + 1).or(i.checked_sub(1).and_then(|i| toutes.get(i))).copied();
         self.agir(Action::Supprimer { id });
         match voisine {
+            _ if self.page == Page::Montage => {}
             Some(v) => self.ouvrir_scene(v),
             None => self.voir_tout(),
         }
@@ -772,9 +778,9 @@ mod tests {
         let premiere = s.scene;
         s.nouvelle_scene();
         assert_ne!(s.scene, premiere);
-        s.supprimer_scene();
+        s.supprimer_scene(s.scene.unwrap());
         assert_eq!((s.scene, s.projet().scenes.len(), s.projet().calques.len()), (premiere, 1, 1));
-        s.supprimer_scene();
+        s.supprimer_scene(s.scene.unwrap());
         assert!(s.scene.is_none() && s.projet().calques.is_empty());
         s.annuler();
         assert_eq!((s.scene, s.projet().calques.len()), (premiere, 1), "elle revient");

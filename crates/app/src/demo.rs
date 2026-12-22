@@ -91,6 +91,11 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.jete = Some((Default::default(), "Vieil essai".into()));
         s.fenetre = Some(Fenetre::Jeter("Film 3".into()));
     }),
+    ("jeter-scene", |s| {
+        motion(s);
+        s.demander_supprimer_scene(s.scene.expect("la démo a une scène"));
+        s.maintien.montrer(0.6);
+    }),
     ("scene", |s| {
         montage(s);
         s.choisir(s.projet().scenes.first().map(|x| x.id));

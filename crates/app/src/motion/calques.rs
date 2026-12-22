@@ -140,8 +140,8 @@ fn scenes(s: &Etat, large: bool) -> El {
     if ici.is_some() && large {
         r = r.child(bouton("scene/dupliquer", Some(&ic::COPIER), "").aide("Dupliquer cette scène").el(th, |s: &mut Etat| s.dupliquer_scene()));
     }
-    if ici.is_some() {
-        r = r.child(bouton("scene/supprimer", Some(&ic::CORBEILLE), "").aide("Supprimer cette scène").el(th, |s: &mut Etat| s.supprimer_scene()));
+    if let Some(id) = s.scene.filter(|_| ici.is_some()) {
+        r = r.child(bouton("scene/supprimer", Some(&ic::CORBEILLE), "").aide("Supprimer cette scène").el(th, move |s: &mut Etat| s.demander_supprimer_scene(id)));
     }
     r
 }

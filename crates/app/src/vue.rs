@@ -4,7 +4,7 @@ use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
-use crate::{accueil, ecoute, motion, timeline};
+use crate::{accueil, ecoute, maintenir, motion, timeline};
 use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
@@ -491,13 +491,17 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
         Fenetre::Renommer => ("Nom du film", col().gap(14.0)
             .child(TextArea::new(&s.texte).label("Nom du film").width(Some(480.0)).auto_grow(1, 1).on_edit(|s: &mut Etat| &mut s.texte).build(&th.kit))
             .child(row().child(bouton("renommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.renommer())))),
-        Fenetre::Jeter(nom) => {
-            let n = nom.clone();
-            ("Supprimer ce film ?", col().gap(14.0)
-                .child(phrase(format!("« {nom} » disparaîtra de la liste. Vos vidéos et vos photos d'origine restent sur le PC.")))
-                .child(row().gap(8.0)
-                    .child(bouton("jeter/oui", Some(&ic::CORBEILLE), "Supprimer").allure(Allure::Exporter).el(th, move |s: &mut Etat| s.jeter(&n)))
-                    .child(bouton("jeter/non", None, "Garder").el(th, |s: &mut Etat| s.fenetre = None))))
+        Fenetre::Jeter(nom) => ("Supprimer ce film ?", col().gap(14.0)
+            .child(phrase(format!("« {nom} » disparaîtra de la liste. Vos vidéos et vos photos d'origine restent sur le PC.")))
+            .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
+            .child(maintenir::boutons(s))),
+        Fenetre::JeterScene(id) => {
+            let n = s.projet().calques.iter().filter(|c| c.scene == *id).count();
+            let siens = match n { 0 => "disparaîtra".into(), 1 => "et son calque disparaîtront".into(), n => format!("et ses {n} calques disparaîtront") };
+            ("Supprimer cette scène ?", col().gap(14.0)
+                .child(phrase(format!("« {} » {siens} du film. « Annuler » remet tout.", timeline::nom_scene(s, *id))))
+                .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
+                .child(maintenir::boutons(s)))
         }
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
