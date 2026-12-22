@@ -199,8 +199,8 @@ mod tests {
         for scene in ["montage", "motion", "motion-texte", "accueil", "parametres", "versions"] {
             let rt = studio(scene);
             let tous = rt.elements();
-            // Un losange est une marque à tirer, et son nom est écrit au début de sa ligne.
-            for e in tous.iter().filter(|e| e.role == "button" && !e.key.as_ref().is_some_and(|c| c.starts_with("losange/"))) {
+            // Un losange est une marque à tirer, et son nom est écrit au début de sa ligne. La croix vient de la bibliothèque.
+            for e in tous.iter().filter(|e| e.role == "button" && !e.key.as_ref().is_some_and(|c| c.starts_with("losange/") || c == "close")) {
                 let muet = !tous.iter().any(|t| t.path.starts_with(&e.path) && t.text.as_ref().is_some_and(|t| !t.is_empty()));
                 assert!(!muet || e.help.is_some(), "{scene} : « {} » n'a ni texte ni bulle", e.label.as_deref().unwrap_or("?"));
             }
