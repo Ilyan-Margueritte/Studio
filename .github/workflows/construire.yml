@@ -91,6 +91,8 @@ jobs:
           path: captures
 
   linux-paquet:
+    # Les lots en cours n'ont pas besoin d'un paquet.
+    if: ${{ !startsWith(github.ref, 'refs/heads/lot/') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
