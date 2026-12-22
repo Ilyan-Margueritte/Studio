@@ -169,7 +169,7 @@ mod tests {
         assert!(rt.state.fenetre.is_none() && rt.state.projet().scenes.len() == 1);
         rt.update(|s, _| s.demander_supprimer_scene(s.scene.unwrap()));
         passer(&mut rt, 0.0, 1.0);
-        rt.update(|_, tx| tx.focus("maintenir"));
+        rt.update(|_, tx| tx.focus("maintenir", true));
         rt.frame(0.02);
         rt.key(touche(Key::Text(" ".into())));
         rt.frame(0.02);
