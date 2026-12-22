@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: construire-${{ github.ref }}
+  group: construire-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: never

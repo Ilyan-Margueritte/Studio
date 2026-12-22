@@ -6,6 +6,7 @@
 |---|---|---|
 | FFmpeg 8.1 (`ffmpeg.exe`, `ffprobe.exe` et leurs DLL) | LGPL | Processus séparé, version sans composant GPL. Compilée par [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), sources sur [ffmpeg.org](https://ffmpeg.org). Texte dans `outils/LICENCE-FFMPEG.txt`. |
 | Polices Inter, Jost, Bebas Neue et Caveat Brush | SIL Open Font License 1.1 | Textes dans `crates/rendu/polices/` |
+| Icônes Lucide | ISC, et MIT pour celles venues de Feather | Interface, `crates/app/src/icones.rs` |
 
 ## Bibliothèques Rust
 
