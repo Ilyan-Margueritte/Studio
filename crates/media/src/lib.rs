@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, sync_channel};
 
 mod ecriture;
 mod infos;
-pub use ecriture::{Encodeur, copie_legere};
+pub use ecriture::{Encodeur, copie_legere, ecrire_png};
 pub use infos::{HAUTEUR_VIGNETTE, Infos, LARGEUR_VIGNETTE, VIGNETTE_TOUTES_LES, sonder, vignettes, volumes};
 
 pub const IMAGES_PAR_SECONDE: u32 = 30;

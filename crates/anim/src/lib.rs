@@ -25,6 +25,8 @@ impl Courbe {
     /// Démarre doucement et accélère.
     pub const ENTREE: Self = Self(0.7, 0.0, 0.84, 0.0);
     pub const DOUCE: Self = Self(0.65, 0.0, 0.35, 1.0);
+    /// Dépasse un peu l'arrivée puis revient.
+    pub const REBOND: Self = Self(0.34, 1.56, 0.64, 1.0);
 
     pub fn valeur(self, x: f64) -> f64 {
         let x = x.clamp(0.0, 1.0);
@@ -151,12 +153,13 @@ mod tests {
 
     #[test]
     fn les_courbes_passent_par_les_bouts_et_la_droite_est_droite() {
-        for c in [Courbe::DROITE, Courbe::SORTIE, Courbe::ENTREE, Courbe::DOUCE] {
+        for c in [Courbe::DROITE, Courbe::SORTIE, Courbe::ENTREE, Courbe::DOUCE, Courbe::REBOND] {
             assert!(c.valeur(0.0).abs() < 1e-6 && (c.valeur(1.0) - 1.0).abs() < 1e-6);
         }
         assert!((Courbe::DROITE.valeur(0.3) - 0.3).abs() < 1e-6);
         assert!((Courbe::DOUCE.valeur(0.5) - 0.5).abs() < 1e-6);
         assert!(Courbe::SORTIE.valeur(0.3) > 0.7);
+        assert!(Courbe::REBOND.valeur(0.7) > 1.05);
     }
 
     #[test]

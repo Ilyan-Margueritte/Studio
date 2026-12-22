@@ -35,24 +35,39 @@ impl Historique {
         Ok(r)
     }
 
+    /// Fait toutes les actions, ou aucune. Elles s'annulent en une fois.
+    pub fn lot(&mut self, actions: Vec<Action>) -> Result<Vec<Option<Id>>, Refus> {
+        self.suite = None;
+        let mut essai = self.projet.clone();
+        let ids = actions.into_iter().map(|a| essai.appliquer(a)).collect::<Result<_, _>>()?;
+        self.remplacer(essai, false);
+        Ok(ids)
+    }
+
     /// Fin d'un réglage : le suivant s'annulera à part.
     pub fn finir(&mut self) {
         self.suite = None;
     }
 
     fn faire(&mut self, action: Action, continue_: bool) -> Result<Option<Id>, Refus> {
-        let copie = self.projet.clone();
-        let r = self.projet.appliquer(action)?;
-        if copie != self.projet {
-            if !continue_ || self.avant.is_empty() {
-                if self.avant.len() == MAX {
-                    self.avant.remove(0);
-                }
-                self.avant.push(copie);
-            }
-            self.apres.clear();
-        }
+        let mut neuf = self.projet.clone();
+        let r = neuf.appliquer(action)?;
+        self.remplacer(neuf, continue_);
         Ok(r)
+    }
+
+    fn remplacer(&mut self, neuf: Projet, continue_: bool) {
+        if neuf == self.projet {
+            return;
+        }
+        let avant = std::mem::replace(&mut self.projet, neuf);
+        if !continue_ || self.avant.is_empty() {
+            if self.avant.len() == MAX {
+                self.avant.remove(0);
+            }
+            self.avant.push(avant);
+        }
+        self.apres.clear();
     }
 
     pub fn annuler(&mut self) -> bool {
@@ -111,7 +126,7 @@ mod tests {
         let json = p.ecrire();
         assert_eq!(Projet::lire(&json).unwrap(), p);
         assert!(Projet::lire(&json[..json.len() / 2]).is_err());
-        assert!(Projet::lire(&json.replace("\"version\": 1", "\"version\": 9")).unwrap_err().contains("plus récente"));
+        assert!(Projet::lire(&json.replace("\"version\": 2", "\"version\": 9")).unwrap_err().contains("plus récente"));
         assert!(Projet::lire(&json.replace("\"duree\": 50", "\"duree\": 49")).is_ok(), "clip et fichier changent ensemble");
         assert!(Projet::lire(&json.replacen("\"duree\": 50", "\"duree\": 49", 1)).is_err());
     }
@@ -128,5 +143,16 @@ mod tests {
         assert_eq!(h.projet().titres[0].debut, 0);
         h.annuler();
         assert!(h.projet().titres.is_empty());
+    }
+
+    #[test]
+    fn un_lot_se_fait_en_entier_et_s_annule_en_une_fois() {
+        let mut h = Historique::nouveau(Projet::nouveau(Format::Paysage));
+        let titre = || Action::AjouterTitre { debut: 0, texte: "a".into(), style: crate::StyleTitre::Simple };
+        assert!(h.lot(vec![titre(), Action::Supprimer { id: 99 }]).is_err());
+        assert!(h.projet().titres.is_empty() && !h.peut_annuler());
+        assert_eq!(h.lot(vec![titre(), titre()]).unwrap(), [Some(1), Some(2)]);
+        h.annuler();
+        assert!(h.projet().titres.is_empty() && !h.peut_annuler());
     }
 }

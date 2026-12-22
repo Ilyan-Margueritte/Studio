@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 publish = false
 
@@ -15,6 +15,7 @@ media = { path = "crates/media" }
 audio = { path = "crates/audio" }
 film = { path = "crates/film" }
 maj = { path = "crates/maj" }
+partage = { path = "crates/partage" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87", features = ["native-file-dialog"] }
 rune-sha = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87" }
 rune-update = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87", default-features = false, features = ["ed25519"] }

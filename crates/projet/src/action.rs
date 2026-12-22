@@ -48,6 +48,22 @@ pub enum Action {
     AjouterTitre { debut: Images, texte: String, style: StyleTitre },
     /// Remplace tout le contenu du titre qui a le même identifiant.
     ModifierTitre { titre: Titre },
+    /// Ajoute un calque animable, au-dessus des autres.
+    AjouterCalque { debut: Images, forme: Forme },
+    /// Remplace tout le contenu du calque qui a le même identifiant.
+    ModifierCalque { calque: Calque },
+    /// Change un réglage d'un calque. Avec `image` (du film), pose une image clé à ce moment.
+    ReglerCalque {
+        id: Id,
+        propriete: Propriete,
+        valeur: f64,
+        #[serde(default)]
+        image: Option<Images>,
+    },
+    /// Ajoute une entrée toute faite au calque.
+    AnimerCalque { id: Id, modele: Modele },
+    /// Donne au calque la place `rang` dans la pile (0 = tout au fond).
+    OrdonnerCalque { id: Id, rang: usize },
     Supprimer { id: Id },
 }
 
@@ -63,8 +79,8 @@ impl std::fmt::Display for Refus {
 impl std::error::Error for Refus {}
 
 const INTROUVABLE: Refus = Refus("Cet élément n'existe plus.");
-const TROP_COURT: Refus = Refus("Ce morceau serait trop court.");
-const TROP_LOIN: Refus = Refus("Ce moment est trop loin dans le film.");
+pub(crate) const TROP_COURT: Refus = Refus("Ce morceau serait trop court.");
+pub(crate) const TROP_LOIN: Refus = Refus("Ce moment est trop loin dans le film.");
 
 pub(crate) fn verifier_titre(t: &Titre) -> Result<(), Refus> {
     if t.duree < DUREE_MIN {
@@ -208,17 +224,58 @@ impl Projet {
                 let place = self.titres.iter_mut().find(|t| t.id == titre.id).ok_or(INTROUVABLE)?;
                 *place = titre;
             }
+            Action::AjouterCalque { debut, forme } => {
+                if debut > TEMPS_MAX {
+                    return Err(TROP_LOIN);
+                }
+                let id = self.id();
+                self.calques.push(Calque::nouveau(id, debut, forme));
+                return Ok(Some(id));
+            }
+            Action::ModifierCalque { calque } => {
+                calque.verifier()?;
+                *self.calque(calque.id)? = calque;
+            }
+            Action::ReglerCalque { id, propriete, valeur, image } => {
+                let c = self.calque(id)?;
+                let mut neuf = c.clone();
+                match image {
+                    None => neuf.valeur_mut(propriete).base = valeur,
+                    Some(i) if (c.debut..c.debut + c.duree).contains(&i) => neuf.poser_cle(propriete, i - c.debut, valeur),
+                    Some(_) => return Err(Refus("Ce calque n'est pas visible à ce moment.")),
+                }
+                neuf.verifier()?;
+                *c = neuf;
+            }
+            Action::AnimerCalque { id, modele } => {
+                let c = self.calque(id)?;
+                let mut neuf = c.clone();
+                neuf.animer(modele);
+                neuf.verifier()?;
+                *c = neuf;
+            }
+            Action::OrdonnerCalque { id, rang } => {
+                let i = self.calques.iter().position(|c| c.id == id).ok_or(INTROUVABLE)?;
+                let c = self.calques.remove(i);
+                self.calques.insert(rang.min(self.calques.len()), c);
+            }
             Action::Supprimer { id } => {
-                let avant = self.clips.len() + self.titres.len() + self.musiques.len();
+                let nombre = |p: &Self| p.clips.len() + p.titres.len() + p.musiques.len() + p.calques.len();
+                let avant = nombre(self);
                 self.clips.retain(|c| c.id != id);
                 self.titres.retain(|t| t.id != id);
                 self.musiques.retain(|m| m.id != id);
-                if avant == self.clips.len() + self.titres.len() + self.musiques.len() {
+                self.calques.retain(|c| c.id != id);
+                if avant == nombre(self) {
                     return Err(INTROUVABLE);
                 }
             }
         }
         Ok(None)
+    }
+
+    fn calque(&mut self, id: Id) -> Result<&mut Calque, Refus> {
+        self.calques.iter_mut().find(|c| c.id == id).ok_or(INTROUVABLE)
     }
 
     fn poser(&mut self, media: Id, debut: Images, piste: Piste) -> Result<Id, Refus> {

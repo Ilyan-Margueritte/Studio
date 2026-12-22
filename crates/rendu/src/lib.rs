@@ -5,9 +5,9 @@ use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight, Layout, LayoutContext,
     PositionedLayoutItem, StyleProperty,
 };
-use projet::{IMAGES_PAR_SECONDE, Images, Piste, Projet, Titre};
+use projet::{Calque, Forme, IMAGES_PAR_SECONDE, Images, Piste, Projet, Titre};
 use std::sync::Arc;
-use vello_cpu::kurbo::{Affine, Rect};
+use vello_cpu::kurbo::{Affine, Circle, Rect, Shape};
 use vello_cpu::peniko::{Blob, color::AlphaColor, color::Srgb};
 use vello_cpu::{Glyph, PixmapMut, RasterizerSettings, RenderContext, RenderMode, Resources, TargetInit};
 
@@ -74,11 +74,15 @@ impl Moteur {
         {
             eclairer(image, c.lumiere);
         }
-        if !projet.active(Piste::Titres) || projet.titres_a(n).next().is_none() {
+        let titres = || projet.titres_a(n).filter(|_| projet.active(Piste::Titres));
+        if titres().next().is_none() && projet.calques_a(n).next().is_none() {
             return;
         }
         self.contexte.reset();
-        for t in projet.titres_a(n) {
+        for c in projet.calques_a(n) {
+            self.calque(c, n - c.debut);
+        }
+        for t in titres() {
             self.titre(t, f64::from(n - t.debut) / f64::from(IMAGES_PAR_SECONDE));
         }
         self.contexte.reset_transform();
@@ -96,26 +100,26 @@ impl Moteur {
         );
     }
 
-    fn mise(&mut self, t: &Titre, taille: f32) -> usize {
+    fn mise(&mut self, texte: &str, police: &str, taille: f32) -> usize {
         let deja = (self.cache.iter())
-            .position(|m| m.texte == t.texte && m.police == t.police && m.taille == taille);
+            .position(|m| m.texte == texte && m.police == police && m.taille == taille);
         if let Some(i) = deja {
             return i;
         }
-        let mut b = self.mise_en_page.ranged_builder(&mut self.polices, &t.texte, 1.0, true);
-        b.push_default(StyleProperty::FontFamily(FontFamily::named(&t.police)));
+        let mut b = self.mise_en_page.ranged_builder(&mut self.polices, texte, 1.0, true);
+        b.push_default(StyleProperty::FontFamily(FontFamily::named(police)));
         b.push_default(StyleProperty::FontSize(taille));
         // Seule Jost a plusieurs graisses ; les autres gardent la leur.
-        if t.police == "Jost" {
+        if police == "Jost" {
             b.push_default(StyleProperty::FontWeight(FontWeight::new(800.0)));
         }
-        let mut blocs = b.build(&t.texte);
+        let mut blocs = b.build(texte);
         blocs.set_alignment(Alignment::Center, AlignmentOptions::default());
         blocs.break_all_lines(Some(f32::from(self.largeur) * LARGEUR_LIGNE));
         if self.cache.len() == MISES_GARDEES {
             self.cache.remove(0);
         }
-        self.cache.push(MiseEnPage { texte: t.texte.clone(), police: t.police.clone(), taille, blocs });
+        self.cache.push(MiseEnPage { texte: texte.into(), police: police.into(), taille, blocs });
         self.cache.len() - 1
     }
 
@@ -123,7 +127,7 @@ impl Moteur {
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
         // Sur une image verticale, la hauteur donnerait un texte trop large : on suit le petit côté.
         let taille = t.taille * f32::from(self.largeur.min(self.hauteur));
-        let i = self.mise(t, taille);
+        let i = self.mise(&t.texte, &t.police, taille);
         let blocs = &self.cache[i].blocs;
         let duree = f64::from(t.duree) / f64::from(IMAGES_PAR_SECONDE);
         let centre = (l * f64::from(t.position.0), h * f64::from(t.position.1));
@@ -147,18 +151,27 @@ impl Moteur {
             self.contexte.fill_rect(&Rect::new(-demi, -oy - taille * 0.06, demi, oy + taille * 0.06));
         }
         let mut rang = 0;
-        for element in blocs.lines().flat_map(|l| l.items()) {
+        self.lettres(i, || {
+            let p = t.animation.pose(temps, duree, rang, lettres);
+            rang += 1;
+            (place(p) * Affine::translate((-ox, -oy)), couleur(t.couleur, p.opacite))
+        });
+    }
+
+    /// Dessine chaque lettre d'une mise en page. `pose` donne, dans l'ordre, sa place et sa couleur.
+    fn lettres(&mut self, i: usize, mut pose: impl FnMut() -> (Affine, AlphaColor<Srgb>)) {
+        for element in self.cache[i].blocs.lines().flat_map(|l| l.items()) {
             let PositionedLayoutItem::GlyphRun(suite) = element else { continue };
             // La graisse choisie, dans le format attendu par vello.
             let graisse: Vec<i16> = suite.run().normalized_coords().iter().map(|c| c.to_bits()).collect();
             for g in suite.positioned_glyphs() {
-                let p = t.animation.pose(temps, duree, rang, lettres);
-                rang += 1;
-                if p.opacite <= 0.0 || p.echelle <= 0.0 {
+                let (place, couleur) = pose();
+                // Une taille nulle écrase tout sur un point : rien à dessiner.
+                if couleur.components[3] <= 0.0 || place.determinant().abs() < 1e-9 {
                     continue;
                 }
-                self.contexte.set_transform(place(p) * Affine::translate((f64::from(g.x) - ox, f64::from(g.y) - oy)));
-                self.contexte.set_paint(couleur(t.couleur, p.opacite));
+                self.contexte.set_transform(place * Affine::translate((f64::from(g.x), f64::from(g.y))));
+                self.contexte.set_paint(couleur);
                 // Un caractère absent de la police ne doit pas arrêter la lecture.
                 let _ = (self.contexte.glyph_run(&mut self.ressources, suite.run().font()))
                     .font_size(suite.run().font_size())
@@ -166,6 +179,33 @@ impl Moteur {
                     .hint(false)
                     .fill_glyphs(std::iter::once(Glyph { id: g.id, x: 0.0, y: 0.0 }));
             }
+        }
+    }
+
+    /// `t` : images depuis le début du calque.
+    fn calque(&mut self, c: &Calque, t: Images) {
+        let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
+        let (cote, taille, opacite) = (l.min(h), c.taille.a(t).max(0.0), c.opacite.a(t));
+        if taille < 1e-4 || opacite <= 0.0 {
+            return;
+        }
+        let place = Affine::translate((l * c.x.a(t), h * c.y.a(t))) * Affine::rotate(c.rotation.a(t).to_radians());
+        let couleur = couleur(c.couleur, opacite);
+        if c.forme == Forme::Texte {
+            // Mis en page une seule fois, puis agrandi : changer la taille ne recoupe pas les lignes.
+            let base = cote * 0.16;
+            let i = self.mise(&c.texte, "Jost", base as f32);
+            let (ox, oy) = (l * f64::from(LARGEUR_LIGNE) / 2.0, f64::from(self.cache[i].blocs.height()) / 2.0);
+            let place = place * Affine::scale(taille * cote / base) * Affine::translate((-ox, -oy));
+            return self.lettres(i, || (place, couleur));
+        }
+        self.contexte.set_transform(place);
+        self.contexte.set_paint(couleur);
+        let demi = taille * cote / 2.0;
+        match c.forme {
+            Forme::Rond => self.contexte.fill_path(&Circle::new((0.0, 0.0), demi).to_path(0.1)),
+            Forme::Fond => self.contexte.fill_rect(&Rect::new(-l * taille / 2.0, -h * taille / 2.0, l * taille / 2.0, h * taille / 2.0)),
+            Forme::Carre | Forme::Texte => self.contexte.fill_rect(&Rect::new(-demi, -demi, demi, demi)),
         }
     }
 }
@@ -240,5 +280,34 @@ mod tests {
             assert!(!vues.contains(&i), "{police} ressemble à une autre");
             vues.push(i);
         }
+    }
+
+    #[test]
+    fn les_calques_se_dessinent_tournent_et_suivent_leurs_images_cles() {
+        use projet::Propriete;
+        let mut p = Projet::nouveau(Format::Paysage);
+        let id = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Carre }).unwrap().unwrap();
+        let bleus = |i: &[u8]| i.chunks_exact(4).filter(|p| p[2] > 240).count();
+        let point = |i: &[u8], x: usize, y: usize| i[(y * L + x) * 4 + 2] > 240;
+        let regler = |propriete, valeur, image| Action::ReglerCalque { id, propriete, valeur, image };
+        let i = dessine(&p, 0);
+        assert!((bleus(&i) as i32 - 72 * 72).abs() < 300, "{}", bleus(&i));
+        assert!(!point(&i, 160, 45), "au-dessus du carré");
+        p.appliquer(regler(Propriete::Rotation, 45.0, None)).unwrap();
+        assert!(point(&dessine(&p, 0), 160, 45), "la pointe du carré tourné");
+        p.appliquer(regler(Propriete::X, 0.0, Some(0))).unwrap();
+        p.appliquer(regler(Propriete::X, 1.0, Some(20))).unwrap();
+        assert!(point(&dessine(&p, 0), 2, 90) && point(&dessine(&p, 20), 317, 90) && point(&dessine(&p, 10), 160, 90));
+        p.appliquer(regler(Propriete::Opacite, 0.0, None)).unwrap();
+        assert_eq!(bleus(&dessine(&p, 10)), 0);
+        p.appliquer(Action::Supprimer { id }).unwrap();
+
+        p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Fond }).unwrap();
+        p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Texte }).unwrap();
+        let i = dessine(&p, 0);
+        assert!(i[0] > 240 && i[2] < 30, "le fond va jusqu'au coin");
+        assert!(blancs(&i) > 300, "le texte est au-dessus : {}", blancs(&i));
+        p.calques[1].taille.base = 0.32;
+        assert!(blancs(&dessine(&p, 0)) > 2 * blancs(&i), "deux fois plus grand");
     }
 }

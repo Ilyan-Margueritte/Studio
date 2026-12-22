@@ -61,7 +61,19 @@ for nom, taille, *option in (("paysage", (1920, 1080)), ("vertical-9x16", (1080,
         {"action": "regler_clip", "id": clips[1], "zoom": 0.4, "lumiere": 1.3},
         {"action": "ajouter_titre", "debut": 0, "texte": "Été à la mer", "style": "grand"},
         {"action": "ajouter_titre", "debut": 60, "texte": "Un bandeau", "style": "bandeau"},
+        {"action": "ajouter_calque", "debut": 100, "forme": "rond"},
     )))
+    rond = json.loads(cli("lire", projet))["calques"][0]["id"]
+    cli("faire", projet, *(json.dumps(a) for a in (
+        {"action": "animer_calque", "id": rond, "modele": "rebondit"},
+        {"action": "regler_calque", "id": rond, "propriete": "x", "valeur": 0.2, "image": 100},
+        {"action": "regler_calque", "id": rond, "propriete": "x", "valeur": 0.8, "image": 140},
+    )))
+    avant = projet.read_bytes()
+    r = subprocess.run([programmes / f"studio-cli{exe}", "faire", projet, json.dumps({"action": "supprimer", "id": rond}), '{"action": "supprimer", "id": 999}'], capture_output=True)
+    assert r.returncode and projet.read_bytes() == avant, "une liste d'actions se fait en entier ou pas du tout"
+    vues = cli("voir", projet, sortie / nom, 100, 120, 140).splitlines()
+    assert len(vues) == 3 and [sonder(vues[1])["streams"][0][k] for k in ("width", "height")] == [taille[0] // 2, taille[1] // 2]
     images = sum(c["duree"] for c in json.loads(projet.read_text("utf-8"))["clips"])
     print(nom, cli("exporter", projet, video))
     s = sonder(video)

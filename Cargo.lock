@@ -41,20 +41,21 @@ dependencies = [
 
 [[package]]
 name = "anim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anim",
  "audio",
  "film",
  "maj",
  "media",
+ "partage",
  "projet",
  "rendu",
  "rune",
@@ -72,7 +73,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
 ]
@@ -132,10 +133,11 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "film",
  "media",
+ "partage",
  "projet",
  "serde_json",
 ]
@@ -291,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "film"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "media",
  "projet",
@@ -679,7 +681,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "maj"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rune-sha",
  "rune-update",
@@ -689,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "media"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
@@ -1033,6 +1035,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "partage"
+version = "0.2.0"
+dependencies = [
+ "projet",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "peniko"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1118,7 +1129,7 @@ dependencies = [
 
 [[package]]
 name = "projet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anim",
  "serde",
@@ -1167,7 +1178,7 @@ dependencies = [
 
 [[package]]
 name = "rendu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anim",
  "parley",

@@ -67,6 +67,17 @@ impl Drop for Encodeur {
     }
 }
 
+/// Écrit une seule image RGBA en PNG.
+pub fn ecrire_png(rgba: &[u8], largeur: u32, hauteur: u32, sortie: &Path) -> Result<(), Erreur> {
+    let mut c = commande("ffmpeg")?;
+    c.args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{largeur}x{hauteur}"), "-i", "pipe:0", "-frames:v", "1", "-update", "1", "-pix_fmt", "rgb24", "-f", "image2", "-c:v", "png"]);
+    let mut enfant = (c.arg(sortie).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn()).map_err(|e| Erreur::Fichier(e.to_string()))?;
+    let entree = enfant.stdin.take();
+    let mut e = Encodeur { enfant, entree };
+    e.image(rgba)?;
+    e.finir()
+}
+
 /// Copie en 540p, rapide à lire même sur un petit PC. `stop` l'interrompt.
 /// La copie n'apparaît sous son nom que lorsqu'elle est complète.
 pub fn copie_legere(source: &Path, copie: &Path, stop: &AtomicBool) -> Result<(), Erreur> {

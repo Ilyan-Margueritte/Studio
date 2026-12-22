@@ -1,50 +1,103 @@
-//! Les mêmes actions que l'interface, en ligne de commande.
+//! Les mêmes actions que l'interface, en ligne de commande : pour les essais et pour un agent.
 
-use projet::{Format, Projet};
+use film::Suivi;
+use projet::{Action, Format, Projet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 const AIDE: &str = "\
-studio-cli nouveau  <projet.json> [vertical]
-studio-cli importer <projet.json> <fichier>...
-studio-cli faire    <projet.json> <action en JSON>...
-studio-cli exporter <projet.json> <video.mp4>
+Un <film> est un nom montré par « films » (Film 1), ou le chemin d'un fichier .json.
+Il peut être ouvert dans Studio en même temps. 30 images = 1 seconde.
+
+studio-cli films
+studio-cli nouveau  <film> [vertical]
+studio-cli importer <film> <fichier>...
+studio-cli faire    <film> <action en JSON>...    toutes, ou aucune
+studio-cli lire     <film>                        le film en JSON
+studio-cli voir     <film> <dossier> <image>...   écrit image-000090.png
+studio-cli exporter <film> <video.mp4>
 studio-cli infos    <fichier>
 studio-cli copie    <fichier> <copie.mp4>";
 
 type Resultat<T> = Result<T, Box<dyn std::error::Error>>;
 
-fn ouvrir(f: &Path) -> Resultat<Projet> {
-    Ok(Projet::lire(&std::fs::read_to_string(f)?)?)
+fn film_de(a: &Path) -> PathBuf {
+    match (a.extension(), a.to_str()) {
+        (Some(e), _) if e == "json" => a.to_owned(),
+        (_, Some(nom)) if !nom.contains(['/', '\\']) => partage::chemin(nom),
+        _ => a.to_owned(),
+    }
 }
 
-fn main() -> Resultat<()> {
+fn ouvrir(a: &Path) -> Resultat<Projet> {
+    let f = film_de(a);
+    let json = std::fs::read_to_string(&f).map_err(|e| format!("{} : {e}", f.display()))?;
+    Ok(Projet::lire(&json)?)
+}
+
+fn agir(film: &Path, actions: Vec<Action>) -> Resultat<()> {
+    for id in partage::agir(&film_de(film), actions, Duration::from_secs(10))?.into_iter().flatten() {
+        println!("{id}");
+    }
+    Ok(())
+}
+
+fn main() {
+    if let Err(e) = faire() {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
+fn faire() -> Resultat<()> {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    if args.first().is_some_and(|a| a.as_os_str() == "films") {
+        for n in partage::films() {
+            println!("{n}");
+        }
+        return Ok(());
+    }
     let [commande, fichier, reste @ ..] = args.as_slice() else { return Err(AIDE.into()) };
     match (commande.to_str(), reste) {
         (Some("nouveau"), _) => {
             let vertical = reste.first().is_some_and(|r| r.as_os_str() == "vertical");
             let p = Projet::nouveau(if vertical { Format::Portrait } else { Format::Paysage });
-            std::fs::write(fichier, p.ecrire())?;
+            // Jamais par-dessus un film qui existe.
+            let mut f = std::fs::File::create_new(film_de(fichier)).map_err(|e| format!("Ce film n'a pas pu être créé : {e}"))?;
+            f.write_all(p.ecrire().as_bytes())?;
         }
-        (Some("importer" | "faire"), [_, ..]) => {
-            let mut p = ouvrir(fichier)?;
-            for r in reste {
-                let action = if commande.as_os_str() == "importer" {
-                    film::importer(&std::path::absolute(r)?)?
-                } else {
-                    serde_json::from_str(r.to_str().ok_or("action illisible")?)?
-                };
-                if let Some(id) = p.appliquer(action)? {
-                    println!("{id}");
-                }
+        (Some("importer"), [_, ..]) => {
+            let actions = reste.iter().map(|r| Ok(film::importer(&std::path::absolute(r)?)?)).collect::<Resultat<_>>()?;
+            agir(fichier, actions)?;
+        }
+        (Some("faire"), [_, ..]) => {
+            let actions = reste.iter().map(|r| Ok(serde_json::from_str(r.to_str().ok_or("action illisible")?)?)).collect::<Resultat<_>>()?;
+            agir(fichier, actions)?;
+        }
+        (Some("lire"), []) => println!("{}", ouvrir(fichier)?.ecrire()),
+        (Some("voir"), [dossier, instants @ ..]) if !instants.is_empty() => {
+            let p = Arc::new(ouvrir(fichier)?);
+            let (l, h) = p.format.taille_apercu();
+            std::fs::create_dir_all(dossier)?;
+            for i in instants {
+                let n = i.to_str().and_then(|i| i.parse().ok()).ok_or("Donnez des numéros d'image, par exemple 0 90 180.")?;
+                let (_, rgba) = film::Images::nouveau(p.clone(), film::origine(), n, (l, h)).suivante()
+                    .ok_or_else(|| format!("Le film s'arrête avant l'image {n} : il en a {}.", p.duree()))?;
+                let f = dossier.join(format!("image-{n:06}.png"));
+                media::ecrire_png(&rgba, l, h, &f)?;
+                println!("{}", f.display());
             }
-            std::fs::write(fichier, p.ecrire())?;
         }
         (Some("exporter"), [sortie]) => {
             let p = ouvrir(fichier)?;
+            if p.medias.iter().any(|m| m.chemin == *sortie || std::path::absolute(sortie).is_ok_and(|s| m.chemin == s)) {
+                return Err("Choisissez un autre nom : ce fichier sert dans le film.".into());
+            }
             let (taille, images, debut) = (p.format.taille_export(), p.duree(), std::time::Instant::now());
-            film::exporter(p, taille, sortie, &film::Suivi::default())?;
+            film::exporter(p, taille, sortie, &Suivi::default())?;
             println!("{images} images en {:.1} s", debut.elapsed().as_secs_f64());
         }
         (Some("infos"), []) => {

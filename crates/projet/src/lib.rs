@@ -4,9 +4,11 @@
 //! s'accumule en coupant et en déplaçant.
 
 mod action;
+mod calque;
 mod historique;
 
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
+pub use calque::{Calque, Forme, Modele, Propriete, Valeur};
 pub use historique::Historique;
 
 use anim::Animation;
@@ -15,7 +17,8 @@ use std::path::PathBuf;
 
 pub const IMAGES_PAR_SECONDE: u32 = 30;
 /// À augmenter quand le fichier change de forme, avec une conversion dans [`Projet::lire`].
-pub const VERSION: u32 = 1;
+/// 2 : les calques de la page Motion.
+pub const VERSION: u32 = 2;
 
 /// Un temps ou une durée, en images.
 pub type Images = u32;
@@ -136,6 +139,9 @@ pub struct Projet {
     pub clips: Vec<Clip>,
     pub titres: Vec<Titre>,
     pub musiques: Vec<Musique>,
+    /// Dessins animés posés sur la vidéo, du dessous au dessus.
+    #[serde(default)]
+    pub calques: Vec<Calque>,
     /// Pistes masquées ou muettes.
     pub coupees: Vec<Piste>,
     prochain_id: Id,
@@ -150,6 +156,7 @@ impl Projet {
             clips: vec![],
             titres: vec![],
             musiques: vec![],
+            calques: vec![],
             coupees: vec![],
             prochain_id: 1,
         }
@@ -166,7 +173,9 @@ impl Projet {
         if v > VERSION {
             return Err("Ce projet vient d'une version plus récente du logiciel. Mettez le logiciel à jour, puis rouvrez-le.".into());
         }
-        let p: Self = serde_json::from_str(json).map_err(abime)?;
+        let mut p: Self = serde_json::from_str(json).map_err(abime)?;
+        // Sans ça, une ancienne version relirait ce film en perdant ses calques.
+        p.version = VERSION;
         p.verifier().map_err(|e| format!("Ce fichier de projet est abîmé ({e})."))?;
         Ok(p)
     }
@@ -180,6 +189,7 @@ impl Projet {
             .chain(self.clips.iter().map(|x| x.id))
             .chain(self.titres.iter().map(|x| x.id))
             .chain(self.musiques.iter().map(|x| x.id))
+            .chain(self.calques.iter().map(|x| x.id))
             .collect();
         let total = ids.len();
         ids.sort_unstable();
@@ -203,7 +213,8 @@ impl Projet {
         {
             return Err("réglage hors limites".into());
         }
-        if let Some(e) = self.titres.iter().find_map(|t| action::verifier_titre(t).err()) {
+        let titres = self.titres.iter().find_map(|t| action::verifier_titre(t).err());
+        if let Some(e) = titres.or_else(|| self.calques.iter().find_map(|c| c.verifier().err())) {
             return Err(e.to_string());
         }
         Ok(())
@@ -218,10 +229,11 @@ impl Projet {
     }
 
     /// Longueur du film. Une musique plus longue que les images est coupée à la fin du film ;
-    /// un titre peut le prolonger, sur fond noir.
+    /// un titre ou un calque peut le prolonger, sur fond noir.
     pub fn duree(&self) -> Images {
         let clips = self.clips.iter().map(|c| c.duree).sum::<Images>();
-        self.titres.iter().map(|t| t.debut + t.duree).fold(clips, Images::max)
+        let titres = self.titres.iter().map(|t| t.debut + t.duree);
+        titres.chain(self.calques.iter().map(|c| c.debut + c.duree)).fold(clips, Images::max)
     }
 
     /// Les clips avec l'image du film où chacun commence.
@@ -241,5 +253,10 @@ impl Projet {
     /// Les titres visibles à `image`, du dessous au dessus.
     pub fn titres_a(&self, image: Images) -> impl Iterator<Item = &Titre> {
         self.titres.iter().filter(move |t| (t.debut..t.debut + t.duree).contains(&image))
+    }
+
+    /// Les calques visibles à `image`, du dessous au dessus.
+    pub fn calques_a(&self, image: Images) -> impl Iterator<Item = &Calque> {
+        self.calques.iter().filter(move |c| c.visible && (c.debut..c.debut + c.duree).contains(&image))
     }
 }
