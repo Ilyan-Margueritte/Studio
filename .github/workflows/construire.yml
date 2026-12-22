@@ -23,6 +23,8 @@ jobs:
       - run: rustup toolchain install 1.99.1 --profile minimal
       - run: rustup default 1.99.1
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: python3 licences.py --verifier
       - run: cargo test --locked --workspace
       - run: cargo build --locked --release -p app
@@ -41,6 +43,8 @@ jobs:
       - run: rustup toolchain install 1.99.1 --profile minimal
       - run: rustup default 1.99.1
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: cargo test --locked --workspace
       - run: cargo build --locked --release -p app
       - name: Préparer le dossier

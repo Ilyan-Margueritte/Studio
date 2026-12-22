@@ -1,0 +1,204 @@
+//! Le projet : ses données, son fichier et les seules actions qui le modifient.
+//!
+//! Les temps sont des nombres entiers d'images (30 par seconde) : aucune erreur d'arrondi ne
+//! s'accumule en coupant et en déplaçant.
+
+mod action;
+mod historique;
+
+pub use action::{Action, Refus};
+pub use historique::Historique;
+
+use anim::Animation;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+pub const IMAGES_PAR_SECONDE: u32 = 30;
+/// À augmenter quand le fichier change de forme, avec une conversion dans [`Projet::lire`].
+pub const VERSION: u32 = 1;
+
+/// Un temps ou une durée, en images.
+pub type Images = u32;
+pub type Id = u32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Format {
+    /// 16:9, pour YouTube.
+    Paysage,
+    /// 9:16, pour les vidéos courtes.
+    Portrait,
+}
+
+impl Format {
+    pub fn taille_export(self) -> (u32, u32) {
+        match self {
+            Self::Paysage => (1920, 1080),
+            Self::Portrait => (1080, 1920),
+        }
+    }
+    pub fn taille_apercu(self) -> (u32, u32) {
+        let (l, h) = self.taille_export();
+        (l / 2, h / 2)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Genre {
+    Video,
+    Image,
+    Son,
+}
+
+/// Un fichier importé. Il n'est jamais modifié.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Media {
+    pub id: Id,
+    pub chemin: PathBuf,
+    pub genre: Genre,
+    /// Longueur du fichier. Sans objet pour une image, qui dure autant qu'on veut.
+    pub duree: Images,
+    pub a_du_son: bool,
+}
+
+/// Un morceau de vidéo ou une image. Les clips se suivent sans trou : leur place dans la liste
+/// donne leur place dans le film.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Clip {
+    pub id: Id,
+    pub media: Id,
+    /// Première image utilisée dans le fichier.
+    pub depuis: Images,
+    pub duree: Images,
+    pub volume: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Titre {
+    pub id: Id,
+    pub debut: Images,
+    pub duree: Images,
+    pub texte: String,
+    pub police: String,
+    /// Rouge, vert, bleu.
+    pub couleur: [u8; 3],
+    /// Hauteur du texte, en part de la hauteur de l'image.
+    pub taille: f32,
+    /// Centre du texte, en part de la largeur et de la hauteur.
+    pub position: (f32, f32),
+    pub animation: Animation,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Musique {
+    pub id: Id,
+    pub media: Id,
+    pub debut: Images,
+    pub depuis: Images,
+    pub duree: Images,
+    pub volume: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Projet {
+    pub version: u32,
+    pub format: Format,
+    pub medias: Vec<Media>,
+    pub clips: Vec<Clip>,
+    pub titres: Vec<Titre>,
+    pub musiques: Vec<Musique>,
+    prochain_id: Id,
+}
+
+impl Projet {
+    pub fn nouveau(format: Format) -> Self {
+        Self {
+            version: VERSION,
+            format,
+            medias: vec![],
+            clips: vec![],
+            titres: vec![],
+            musiques: vec![],
+            prochain_id: 1,
+        }
+    }
+
+    /// Relit un fichier de projet, et refuse un contenu qui ferait planter la suite.
+    pub fn lire(json: &str) -> Result<Self, String> {
+        #[derive(Deserialize)]
+        struct Entete {
+            version: u32,
+        }
+        let abime = |e| format!("Ce fichier de projet est abîmé ({e}).");
+        let v = serde_json::from_str::<Entete>(json).map_err(abime)?.version;
+        if v > VERSION {
+            return Err("Ce projet vient d'une version plus récente du logiciel. Mettez le logiciel à jour, puis rouvrez-le.".into());
+        }
+        let p: Self = serde_json::from_str(json).map_err(abime)?;
+        p.verifier().map_err(|e| format!("Ce fichier de projet est abîmé ({e})."))?;
+        Ok(p)
+    }
+
+    pub fn ecrire(&self) -> String {
+        serde_json::to_string_pretty(self).expect("un projet s'écrit toujours en JSON")
+    }
+
+    fn verifier(&self) -> Result<(), String> {
+        let mut ids: Vec<Id> = (self.medias.iter().map(|x| x.id))
+            .chain(self.clips.iter().map(|x| x.id))
+            .chain(self.titres.iter().map(|x| x.id))
+            .chain(self.musiques.iter().map(|x| x.id))
+            .collect();
+        let total = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        if ids.len() != total || ids.last().is_some_and(|m| *m >= self.prochain_id) {
+            return Err("identifiants en double".into());
+        }
+        for (id, media, depuis, duree) in (self.clips.iter().map(|c| (c.id, c.media, c.depuis, c.duree)))
+            .chain(self.musiques.iter().map(|m| (m.id, m.media, m.depuis, m.duree)))
+        {
+            let m = self.media(media).ok_or(format!("l'élément {id} n'a plus son fichier"))?;
+            let tient = m.genre == Genre::Image
+                || depuis.checked_add(duree).is_some_and(|fin| fin <= m.duree);
+            if duree == 0 || !tient {
+                return Err(format!("l'élément {id} dépasse son fichier"));
+            }
+        }
+        if self.titres.iter().any(|t| t.duree == 0) {
+            return Err("titre sans durée".into());
+        }
+        Ok(())
+    }
+
+    pub fn media(&self, id: Id) -> Option<&Media> {
+        self.medias.iter().find(|m| m.id == id)
+    }
+
+    /// Longueur du film. Une musique plus longue que les images est coupée à la fin du film ;
+    /// un titre peut le prolonger, sur fond noir.
+    pub fn duree(&self) -> Images {
+        let clips = self.clips.iter().map(|c| c.duree).sum::<Images>();
+        self.titres.iter().map(|t| t.debut + t.duree).fold(clips, Images::max)
+    }
+
+    /// Les clips avec l'image du film où chacun commence.
+    pub fn clips_places(&self) -> impl Iterator<Item = (Images, &Clip)> {
+        self.clips.iter().scan(0, |debut, c| {
+            let d = *debut;
+            *debut += c.duree;
+            Some((d, c))
+        })
+    }
+
+    /// Le clip visible à `image`, avec son début.
+    pub fn clip_a(&self, image: Images) -> Option<(Images, &Clip)> {
+        self.clips_places().find(|(d, c)| (*d..d + c.duree).contains(&image))
+    }
+
+    /// Les titres visibles à `image`, du dessous au dessus.
+    pub fn titres_a(&self, image: Images) -> impl Iterator<Item = &Titre> {
+        self.titres.iter().filter(move |t| (t.debut..t.debut + t.duree).contains(&image))
+    }
+}

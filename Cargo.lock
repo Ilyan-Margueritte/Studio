@@ -42,6 +42,9 @@ dependencies = [
 [[package]]
 name = "anim"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "app"
@@ -1073,6 +1076,15 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=03db4bf2cc54aef910431b80d033448a70153e87#03db4bf2cc54aef910431b80d033448a70153e87"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "projet"
+version = "0.1.0"
+dependencies = [
+ "anim",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

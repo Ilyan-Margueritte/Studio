@@ -104,7 +104,6 @@ fn centile(v: &[f64], c: f64) -> Option<f64> {
 }
 
 /// Mémoire et processeur du programme et de ses `ffmpeg`, relevés chaque seconde.
-#[derive(Default)]
 pub struct Charge {
     systeme: System,
     total: f64,
@@ -112,6 +111,12 @@ pub struct Charge {
     ffmpeg_max: f64,
     total_max: f64,
     coeurs: Vec<f64>,
+}
+
+impl Default for Charge {
+    fn default() -> Self {
+        Self { systeme: System::new(), total: 0.0, app_max: 0.0, ffmpeg_max: 0.0, total_max: 0.0, coeurs: vec![] }
+    }
 }
 
 impl Charge {

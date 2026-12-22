@@ -8,11 +8,13 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+projet = { path = "crates/projet" }
 anim = { path = "crates/anim" }
 rendu = { path = "crates/rendu" }
 media = { path = "crates/media" }
 audio = { path = "crates/audio" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Tout se compile sur GitHub : pas d'infos de débogage, pour des tests plus rapides.
