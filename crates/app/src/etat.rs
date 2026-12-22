@@ -508,6 +508,7 @@ impl Etat {
 
     pub fn annuler(&mut self) {
         if self.film.annuler() {
+            self.message = None;
             self.film_change();
             if self.page == Page::Motion && self.scene.is_none() {
                 // La seule scène du film vient de revenir.

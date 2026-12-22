@@ -34,11 +34,13 @@ def capture(nom):
     ImageGrab.grab().save(sortie / f"{nom}.png")
 
 
-def cliquer(x, y, vers=None):
+def cliquer(x, y, vers=None, double=False):
     p = wintypes.POINT(x, y)
     u.ClientToScreen(fenetre, ctypes.byref(p))
     u.SetCursorPos(p.x, p.y); time.sleep(0.15)
     u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.05)
+    if double:
+        u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.05)
     if vers:
         for i in range(1, 11):
             u.SetCursorPos(p.x + (vers[0] - x) * i // 10, p.y + (vers[1] - y) * i // 10); time.sleep(0.03)
@@ -132,9 +134,11 @@ time.sleep(4); capture("5b-motion")
 milieu = 58 + (H - 54 - min(max(H * 0.4, 200), 310) - 8 - 54) / 2
 cliquer(682, round(milieu), vers=(782, round(milieu)))
 attendre("le rond suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.6)
-cliquer(1332, 137)
+cliquer(1333, 271)
 attendre("un losange est posé", lambda: len(film()["calques"][0]["x"]["cles"]) == 1)
 capture("5c-losange")
+cliquer(1250, 168)
+attendre("le rond devient orange", lambda: film()["calques"][0]["couleur"] == [242, 84, 45])
 
 # Un agent travaille sur le film pendant qu'il est ouvert.
 env = {**os.environ, "STUDIO_DONNEES": str(donnees)}
@@ -150,7 +154,26 @@ capture("5d-agent")
 cliquer(200, H - 40)  # la liste, pour quitter les champs
 touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
 attendre("Annuler enlève ce que l'agent a fait", lambda: len(film()["calques"]) == 1)
+# Supprimer la scène, puis la remettre.
+cliquer(378, round(H - min(max(H * 0.4, 200), 310) + 27))
+attendre("la scène est supprimée", lambda: not film()["scenes"] and not film()["calques"])
+time.sleep(0.5); capture("5d-scene-supprimee")
+touche(CTRL, ord("Z"))
+attendre("Annuler remet la scène", lambda: len(film()["scenes"]) == 1 and len(film()["calques"]) == 1)
 cliquer(510, 27)
+time.sleep(0.5)
+# Tirer les bords des zones, puis revenir au départ par un double-clic.
+gouts = lambda: json.loads((donnees / "gouts.json").read_text("utf-8"))
+cliquer(272, 200, vers=(352, 200))
+attendre("la colonne de gauche est plus large", lambda: gouts()["gauche"] > 330)
+cliquer(L // 2, H - 324, vers=(L // 2, H - 374))
+attendre("la timeline est plus haute", lambda: gouts()["bas"] > 1.1)
+time.sleep(0.5); capture("5d-zones")
+large, haut = gouts()["gauche"], round((gouts()["bas"] - 1) * 214)
+cliquer(round(large) + 2, 200, double=True)
+attendre("la colonne revient à sa taille", lambda: gouts()["gauche"] == 270)
+cliquer(L // 2, H - 324 - haut, double=True)
+attendre("la timeline revient à sa taille", lambda: gouts()["bas"] == 1)
 time.sleep(0.5); capture("5e-scene-dans-le-montage")
 cliquer(L // 2, H - 262)
 
@@ -180,6 +203,15 @@ programme.wait(20)
 assert (studio / "essai-maj.txt").exists(), (donnees / "journal.txt").read_text("utf-8")
 programme, fenetre = ouvrir()
 time.sleep(2); capture("10-rouvert")
+# Supprimer le film depuis l'accueil, puis le remettre.
+fichier = donnees / "films/Film 1.json"
+cliquer(556, 210); time.sleep(0.8); capture("10b-supprimer")
+cliquer(L // 2 - 180, H // 2 + 44)
+attendre("le film est dans la corbeille", lambda: not fichier.exists() and list((donnees / "corbeille").iterdir()))
+time.sleep(0.5); capture("10c-supprime")
+cliquer(L - 97, 87)
+attendre("le film est revenu", fichier.exists)
+time.sleep(0.5)
 cliquer(460, 150)
 time.sleep(2); capture("11-film-repris")
 assert len(film()["clips"]) == 2

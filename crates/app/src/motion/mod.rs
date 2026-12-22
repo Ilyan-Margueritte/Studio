@@ -68,15 +68,15 @@ struct Geste {
 
 /// La souris sur l'image, dans une zone de `w` sur `h` points.
 #[derive(Clone, Copy)]
-struct Souris {
-    phase: Phase,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    dx: f32,
-    dy: f32,
-    annule: bool,
+pub struct Souris {
+    pub phase: Phase,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub dx: f32,
+    pub dy: f32,
+    pub annule: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -339,7 +339,7 @@ impl Etat {
             .map(|(p, _)| (p, centre))
     }
 
-    fn tirer(&mut self, d: Souris) {
+    pub fn tirer(&mut self, d: Souris) {
         match d.phase {
             Phase::Down => {
                 self.jouer(false);

@@ -1,9 +1,10 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
 use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
+use crate::motion::Souris;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
-use rune::Pixels;
+use rune::{Phase, Pixels};
 
 pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("montage", montage),
@@ -61,6 +62,12 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.motion.teinte = Some(1);
         s.position = 90;
         s.guide = Some(90);
+    }),
+    ("ancrage", |s| {
+        motion(s);
+        let souris = |phase, dx| Souris { phase, x: 480.0 + dx, y: 243.0, w: 960.0, h: 540.0, dx, dy: 0.0, annule: false };
+        s.tirer(souris(Phase::Down, 0.0));
+        s.tirer(souris(Phase::Move, 65.0));
     }),
     ("grand", |s| {
         motion(s);
