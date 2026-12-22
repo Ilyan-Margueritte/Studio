@@ -82,7 +82,7 @@ jobs:
       - run: cargo build --locked --release -p app
       - name: Préparer le paquet Linux
         run: |
-          sudo apt-get install -y -qq patchelf xvfb scrot
+          sudo apt-get install -y -qq patchelf xvfb scrot libxkbcommon-x11-0
           mkdir -p paquet/Studio/outils ff
           curl -sSfL "$FFMPEG_LINUX_URL" -o ff.tar.xz
           echo "$FFMPEG_LINUX_SHA256  ff.tar.xz" | sha256sum -c
