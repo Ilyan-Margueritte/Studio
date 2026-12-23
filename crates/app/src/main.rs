@@ -109,9 +109,11 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
         _ if e.is_command('i') && s.page == Page::Motion => s.demander_fichiers(projet::Piste::Motion, tx),
         _ if e.is_command('i') => s.demander_fichiers(projet::Piste::Video, tx),
         Key::Text(t) if t == " " => s.jouer(!s.en_lecture()),
+        // Sur la page IA, sans timeline, on ne coupe ni ne supprime rien à l'aveugle.
+        Key::Delete | Key::Backspace if s.page == Page::Ia && s.choix.is_none() => return false,
         // Sur la page Motion, rien ne doit toucher à un clip qu'on ne voit pas.
         Key::Delete | Key::Backspace if s.page == Page::Motion && (s.motion.cle.is_some() || s.motion.teinte.is_some()) => s.enlever_cle(),
-        Key::Text(t) if s.page != Page::Motion && !e.mods.cmd && t.eq_ignore_ascii_case("c") => s.couper(),
+        Key::Text(t) if s.page == Page::Montage && !e.mods.cmd && t.eq_ignore_ascii_case("c") => s.couper(),
         Key::Delete | Key::Backspace => s.supprimer(),
         Key::Escape if s.choix.is_some() => s.choisir(None),
         // Sur la page Motion, les flèches poussent l'objet choisi.

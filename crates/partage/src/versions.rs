@@ -30,6 +30,16 @@ fn dossier(film: &str) -> PathBuf {
     donnees().join("versions").join(film)
 }
 
+/// Les discussions de ce film avec l'IA. Rangées ici, elles le suivent partout.
+pub fn discussions(film: &str) -> PathBuf {
+    dossier(film).join("discussions.json")
+}
+
+pub fn garder_discussions(film: &str, octets: &[u8]) -> Result<()> {
+    std::fs::create_dir_all(dossier(film))?;
+    crate::remplacer(&discussions(film), octets)
+}
+
 /// Un film porte ce nom, ou des versions l'attendent encore.
 pub fn nom_pris(film: &str) -> bool {
     chemin(film).exists() || dossier(film).exists()
@@ -186,7 +196,9 @@ mod tests {
         // Les versions suivent le nom, sauf vers un nom déjà pris : alors rien ne bouge.
         assert!(renommer("Été 1.5", "Été 1.5 (copie)").is_err());
         assert_eq!((liste("Été 1.5").len(), ouvrir("Été 1.5 (copie)")), (2, film(3)));
+        garder_discussions("Été 1.5", b"[]").unwrap();
         renommer("Été 1.5", "Mer").unwrap();
+        assert!(discussions("Mer").exists() && !discussions("Été 1.5").exists());
         assert!(!nom_pris("Été 1.5") && liste("Mer").len() == 2 && ouvrir("Mer") == film(1));
         assert!(renommer("inconnu", "autre").is_err() && !nom_pris("autre"));
 

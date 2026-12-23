@@ -11,6 +11,7 @@ mod resume;
 
 pub use actions::resoudre;
 pub use film::decrire;
+pub use guide::film_d_exemple;
 pub use installation::{Recette, connecter, installer};
 pub use modeles::{Modele, modeles};
 pub use outils::{Outil, Trouve, chercher, chercher_dans};
@@ -105,7 +106,7 @@ pub struct Echange {
     pub actions: Vec<Value>,
     pub plugin: Option<String>,
     /// « gardé », « refusé », ou rien : pas encore décidé.
-    pub suite: &'static str,
+    pub suite: String,
 }
 
 pub struct Demande<'a> {

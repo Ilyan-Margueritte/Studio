@@ -2,16 +2,21 @@
 //! que par « Garder », en une seule fois.
 
 pub mod demo;
+mod discussions;
+mod page;
 mod vue;
 
-pub use vue::{droite, fenetre, gauche};
+pub use page::{a_droite, largeur, page};
+pub use vue::{fenetre, titre};
 
 use crate::etat::{Etat, Fenetre, Page};
 use crate::travaux::Fait;
-use ia::{Arret, Demande, Echange, Erreur, Outil, Reponse, Trouve};
+use discussions::Discussion;
+use ia::{Arret, Demande, Echange, Erreur, Modele, Outil, Reponse, Trouve};
 use projet::{Action, Projet};
 use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,6 +27,7 @@ pub enum Nouvelle {
     /// Numéro de la demande, et la réponse.
     Reponse(u32, Result<Reponse, Erreur>),
     Installe(Outil, Result<Vec<Trouve>, Erreur>),
+    Modeles(Outil, Result<Vec<Modele>, Erreur>),
 }
 
 /// Des changements vérifiés sur une copie, que la personne n'a pas encore gardés.
@@ -60,6 +66,8 @@ enum Etape {
     /// Dit ce qui va être installé, et attend le clic.
     Prevenir(Outil),
     Installe(Outil),
+    /// Le modèle de l'assistant utilisé.
+    Modele,
 }
 
 pub struct Ia {
@@ -67,15 +75,30 @@ pub struct Ia {
     trouves: Option<Vec<Trouve>>,
     recherche: Option<Travail>,
     outil: Option<Outil>,
+    /// Un choix par assistant : l'un ne connaît pas les modèles de l'autre.
+    modeles: HashMap<&'static str, String>,
+    /// Ce que l'assistant dit pouvoir utiliser.
+    liste: Option<(Outil, Result<Vec<Modele>, Erreur>)>,
+    lecture: Option<(Outil, Travail)>,
+    /// Le nom tapé à la main, et la recherche dans la liste entière.
     modele: TextEdit,
+    cherche: TextEdit,
     champ: TextEdit,
     fil: Vec<Echange>,
+    /// Celles de ce film, la dernière à la fin. `ouverte` : la date de celle qu'on lit.
+    discussions: Vec<Discussion>,
+    ouverte: Option<u64>,
+    voir_discussions: bool,
+    /// Écrite avant que l'assistant soit trouvé : elle part toute seule ensuite.
+    a_envoyer: Option<String>,
     numero: u32,
     /// La demande partie, tant que la réponse n'est pas là.
     attente: Option<(String, Travail)>,
     proposition: Option<Proposition>,
     erreur: Option<String>,
     deconnecte: bool,
+    /// Un autre modèle réglerait le problème.
+    changer_de_modele: bool,
     etape: Etape,
     installation: Option<Travail>,
     ligne: Arc<Mutex<String>>,
@@ -83,6 +106,15 @@ pub struct Ia {
     /// À taper soi-même, si aucune fenêtre n'a pu s'ouvrir.
     a_taper: Option<String>,
     avance: bool,
+}
+
+/// Avant, un seul modèle était gardé pour les deux assistants : il allait avec celui d'alors.
+fn lire_modeles(r: &Value) -> HashMap<&'static str, String> {
+    Outil::TOUS.into_iter().filter_map(|o| {
+        let ancien = r.get("modele").filter(|_| r["outil"] == o.cle());
+        let m = r["modeles"].get(o.cle()).or(ancien)?.as_str()?.trim();
+        (!m.is_empty()).then(|| (o.cle(), m.to_owned()))
+    }).collect()
 }
 
 fn reglages() -> PathBuf {
@@ -96,14 +128,23 @@ impl Ia {
             trouves: None,
             recherche: None,
             outil: Outil::TOUS.into_iter().find(|o| r["outil"] == o.cle()),
-            modele: TextEdit::new(r["modele"].as_str().unwrap_or_default()),
+            modeles: lire_modeles(&r),
+            liste: None,
+            lecture: None,
+            modele: TextEdit::default(),
+            cherche: TextEdit::default(),
             champ: TextEdit::default(),
             fil: vec![],
+            discussions: vec![],
+            ouverte: None,
+            voir_discussions: false,
+            a_envoyer: None,
             numero: 0,
             attente: None,
             proposition: None,
             erreur: None,
             deconnecte: false,
+            changer_de_modele: false,
             etape: Etape::Choix,
             installation: None,
             ligne: Arc::default(),
@@ -126,14 +167,19 @@ impl Ia {
     }
 
     fn garder_reglages(&self) {
-        let r = json!({ "outil": self.outil.map(Outil::cle), "modele": self.modele.text.trim() });
+        let r = json!({ "outil": self.outil.map(Outil::cle), "modeles": self.modeles });
         if let Err(e) = std::fs::write(reglages(), r.to_string()) {
             crate::dossier::noter(&format!("réglages de l'IA : {e}"));
         }
     }
 
+    /// Le modèle choisi pour l'assistant utilisé. Vide : l'assistant décide.
+    fn modele_choisi(&self) -> &str {
+        self.actif().and_then(|t| self.modeles.get(t.outil.cle())).map_or("", String::as_str)
+    }
+
     fn travaux(&self) -> impl Iterator<Item = &Travail> {
-        self.attente.as_ref().map(|a| &a.1).into_iter().chain(&self.installation).chain(&self.recherche)
+        self.attente.as_ref().map(|a| &a.1).into_iter().chain(self.lecture.as_ref().map(|l| &l.1)).chain(&self.installation).chain(&self.recherche)
     }
 
     /// Studio se ferme : aucun programme ne doit rester derrière.
@@ -141,14 +187,16 @@ impl Ia {
         self.travaux().for_each(|t| t.arret.arreter());
     }
 
-    /// Un autre film s'ouvre : la discussion parlait du précédent.
-    pub fn oublier(&mut self) {
+    /// Un autre film s'ouvre : on reprend sa dernière discussion.
+    pub fn oublier(&mut self, film: &str) {
         if let Some((_, t)) = self.attente.take() {
             t.arreter();
         }
         self.numero += 1;
-        self.fil.clear();
-        (self.proposition, self.erreur) = (None, None);
+        self.discussions = discussions::lire(film);
+        (self.ouverte, self.fil) = self.discussions.last().map_or_else(Default::default, |d| (Some(d.quand), d.fil.clone()));
+        (self.proposition, self.erreur, self.a_envoyer) = (None, None, None);
+        (self.deconnecte, self.changer_de_modele, self.voir_discussions) = (false, false, false);
         self.champ = TextEdit::default();
     }
 
@@ -190,6 +238,41 @@ impl Etat {
         if self.ia.trouves.is_none() {
             self.chercher_assistants();
         }
+        self.lire_les_modeles();
+    }
+
+    /// Demande sa liste à l'assistant utilisé, une seule fois.
+    fn lire_les_modeles(&mut self) {
+        let (Some(t), Some(actif)) = (&self.travaux, self.ia.actif().cloned()) else { return };
+        let o = actif.outil;
+        if self.ia.lecture.as_ref().is_some_and(|l| l.0 == o) || matches!(&self.ia.liste, Some((x, Ok(_))) if *x == o) {
+            return;
+        }
+        let travail = Travail::nouveau();
+        let arret = travail.arret.clone();
+        t.a_part(move || Fait::Ia(Nouvelle::Modeles(o, ia::modeles(&actif, &arret))));
+        self.ia.lecture = Some((o, travail));
+    }
+
+    pub fn ouvrir_les_modeles(&mut self) {
+        self.lire_les_modeles();
+        self.ia.modele = TextEdit::new(self.ia.modele_choisi());
+        (self.ia.cherche, self.ia.avance) = (TextEdit::default(), false);
+        self.ia.etape = Etape::Modele;
+        self.ouvrir_fenetre(Fenetre::Ia);
+    }
+
+    fn choisir_modele(&mut self, id: &str) {
+        let Some(o) = self.ia.actif().map(|t| t.outil) else { return };
+        self.ia.modeles.insert(o.cle(), id.trim().to_owned());
+        (self.ia.erreur, self.ia.changer_de_modele) = (None, false);
+        self.ia.garder_reglages();
+    }
+
+    fn utiliser_assistant(&mut self, o: Outil) {
+        self.ia.outil = Some(o);
+        self.ia.garder_reglages();
+        self.lire_les_modeles();
     }
 
     pub fn ouvrir_les_assistants(&mut self) {
@@ -201,25 +284,39 @@ impl Etat {
     }
 
     fn envoyer(&mut self) {
-        let texte = self.ia.champ.text.trim().to_owned();
-        if texte.is_empty() || self.ia.attente.is_some() {
-            return;
+        if self.demander_a_l_ia(self.ia.champ.text.trim().to_owned()) {
+            self.ia.champ = TextEdit::default();
+            self.ia.champ.focused = true;
         }
-        let (Some(outil), Some(t)) = (self.ia.actif().cloned(), &self.travaux) else { return };
+    }
+
+    /// Rend vrai si la demande est partie, ou partira dès que l'assistant sera trouvé.
+    fn demander_a_l_ia(&mut self, texte: String) -> bool {
+        if texte.is_empty() || self.ia.attente.is_some() || self.ia.a_envoyer.is_some() {
+            return false;
+        }
+        self.ia.voir_discussions = false;
+        let Some(outil) = self.ia.actif().cloned() else {
+            let cherche = self.ia.recherche.is_some();
+            if cherche {
+                self.ia.a_envoyer = Some(texte);
+            }
+            return cherche;
+        };
+        let Some(t) = &self.travaux else { return false };
         let travail = Travail::nouveau();
         self.ia.numero += 1;
-        let (numero, arret, modele) = (self.ia.numero, travail.arret.clone(), self.ia.modele.text.trim().to_owned());
+        let (numero, arret, modele) = (self.ia.numero, travail.arret.clone(), self.ia.modele_choisi().to_owned());
         let (film, curseur, choisi, fil, demande) = (self.projet().clone(), self.position, self.choix, self.ia.fil.clone(), texte.clone());
         t.a_part(move || {
             let d = Demande { film: &film, curseur, choisi, fil: &fil, texte: &demande, verifier: &|p| plugins::verifier(p.as_bytes(), &film).map(drop) };
             Fait::Ia(Nouvelle::Reponse(numero, ia::demander(&outil, &modele, &d, &arret)))
         });
         self.ia.attente = Some((texte, travail));
-        self.ia.champ = TextEdit::default();
-        self.ia.champ.focused = true;
-        (self.ia.erreur, self.ia.deconnecte) = (None, false);
+        (self.ia.erreur, self.ia.deconnecte, self.ia.changer_de_modele) = (None, false, false);
         // L'assistant voit le film tel qu'il est : l'image aussi.
         self.ranger_proposition();
+        true
     }
 
     fn arreter_ia(&mut self) {
@@ -238,15 +335,28 @@ impl Etat {
                 self.ia.recherche = None;
                 self.ia.deconnecte = false;
                 self.ia.trouves = Some(t);
+                self.lire_les_modeles();
+                if let Some(d) = self.ia.a_envoyer.take()
+                    && !self.demander_a_l_ia(d.clone())
+                {
+                    self.ia.champ = TextEdit::new(d);
+                }
+            }
+            Nouvelle::Modeles(o, r) => {
+                if self.ia.lecture.as_ref().is_some_and(|l| l.0 == o) {
+                    self.ia.lecture = None;
+                }
+                if self.ia.actif().is_some_and(|t| t.outil == o) {
+                    self.ia.liste = Some((o, r));
+                }
             }
             Nouvelle::Installe(o, r) => {
                 let arrete = self.ia.installation.take().is_some_and(|t| t.arret.demande());
                 self.ia.etape = Etape::Choix;
                 match r {
                     Ok(t) if t.iter().any(|t| t.outil == o) => {
-                        self.ia.outil = Some(o);
                         self.ia.trouves = Some(t);
-                        self.ia.garder_reglages();
+                        self.utiliser_assistant(o);
                     }
                     _ if arrete => {}
                     r => {
@@ -266,7 +376,10 @@ impl Etat {
                 match r {
                     Ok(r) => self.proposer(demande, r),
                     Err(e) => {
+                        // Le genre d'erreur seulement : le reste peut parler du film.
+                        crate::dossier::noter(&format!("assistant : {}", format!("{e:?}").split('(').next().unwrap_or_default()));
                         self.ia.deconnecte = e == Erreur::PasConnecte;
+                        self.ia.changer_de_modele = matches!(e, Erreur::Limite | Erreur::ModeleAbsent);
                         self.ia.erreur = Some(e.to_string());
                         if self.ia.champ.text.is_empty() {
                             self.ia.champ = TextEdit::new(demande);
@@ -279,7 +392,16 @@ impl Etat {
 
     pub fn proposer(&mut self, demande: String, r: Reponse) {
         self.ranger_proposition();
-        self.ia.fil.push(Echange { demande, reponse: r.message, actions: r.actions.clone(), plugin: r.plugin, suite: "" });
+        self.ia.fil.push(Echange { demande, reponse: r.message, actions: r.actions.clone(), plugin: r.plugin.clone(), suite: String::new() });
+        self.garder_la_discussion();
+        if let Some(p) = r.plugin {
+            if self.page == Page::Ia && self.fenetre.is_none() {
+                self.montrer_le_plugin(&p);
+            } else {
+                self.annoncer("Le Studio IA a préparé un plugin. Ouvrez la page IA pour le voir.");
+            }
+            return;
+        }
         if r.actions.is_empty() {
             return;
         }
@@ -291,7 +413,10 @@ impl Etat {
         let ou = ia::moment(self.projet(), &apres);
         let phrases = ia::resume(self.projet(), &apres, &actions);
         self.ia.proposition = Some(Proposition { demandes: r.actions, actions, apres, phrases, montree: true });
-        if self.page != Page::Ia {
+        if self.page == Page::Ia {
+            self.choisir(None);
+            self.preparer_vignettes();
+        } else {
             return self.dire("Le Studio IA a une proposition. Ouvrez la page IA pour la voir.");
         }
         if self.joue {
@@ -322,18 +447,33 @@ impl Etat {
         if let Some(p) = &mut self.ia.proposition {
             p.montree = oui;
             if self.joue { self.jouer(true) } else { self.aller(self.position) }
+            self.preparer_vignettes();
         }
     }
 
     fn ranger_proposition(&mut self) {
         if self.ia.proposition.take().is_some() {
             if self.joue { self.jouer(true) } else { self.aller(self.position) }
+            self.preparer_vignettes();
         }
     }
 
-    fn decider(&mut self, suite: &'static str) {
+    fn decider(&mut self, suite: &str) {
         if let Some(e) = self.ia.fil.last_mut() {
-            e.suite = suite;
+            e.suite = suite.to_owned();
+            self.garder_la_discussion();
+        }
+    }
+
+    /// Ce qu'il fait et ne peut pas faire. Rien n'est installé avant l'accord.
+    fn montrer_le_plugin(&mut self, fichier: &str) {
+        match plugins::Plugin::lire(fichier.as_bytes()) {
+            Ok(p) => {
+                self.jouer(false);
+                self.plugins.examine = Some((p, fichier.as_bytes().to_vec()));
+                self.ouvrir_fenetre(Fenetre::Plugin);
+            }
+            Err(e) => self.ia.erreur = Some(e),
         }
     }
 
@@ -444,5 +584,34 @@ mod tests {
         assert!(s.ia.attente.is_some() && s.ia.proposition.is_none());
         s.arreter_ia();
         assert!(s.ia.attente.is_none() && s.ia.champ.text == "x", "la demande revient dans le champ");
+    }
+
+    #[test]
+    fn chaque_assistant_garde_son_modele() {
+        let ancien = lire_modeles(&json!({"outil": Outil::OpenCode.cle(), "modele": "opencode/x"}));
+        assert_eq!((ancien.len(), ancien[Outil::OpenCode.cle()].as_str()), (1, "opencode/x"));
+        let neuf = lire_modeles(&json!({"outil": Outil::OpenCode.cle(), "modeles": {Outil::ClaudeCode.cle(): "sonnet"}}));
+        assert_eq!((neuf.len(), neuf[Outil::ClaudeCode.cle()].as_str()), (1, "sonnet"));
+    }
+
+    #[test]
+    fn une_demande_attend_que_l_assistant_soit_trouve() {
+        let mut s = etat();
+        s.ia.recherche = Some(Travail::nouveau());
+        s.ia.trouves = None;
+        s.ia.champ = TextEdit::new("une intro");
+        s.envoyer();
+        assert!(s.ia.a_envoyer.as_deref() == Some("une intro") && s.ia.champ.text.is_empty());
+        s.ia_recue(Nouvelle::Trouves(vec![]));
+        assert!(s.ia.a_envoyer.is_none() && s.ia.champ.text == "une intro", "personne pour y répondre : elle revient");
+    }
+
+    #[test]
+    fn un_plugin_se_montre_avant_de_s_installer() {
+        let mut s = etat();
+        let fichier = plugins::EXEMPLES[1].to_owned();
+        s.proposer("un générique".into(), Reponse { message: "Voilà".into(), actions: vec![], plugin: Some(fichier) });
+        assert!(matches!(s.fenetre, Some(Fenetre::Plugin)) && s.plugins.examine.is_some() && s.plugins.magasin.liste().is_empty());
+        assert!(s.ia.proposition.is_none() && s.ia.fil[0].plugin.is_some());
     }
 }

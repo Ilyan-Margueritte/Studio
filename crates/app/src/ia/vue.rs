@@ -1,13 +1,14 @@
-//! La page IA : la discussion à gauche, la proposition à droite, et la fenêtre des assistants.
+//! La discussion de la page IA, et la fenêtre qui choisit l'assistant et son modèle.
 
-use super::Etape;
+use super::page::en_cours;
+use super::{Etape, Ia};
 use crate::etat::Etat;
 use crate::icones as ic;
 use crate::theme::{Allure, Theme, appuyable, bouton, mot};
-use crate::vue::{bloc, grand_titre};
-use ia::Outil;
+use crate::vue::bloc;
+use ia::{Modele, Outil};
 use projet::Projet;
-use rune::{El, ScrollSpec, TextEdit, Tx, col, row, spacer};
+use rune::{El, ScrollSpec, Tx, col, el, row, spacer};
 use rune_kit::{TextArea, TextInput};
 
 /// Largeur utile de la fenêtre des assistants.
@@ -17,19 +18,15 @@ fn alerte(th: &Theme, texte: &str) -> El {
     row().w_full().px(10.0).py(8.0).fill(th.choix).role("alert").child(mot(texte, 15.0, 600.0, th.sur_choix).wrap().grow(1.0).min_w(0.0))
 }
 
-fn phrase(th: &Theme, texte: &str) -> El {
+pub fn phrase(th: &Theme, texte: &str) -> El {
     mot(texte, 15.0, 500.0, th.encre).wrap()
 }
 
-/// Des demandes qui ont du sens pour ce film. Un clic les écrit, sans les envoyer.
+/// Des demandes qui ont du sens pour ce film, déjà commencé. Un clic les envoie.
 fn exemples(p: &Projet) -> Vec<&'static str> {
     let mut e = vec![];
-    if p.duree() == 0 {
-        e.extend(["Crée une intro animée avec le titre « Mon film »", "Fais un fond jaune avec un texte qui rebondit", "Prépare un écran de fin qui dit merci"]);
-        return e;
-    }
     if !p.clips.is_empty() {
-        e.extend(["Coupe les 3 premières secondes", "Fais une intro avec mon titre qui rebondit"]);
+        e.extend(["Ajoute une intro animée au début, avec un grand titre", "Anime un bandeau avec un nom par-dessus la vidéo"]);
     }
     if !p.musiques.is_empty() {
         e.push("Baisse doucement la musique à la fin");
@@ -45,99 +42,130 @@ fn exemples(p: &Projet) -> Vec<&'static str> {
     e
 }
 
-pub fn gauche(s: &Etat) -> El {
+/// La discussion : celles du film, ce qui a été dit, puis de quoi écrire.
+pub fn discussion(s: &Etat) -> El {
     let th = &s.theme;
     let i = &s.ia;
+    let dedans = s.cotes.get().0 - 24.0;
+    let large = dedans > 320.0;
     let c = col().key("ia/gauche").w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau).padding(12.0).gap(10.0);
-    let titre = row().w_full().shrink_by(0.0).items_center()
-        .child(mot("Studio IA", 19.0, 800.0, th.encre)).child(spacer())
-        .child(bouton("ia/regler", None, "Réglages").aide("Choisir l'assistant").el(th, |s: &mut Etat| s.ouvrir_les_assistants()));
-    let c = c.child(titre);
-    let Some(actif) = i.actif() else {
-        let cherche = i.trouves.is_none();
-        let suite = if cherche {
-            phrase(th, "Recherche d'un assistant sur ce PC…")
-        } else {
-            col().w_full().gap(12.0)
-                .child(mot("Aucun assistant trouvé", 16.0, 700.0, th.encre))
-                .child(phrase(th, "Écrivez ce que vous voulez, l'IA prépare le montage. Il faut d'abord un assistant sur ce PC : Claude Code ou opencode."))
-                .child(bouton("ia/installer", None, "Installer un assistant").allure(Allure::Fort).el(th, |s: &mut Etat| s.ouvrir_les_assistants()).w_full())
-                .child(bouton("ia/reessayer", None, "Réessayer").actif(i.recherche.is_none()).el(th, |s: &mut Etat| s.chercher_assistants()).w_full())
-                .child(mot("Le reste de Studio marche sans assistant et sans Internet.", 14.0, 500.0, th.attenue).wrap())
-        };
-        return c.child(col().key("ia/absent").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(suite));
-    };
-
-    let mut fil = col().w_full().gap(10.0);
-    if i.fil.is_empty() && i.attente.is_none() && i.erreur.is_none() {
-        fil = fil.children(exemples(s.projet()).into_iter().map(|e| {
-                let ligne = row().w_full().px(10.0).py(8.0).fill(th.champ).child(mot(e, 15.0, 600.0, th.encre).wrap().grow(1.0).min_w(0.0));
-                appuyable(ligne, &format!("ia/exemple/{e}"), e, true, th, move |s: &mut Etat| {
-                    s.ia.champ = TextEdit::new(e);
-                    s.ia.champ.focused = true;
-                })
-            })).child(mot("Écrivez ce que vous voulez. Vous verrez le résultat avant de le garder.", 14.0, 500.0, th.attenue).wrap());
+    let mut tete = row().w_full().shrink_by(0.0).gap(8.0)
+        .child(bouton("ia/nouvelle", Some(&ic::PLUS), if large { "Nouvelle discussion" } else { "Nouvelle" }).aide("Commencer une nouvelle discussion").actif(!i.fil.is_empty())
+            .el(th, |s: &mut Etat| s.nouvelle_discussion()));
+    if !i.discussions.is_empty() {
+        tete = tete.child(spacer()).child(bouton("ia/discussions", None, "Anciennes").aide("Les discussions de ce film").fort_si(i.voir_discussions)
+            .el(th, |s: &mut Etat| s.ia.voir_discussions = !s.ia.voir_discussions));
     }
-    let demande = |t: &str| row().w_full().px(10.0).py(8.0).fill(th.champ).child(mot(t, 15.0, 600.0, th.encre).wrap().grow(1.0).min_w(0.0));
-    for e in &i.fil {
-        fil = fil.child(demande(&e.demande)).children((!e.reponse.is_empty()).then(|| phrase(th, &e.reponse)));
-        fil = fil.children(match e.suite {
-            "gardé" => Some(mot("Gardé", 14.0, 600.0, th.attenue)),
-            "refusé" => Some(mot("Refusé", 14.0, 600.0, th.attenue)),
-            _ => None,
-        });
-    }
-    if let Some((texte, _)) = &i.attente {
-        fil = fil.child(demande(texte));
-    }
-    if let Some(e) = &i.erreur {
-        // Avec « Se connecter » juste dessous, un seul point fort suffit.
-        fil = fil.child(if i.deconnecte { phrase(th, e) } else { alerte(th, e) });
-    }
-    if i.deconnecte || i.attente.is_none() && actif.connecte == Some(false) {
-        fil = fil.children((!i.deconnecte).then(|| phrase(th, &format!("{} n'est pas connecté à votre compte.", actif.outil.nom()))))
-            .child(bouton("ia/connecter", None, "Se connecter").allure(Allure::Fort).el(th, |s: &mut Etat| s.ouvrir_les_assistants()).w_full());
+    let c = c.child(tete);
+    if i.voir_discussions {
+        return c.child(col().key("ia/anciennes").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(anciennes(s)));
     }
     // Les exemples se lisent depuis le haut, une discussion depuis la fin.
-    let (cle, defile) = if i.fil.is_empty() { ("ia/exemples", ScrollSpec::default()) } else { ("ia/fil", ScrollSpec::stick_bottom()) };
-    let c = c.child(col().key(cle).w_full().grow(1.0).min_h(0.0).scroll(defile).child(fil));
+    let commencee = !i.fil.is_empty() || i.attente.is_some() || i.a_envoyer.is_some();
+    let (cle, defile) = if commencee { ("ia/fil", ScrollSpec::stick_bottom()) } else { ("ia/exemples", ScrollSpec::default()) };
+    let c = c.child(col().key(cle).w_full().grow(1.0).min_h(0.0).scroll(defile).child(fil(s)));
     if let Some((_, t)) = &i.attente {
         return c.child(row().w_full().shrink_by(0.0).gap(8.0).items_center()
             .child(mot(format!("Préparation… {} s", t.seconde), 15.0, 600.0, th.encre)).child(spacer())
             .child(bouton("ia/arreter", None, "Arrêter").el(th, |s: &mut Etat| s.arreter_ia())));
     }
+    let choisi = nom_choisi(s).map(|n| format!("Que changer dans « {n} » ?"));
+    let m = i.modele_choisi();
+    let modele = i.nom_du_modele(m);
     c.child(
-        TextArea::new(&i.champ).label("Votre demande").placeholder("Votre demande").width(Some(s.cotes.get().0 - 24.0)).auto_grow(1, 5)
+        TextArea::new(&i.champ).label("Votre demande").placeholder(choisi.as_deref().unwrap_or("Décrivez ce que vous voulez")).width(Some(dedans)).auto_grow(2, 5)
             .on_edit(|s: &mut Etat| &mut s.ia.champ)
             .on_submit(|s: &mut Etat, _: &mut Tx| s.envoyer())
             .build(&th.kit),
     )
-    .child(bouton("ia/envoyer", Some(&ic::ETINCELLES), "Envoyer").fort_si(!i.deconnecte).actif(!i.champ.text.trim().is_empty())
-        .el(th, |s: &mut Etat| s.envoyer()).w_full().shrink_by(0.0))
+    .child(row().w_full().shrink_by(0.0).gap(8.0)
+        .child(bouton("ia/modele", None, &modele).aide("Choisir le modèle de l'IA").actif(i.actif().is_some())
+            .el(th, |s: &mut Etat| s.ouvrir_les_modeles()).grow(1.0).min_w(0.0).clip_soft(0.0))
+        .child(bouton("ia/envoyer", Some(&ic::ETINCELLES), "Envoyer").fort_si(!i.deconnecte).actif(!i.champ.text.trim().is_empty() && i.a_envoyer.is_none())
+            .el(th, |s: &mut Etat| s.envoyer())))
 }
 
-/// La proposition en attente, à la place des réglages.
-pub fn droite(s: &Etat) -> Option<El> {
+/// Ce dont on parle : le nom de l'élément choisi.
+fn nom_choisi(s: &Etat) -> Option<String> {
+    let (id, p) = (s.choix?, s.projet());
+    if let Some(c) = s.calque_choisi() {
+        return Some(crate::motion::nom_calque(c).chars().take(24).collect());
+    }
+    if let Some(t) = p.titres.iter().find(|t| t.id == id) {
+        return Some(t.texte.replace('\n', " ").chars().take(24).collect());
+    }
+    if p.scenes.iter().any(|x| x.id == id) {
+        return Some(crate::timeline::nom_scene(s, id));
+    }
+    Some(if p.clips.iter().any(|c| c.id == id) { "ce clip" } else { "ce son" }.into())
+}
+
+fn fil(s: &Etat) -> El {
     let th = &s.theme;
-    let p = s.ia.proposition.as_ref()?;
-    let voir = |cle: &'static str, nom: &'static str, aide: &'static str, oui: bool| {
-        bouton(cle, None, nom).aide(aide).fort_si(p.montree == oui).el(th, move |s: &mut Etat| s.montrer_proposition(oui)).grow(1.0)
-    };
-    let phrases = col().w_full().gap(8.0).children(p.phrases.iter().map(|t| {
-        row().w_full().px(10.0).py(8.0).fill(th.champ).child(phrase(th, t).grow(1.0).min_w(0.0))
-    }));
-    Some(col().key("ia/droite").w(s.cotes.get().1).shrink_by(0.0).min_h(0.0).fill(th.panneau).padding(12.0).gap(10.0)
-        .child(grand_titre(th, "Proposition"))
-        .child(row().w_full().shrink_by(0.0)
-            .child(voir("ia/avant", "Avant", "Montrer le film actuel", false))
-            .child(voir("ia/apres", "Après", "Montrer le film changé", true)))
-        .child(col().key("ia/changements").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(phrases))
-        .child(row().w_full().shrink_by(0.0).gap(8.0)
-            .child(bouton("ia/garder", None, "Garder").allure(Allure::Fort).el(th, |s: &mut Etat| s.garder()).grow(1.0))
-            .child(bouton("ia/refuser", None, "Refuser").el(th, |s: &mut Etat| s.refuser()).grow(1.0))))
+    let i = &s.ia;
+    let demande = |t: &str| row().w_full().px(10.0).py(8.0).fill(th.champ).child(mot(t, 15.0, 600.0, th.encre).wrap().grow(1.0).min_w(0.0));
+    let mut fil = col().w_full().gap(10.0);
+    if i.fil.is_empty() && i.attente.is_none() && i.a_envoyer.is_none() && i.erreur.is_none() {
+        fil = fil.child(mot("Écrivez ce que vous voulez, avec vos mots. Vous verrez le résultat avant de le garder.", 15.0, 500.0, th.attenue).wrap());
+        // Film vide : les départs sont déjà en grand à côté.
+        if s.projet().duree() > 0 {
+            fil = fil.children(exemples(s.projet()).into_iter().chain([super::page::PLUGIN]).map(|e| {
+                appuyable(demande(e), &format!("ia/exemple/{e}"), e, true, th, move |s: &mut Etat| _ = s.demander_a_l_ia(e.into()))
+            }));
+        }
+    }
+    for (n, e) in i.fil.iter().enumerate() {
+        fil = fil.child(demande(&e.demande)).children((!e.reponse.is_empty()).then(|| phrase(th, &e.reponse)));
+        fil = fil.children(e.plugin.clone().map(|p| {
+            bouton(&format!("ia/plugin/{n}"), None, "Voir le plugin").el(th, move |s: &mut Etat| s.montrer_le_plugin(&p)).w_full()
+        }));
+        fil = fil.children(match e.suite.as_str() {
+            "gardé" => Some(mot("Gardé", 14.0, 600.0, th.attenue)),
+            "refusé" => Some(mot("Refusé", 14.0, 600.0, th.attenue)),
+            _ => None,
+        });
+    }
+    if let Some(p) = &i.proposition {
+        fil = fil.child(col().w_full().gap(4.0).children(p.phrases.iter().map(|t| {
+            row().w_full().gap(8.0).child(el().size(6.0, 6.0).mt(7.0).shrink_by(0.0).fill(th.choix)).child(phrase(th, t).grow(1.0).min_w(0.0))
+        })));
+    }
+    if let Some(texte) = i.attente.as_ref().map(|a| &a.0).or(i.a_envoyer.as_ref()) {
+        fil = fil.child(demande(texte));
+    }
+    if i.a_envoyer.is_some() {
+        fil = fil.child(phrase(th, "Recherche de l'assistant sur ce PC. Votre demande part juste après."));
+    }
+    if let Some(e) = &i.erreur {
+        // Avec un bouton fort juste dessous, un seul point fort suffit.
+        fil = fil.child(if i.deconnecte || i.changer_de_modele { phrase(th, e) } else { alerte(th, e) });
+    }
+    if i.changer_de_modele {
+        fil = fil.child(bouton("ia/changer", None, "Choisir un autre modèle").allure(Allure::Fort).el(th, |s: &mut Etat| s.ouvrir_les_modeles()).w_full());
+    }
+    if let Some(actif) = i.actif().filter(|a| i.deconnecte || i.attente.is_none() && a.connecte == Some(false)) {
+        fil = fil.children((!i.deconnecte).then(|| phrase(th, &format!("{} n'est pas connecté à votre compte.", actif.outil.nom()))))
+            .child(bouton("ia/connecter", None, "Se connecter").allure(Allure::Fort).el(th, |s: &mut Etat| s.ouvrir_les_assistants()).w_full());
+    }
+    fil
 }
 
-fn compte(o: Outil) -> &'static str {
+/// Les discussions de ce film, la plus récente en haut.
+fn anciennes(s: &Etat) -> El {
+    let th = &s.theme;
+    col().w_full().gap(6.0).children(s.ia.discussions.iter().rev().map(|d| {
+        let (quand, ouverte) = (d.quand, s.ia.ouverte == Some(d.quand));
+        let titre = d.fil.first().map_or("", |e| e.demande.as_str());
+        let n = d.fil.len();
+        let (fond, encre, sous) = if ouverte { (th.choix, th.sur_choix, th.sur_choix) } else { (th.champ, th.encre, th.attenue) };
+        let e = col().w_full().px(10.0).py(8.0).gap(3.0).fill(fond)
+            .child(mot(titre, 15.0, 600.0, encre).w_full().truncate())
+            .child(mot(format!("{}, {n} demande{}", crate::versions::age(quand), if n > 1 { "s" } else { "" }), 13.0, 500.0, sous));
+        appuyable(e, &format!("ia/discussion/{quand}"), &format!("Reprendre : {titre}"), true, th, move |s: &mut Etat| s.reprendre_la_discussion(Some(quand)))
+    }))
+}
+
+pub fn compte(o: Outil) -> &'static str {
     match o {
         Outil::ClaudeCode => "Fait par Anthropic. Il demande un compte payant chez eux (Pro, Max, Team…) : le compte gratuit ne suffit pas.",
         Outil::OpenCode => "Logiciel libre et gratuit, relié au service d'IA de votre choix. Ce service demande un compte, souvent payant à l'usage.",
@@ -176,17 +204,9 @@ pub fn fenetre(s: &Etat) -> El {
                     })))
         }
         Etape::Installe(o) => {
-            let secondes = i.installation.as_ref().map_or(0, |t| t.seconde);
-            let ligne = i.ligne.lock().expect("jamais empoisonné").clone();
-            c.child(mot(format!("Installation de {}… {} min {:02} s", o.nom(), secondes / 60, secondes % 60), 16.0, 700.0, th.encre))
-                .child(phrase(th, "Cela peut prendre plusieurs minutes. Vous pouvez fermer cette fenêtre et continuer votre film."))
-                .child(mot(if ligne.is_empty() { "Téléchargement…".into() } else { ligne }, 14.0, 500.0, th.attenue).max_w(LARGE).truncate())
-                .child(row().child(bouton("ia/installation/arreter", None, "Arrêter").el(th, |s: &mut Etat| {
-                    if let Some(t) = &s.ia.installation {
-                        t.arreter();
-                    }
-                })))
+            en_cours(th, o, i.installation.as_ref().map_or(0, |t| t.seconde), &i.ligne.lock().expect("jamais empoisonné"))
         }
+        Etape::Modele => choix_du_modele(s),
         Etape::Choix => {
             let actif = i.actif().map(|t| t.outil);
             let blocs = Outil::TOUS.into_iter().map(|o| {
@@ -203,10 +223,7 @@ pub fn fenetre(s: &Etat) -> El {
                 let a_connecter = i.deconnecte && actif == Some(o) || t.is_some_and(|t| t.connecte != Some(true));
                 if t.is_some() {
                     boutons = boutons
-                        .children((actif != Some(o)).then(|| bouton(&format!("ia/utiliser/{}", o.cle()), None, "Utiliser").el(th, move |s: &mut Etat| {
-                            s.ia.outil = Some(o);
-                            s.ia.garder_reglages();
-                        })))
+                        .children((actif != Some(o)).then(|| bouton(&format!("ia/utiliser/{}", o.cle()), None, "Utiliser").el(th, move |s: &mut Etat| s.utiliser_assistant(o))))
                         .children(a_connecter.then(|| bouton(&format!("ia/connecter/{}", o.cle()), None, "Se connecter")
                             .fort_si(actif == Some(o) && (i.deconnecte || t.is_some_and(|t| t.connecte == Some(false))))
                             .el(th, move |s: &mut Etat| s.connecter_assistant(o))));
@@ -223,15 +240,94 @@ pub fn fenetre(s: &Etat) -> El {
             let c = c.child(phrase(th, "Studio confie vos demandes à un assistant installé sur ce PC. Il reçoit votre demande, les textes et les durées du film, jamais vos fichiers ni leurs noms. Il peut y joindre le type de PC et son dossier de travail. Studio ne voit jamais votre mot de passe."))
                 .children(blocs).children(erreur())
                 .children(i.a_taper.as_ref().map(|t| row().w_full().gap(8.0).items_center().child(commande(t).grow(1.0).min_w(0.0)).child(copier("ia/copier", t.clone()))));
-            let c = c.child(row().gap(8.0)
+            c.child(row().gap(8.0)
                 .child(bouton("ia/fenetre/reessayer", None, if i.recherche.is_some() { "Recherche…" } else { "Réessayer" }).actif(i.recherche.is_none()).el(th, |s: &mut Etat| s.chercher_assistants()))
-                .child(bouton("ia/avance", Some(if i.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.ia.avance = !s.ia.avance)));
-            if !i.avance {
-                return c;
-            }
-            let modele = TextInput::new(&i.modele).label("Modèle").width(Some(LARGE)).on_edit(|s: &mut Etat| &mut s.ia.modele)
-                .on_change(|s: &mut Etat, _: &mut Tx| s.ia.garder_reglages());
-            c.child(bloc(th, "Modèle (vide : celui de l'assistant)", modele.build(&th.kit)))
+                .children(actif.map(|_| bouton("ia/fenetre/modele", None, "Choisir le modèle").el(th, |s: &mut Etat| s.ouvrir_les_modeles()))))
         }
+    }
+}
+
+pub fn titre(s: &Etat) -> &'static str {
+    if s.ia.etape == Etape::Modele { "Modèle de l'IA" } else { "Assistant du Studio IA" }
+}
+
+impl Ia {
+    pub(super) fn nom_du_modele(&self, id: &str) -> String {
+        if id.is_empty() {
+            return "Modèle par défaut".into();
+        }
+        let connu = self.liste.as_ref().and_then(|l| l.1.as_ref().ok()).and_then(|v| v.iter().find(|m| m.id == id));
+        connu.map_or_else(|| id.rsplit('/').next().unwrap_or(id).to_owned(), |m| m.nom.clone())
+    }
+}
+
+/// Une courte sélection pour qui débute : les plus récents de chaque prix.
+fn courte(tous: &[Modele]) -> Vec<&Modele> {
+    let mut phrases: Vec<&str> = vec![];
+    tous.iter().for_each(|m| if !phrases.contains(&m.phrase) { phrases.push(m.phrase) });
+    let par_phrase = if phrases.len() == 1 { 8 } else { 2 };
+    phrases.into_iter().flat_map(|p| tous.iter().filter(move |m| m.phrase == p).take(par_phrase)).collect()
+}
+
+/// Un clic choisit et ferme. Chaque modèle dit à quoi il est bon.
+fn choix_du_modele(s: &Etat) -> El {
+    let th = &s.theme;
+    let i = &s.ia;
+    let Some(outil) = i.actif().map(|t| t.outil) else { return col() };
+    let choisi = i.modele_choisi();
+    let ligne = |id: &str, nom: &str, chez: &str, texte: &str| {
+        let ici = choisi == id;
+        let (fond, encre, sous) = if ici { (th.choix, th.sur_choix, th.sur_choix) } else { (th.champ, th.encre, th.attenue) };
+        let e = col().w_full().px(12.0).py(8.0).gap(3.0).fill(fond)
+            .child(row().w_full().gap(8.0).items_center().child(mot(nom, 16.0, 700.0, encre).truncate().grow(1.0).min_w(0.0)).child(mot(chez, 13.0, 500.0, sous)))
+            .child(mot(texte, 15.0, 500.0, encre).wrap());
+        let id = id.to_owned();
+        appuyable(e, &format!("ia/modele/{id}"), &format!("{nom}. {texte}"), true, th, move |s: &mut Etat| {
+            s.choisir_modele(&id);
+            s.fermer_fenetre();
+        }).role("radio").checked(ici)
+    };
+    let defaut = match outil {
+        Outil::ClaudeCode => "Claude Code choisit selon votre compte. Bien pour commencer.",
+        Outil::OpenCode => "opencode choisit, souvent un modèle gratuit dont la limite arrive vite.",
+    };
+    let mut c = col().w_full().gap(10.0).child(ligne("", "Par défaut", "", defaut));
+    match i.liste.as_ref().filter(|l| l.0 == outil).map(|l| &l.1) {
+        Some(Ok(tous)) => {
+            let cherche = i.cherche.text.trim().to_lowercase();
+            let montres = if i.avance { tous.iter().filter(|m| format!("{} {}", m.id, m.nom).to_lowercase().contains(&cherche)).take(60).collect() } else { courte(tous) };
+            // Le modèle choisi se voit toujours, même s'il n'est pas dans la sélection.
+            let hors = tous.iter().filter(|m| m.id == choisi && !i.avance && !montres.contains(m));
+            if i.avance {
+                c = c.child(TextInput::new(&i.cherche).label("Chercher un modèle").placeholder("Chercher un modèle").width(Some(LARGE)).on_edit(|s: &mut Etat| &mut s.ia.cherche).build(&th.kit));
+            }
+            let vide = montres.is_empty();
+            c = c.children(hors.chain(montres.iter().copied()).map(|m| ligne(&m.id, &m.nom, m.id.split_once('/').map_or("", |x| x.0), m.phrase)))
+                .children(vide.then(|| phrase(th, "Aucun modèle avec ce nom.")));
+            if tous.len() > courte(tous).len() {
+                c = c.child(bouton("ia/tous", Some(if i.avance { &ic::HAUT } else { &ic::BAS }), &if i.avance { "Montrer la sélection".to_owned() } else { format!("Les {} modèles", tous.len()) })
+                    .el(th, |s: &mut Etat| s.ia.avance = !s.ia.avance).w_full());
+            }
+        }
+        Some(Err(e)) => {
+            c = c.child(phrase(th, &format!("La liste n'a pas pu être lue. {e}")))
+                .child(row().child(bouton("ia/modeles/reessayer", None, "Réessayer").actif(i.lecture.is_none()).el(th, |s: &mut Etat| s.lire_les_modeles())));
+        }
+        None => c = c.child(mot(format!("Lecture des modèles de {}…", outil.nom()), 15.0, 500.0, th.attenue)),
+    }
+    let taper = TextInput::new(&i.modele).label("Un autre modèle").placeholder("Son nom exact").width(Some(LARGE - 90.0)).on_edit(|s: &mut Etat| &mut s.ia.modele)
+        .on_submit(|s: &mut Etat, _: &mut Tx| s.utiliser_le_modele_tape());
+    c.child(bloc(th, "Un autre, si vous connaissez son nom", row().w_full().gap(8.0).child(taper.build(&th.kit))
+            .child(bouton("ia/modele/taper", None, "Utiliser").el(th, |s: &mut Etat| s.utiliser_le_modele_tape()))))
+        .child(row().w_full().gap(8.0).items_center()
+            .child(mot(format!("Assistant : {}", outil.nom()), 15.0, 500.0, th.attenue)).child(spacer())
+            .child(bouton("ia/changer-assistant", None, "Changer d'assistant").el(th, |s: &mut Etat| s.ouvrir_les_assistants())))
+}
+
+impl Etat {
+    fn utiliser_le_modele_tape(&mut self) {
+        let m = self.ia.modele.text.clone();
+        self.choisir_modele(&m);
+        self.fermer_fenetre();
     }
 }

@@ -37,6 +37,12 @@ pub fn consignes() -> String {
     c
 }
 
+/// Le film animé montré en exemple à l'assistant. Studio s'en sert aussi pour ses captures.
+pub fn film_d_exemple() -> crate::Reponse {
+    let l = GUIDE.lines().find(|l| l.starts_with("{\"message\":\"Voici")).expect("vérifié par un essai");
+    crate::Reponse::lire(l).expect("vérifié par un essai")
+}
+
 fn scenes_modeles() -> Vec<serde_json::Value> {
     let toutes: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../projet/src/pretes.json")).expect("vérifié par un essai");
     toutes.into_iter().filter(|s| MODELES.iter().any(|m| s["nom"] == *m)).map(|mut s| {
@@ -97,8 +103,7 @@ mod tests {
         let p = projet::Projet::nouveau(projet::Format::Paysage);
         let (_, apres) = crate::resoudre(&p, &r.actions).unwrap();
         assert_eq!((apres.scenes.len(), apres.calques.len(), apres.duree()), (1, 2, 90));
-        let film = GUIDE.lines().find(|l| l.starts_with("{\"message\":\"Voici")).unwrap();
-        let (_, apres) = crate::resoudre(&p, &crate::Reponse::lire(film).unwrap().actions).unwrap();
+        let (_, apres) = crate::resoudre(&p, &film_d_exemple().actions).unwrap();
         assert_eq!((apres.scenes.len(), apres.duree()), (3, 270));
         assert_eq!(scenes_modeles().len(), MODELES.len());
         for s in scenes_modeles() {

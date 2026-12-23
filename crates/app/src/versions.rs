@@ -109,7 +109,7 @@ impl Etat {
 
 /// « il y a 3 jours ».
 // shortcut: la bibliothèque standard ne connaît pas l'heure locale, montrer la date quand une dépendance la donnera.
-fn age(quand: u64) -> String {
+pub fn age(quand: u64) -> String {
     let maintenant = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as u64);
     let minutes = maintenant.saturating_sub(quand) / 60_000;
     let dire = |n: u64, un: &str, des: &str| format!("il y a {n} {}", if n > 1 { des } else { un });

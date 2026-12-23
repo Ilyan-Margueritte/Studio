@@ -62,7 +62,7 @@ impl Etat {
         if self.vignettes.en_cours || self.accueil {
             return;
         }
-        let p = self.projet();
+        let p = self.vu();
         let a_jour = |s: Sujet, e: u64| self.vignettes.faites.get(&s).is_some_and(|v| v.0 == e);
         let scenes = || {
             let sujets = p.scenes_de_medias().into_iter().map(|s| (Sujet::Scene(s.cle()), s.id));
@@ -73,7 +73,7 @@ impl Etat {
             let (s, e) = (Sujet::Prete(i), empreinte(&seul.contenu(id), p.format));
             (!a_jour(s, e)).then(|| (s, e, seul.scene_seule(id), id))
         });
-        let suivante = if self.fenetre == Some(Fenetre::Pretes) { pretes() } else if self.page == Page::Montage { scenes() } else { None };
+        let suivante = if self.fenetre == Some(Fenetre::Pretes) || self.page == Page::Ia && p.duree() == 0 { pretes() } else if self.page != Page::Motion { scenes() } else { None };
         let Some((sujet, e, seul, id)) = suivante else { return };
         t.a_part(move || {
             let ((debut, duree), (l, h)) = (seul.bornes(id), seul.format.taille_apercu());
@@ -158,7 +158,7 @@ fn mesure(p: &Projet, id: Id) -> String {
     }
 }
 
-fn image(s: &Etat, sujet: Sujet, l: f32, h: f32) -> El {
+pub fn image(s: &Etat, sujet: Sujet, l: f32, h: f32) -> El {
     let e = el().size(l, h).fill(s.theme.ecran);
     match s.vignettes.faites.get(&sujet) {
         // Une scène verticale se voit entière.
@@ -247,7 +247,7 @@ pub fn attendent(s: &Etat) -> bool {
 /// Dessine tout de suite les petites images, pour les captures.
 pub fn dessiner_pour_la_demo(s: &mut Etat) {
     let format = s.projet().format;
-    let mut tous: Vec<_> = s.projet().scenes_de_medias().into_iter().map(|x| (Sujet::Scene(x.cle()), s.projet().scene_seule(x.id), x.id)).collect();
+    let mut tous: Vec<_> = s.vu().scenes_de_medias().into_iter().map(|x| (Sujet::Scene(x.cle()), s.vu().scene_seule(x.id), x.id)).collect();
     tous.extend(toutes(s).into_iter().enumerate().filter_map(|(i, x)| essayer(x, format).map(|(p, id)| (Sujet::Prete(i), p.scene_seule(id), id))));
     let (l, h) = format.taille_apercu();
     let (l, h) = (l / 4, h / 4);

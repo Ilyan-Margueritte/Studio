@@ -467,7 +467,7 @@ impl Etat {
         self.film = Historique::nouveau(p);
         (self.choix, self.position, self.fenetre, self.accueil) = (None, 0, None, false);
         (self.motion, self.presse, self.aussi) = Default::default();
-        self.ia.oublier();
+        self.ia.oublier(&self.nom);
         self.vignettes.oublier();
         self.plugins_au_nouveau_film();
         self.scene = self.projet().scenes.first().map(|s| s.id);

@@ -37,6 +37,8 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let ((gauche_n, droite_n), g, large) = ((Gouts::NORMAUX.gauche, Gouts::NORMAUX.droite), &s.gouts, cx.window_size().0);
     let l = g.gauche.min(large - droite_n - IMAGE.0).max(gauche_n);
     let d = g.droite.min(large - l - IMAGE.0).max(droite_n);
+    // La page IA a ses propres colonnes ; celle de droite n'y est que pour ce qu'on a choisi.
+    let (l, d) = if s.page == Page::Ia { (ia::largeur(large), if ia::a_droite(s) { gauche_n } else { 0.0 }) } else { (l, d) };
     s.cotes.set((l, d));
     s.motion.calme.set(cx.is_reduced_motion());
     let page = col().w_full().h_full().gap(4.0).fill(th.fond);
@@ -56,36 +58,36 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     }
     let page_ouverte = match s.page { Page::Motion => "motion", Page::Ia => "ia", Page::Montage => "montage" };
     let remplace = |e: El, zone: &str| confort::d_un_coup(e, format!("{zone}/{page_ouverte}"));
-    let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
-        .child(remplace(match s.page { Page::Motion => motion::gauche(s), Page::Ia => ia::gauche(s), Page::Montage => gauche(s) }, "gauche"))
-        .child(ecran(s, cx))
-        .child(match (s.page, ia::droite(s)) {
-            (Page::Ia, Some(p)) => remplace(p, "proposition"),
-            (Page::Motion, _) => remplace(motion::fiche(s), &format!("reglages/{:?}", s.choix)),
-            _ => remplace(reglages(s), &format!("reglages/{:?}", s.choix)),
-        })
-        .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
-        .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
-    let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
-    let bas = col().w_full().shrink_by(0.0).child(confort::d_un_coup(bas, format!("bas/{}", s.page == Page::Motion))).child(separation(s, "zone/bas", "Hauteur de la timeline", Cote::Bas).absolute(0.0, 0.0).w_full().h(8.0));
     // Le message se pose en haut de l'image : là, il ne cache aucun bouton.
     let zone = large - l - d - 8.0;
     let largeur = (zone - 24.0).min(560.0);
     let avis = confort::avis(s).map(|a| a.absolute(l + 4.0 + (zone - largeur) / 2.0, 70.0).w(largeur));
-    let page = page.child(corps).child(bas).children(avis).children(apporter::fantome(s))
-        .on_drop_files(|s: &mut Etat, f: &[PathBuf], _| s.importer(f));
     let mut dessus = vec![];
     fenetre(s, &mut dessus);
+    if s.page == Page::Ia {
+        let page = page.child(remplace(ia::page(s, cx), "page")).children(avis)
+            .on_drop_files(|s: &mut Etat, f: &[PathBuf], _| s.importer(f));
+        return headless::root(page, dessus);
+    }
+    let motion = s.page == Page::Motion;
+    let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
+        .child(remplace(if motion { motion::gauche(s) } else { gauche(s) }, "gauche"))
+        .child(ecran(s, cx))
+        .child(remplace(if motion { motion::fiche(s) } else { reglages(s) }, &format!("reglages/{:?}", s.choix)))
+        .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
+        .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
+    let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
+    let bas = col().w_full().shrink_by(0.0).child(confort::d_un_coup(bas, format!("bas/{}", s.page == Page::Motion))).child(separation(s, "zone/bas", "Hauteur de la timeline", Cote::Bas).absolute(0.0, 0.0).w_full().h(8.0));
+    let page = page.child(corps).child(bas).children(avis).children(apporter::fantome(s))
+        .on_drop_files(|s: &mut Etat, f: &[PathBuf], _| s.importer(f));
     headless::root(page, dessus)
 }
 
 /// Part de la taille normale à donner au bas de la fenêtre. `fixe` : ses points qui ne changent pas ; `souple` : les autres.
 pub fn part_du_bas(s: &Etat, cx: &Cx<Etat>, fixe: f32, souple: f32) -> f32 {
     // L'en-tête, la barre de lecture et deux séparations.
-    // Sur la page IA, la discussion a besoin de hauteur : la timeline cède la première.
-    let (image, moins) = if s.page == Page::Ia { (IMAGE.1 + 100.0, 0.7) } else { (IMAGE.1, 1.0) };
-    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - image - fixe;
-    let part = s.gouts.bas.min((reste / souple).max(moins)).max(0.7);
+    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - IMAGE.1 - fixe;
+    let part = s.gouts.bas.min((reste / souple).max(1.0)).max(0.7);
     s.bas.set((souple, part));
     part
 }
@@ -284,7 +286,7 @@ fn sons(s: &Etat) -> El {
 
 // ---- image du film
 
-fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
+pub fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let th = &s.theme;
     let rangee = s.scene.filter(|x| s.page == Page::Motion && s.projet().est_rangee(*x));
     let vide = rangee.map_or(s.vu().duree(), |x| s.projet().bornes(x).1) == 0;
@@ -330,7 +332,7 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
 
 // ---- réglages
 
-fn reglages(s: &Etat) -> El {
+pub fn reglages(s: &Etat) -> El {
     let th = &s.theme;
     let p = s.projet();
     let c = col().w_full().padding(12.0).gap(16.0);
@@ -584,7 +586,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
         Fenetre::RetirerPlugin(id) => ("Retirer ce plugin ?", crate::plugins::retirer(s, id)),
         Fenetre::Pretes => ("Scènes toutes prêtes", crate::scenes::galerie(s)),
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
-        Fenetre::Ia => ("Assistant du Studio IA", ia::fenetre(s)),
+        Fenetre::Ia => (ia::titre(s), ia::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
             .child(phrase("1. Importez vos vidéos et vos photos : elles se suivent toutes seules.".into()))
             .child(phrase("2. Placez la barre blanche où vous voulez, puis « Couper ici ». Cliquez sur un morceau et « Supprimer » pour l'enlever.".into()))

@@ -39,9 +39,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let f = part_du_bas(s, cx, fixe, base);
     // Beaucoup de rangées : l'image garde sa place et les pistes défilent de haut en bas.
     let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - IMAGE.1 - fixe;
-    // Sur la page IA, la place en plus est pour la discussion.
-    let plus = if s.page == Page::Ia { 1.0 } else { HAUTEUR_MAX };
-    let montre = (souple * f).min((base * plus * f).min(reste).max(base * f));
+    let montre = (souple * f).min((base * HAUTEUR_MAX * f).min(reste).max(base * f));
     s.bas.set((montre / f, f));
     let (h, hv, hs) = (34.0 * f, hv * f, hs * f);
     let pistes = [
@@ -188,7 +186,7 @@ fn cle(id: Id) -> String {
 
 /// « Scène 2 : Bonjour » : son rang et son premier texte.
 pub fn nom_scene(s: &Etat, id: Id) -> String {
-    let p = s.projet();
+    let p = s.vu();
     let rang = p.scenes_de_medias().iter().position(|x| p.copies(id).any(|c| c.id == x.id)).map_or(0, |i| i + 1);
     if let Some(x) = p.scenes.iter().find(|x| x.id == id && !x.nom.is_empty()) {
         return x.nom.clone();
