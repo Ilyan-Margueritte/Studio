@@ -539,8 +539,7 @@ impl Etat {
 
     /// Tous les changements de l'IA, en une seule étape.
     pub fn lot_ia(&mut self, actions: Vec<Action>) {
-        let r = self.film.lot(actions).map(|_| None);
-        self.apres(r, false);
+        self.agir_tous(actions);
         self.choisir(self.choix);
     }
 
