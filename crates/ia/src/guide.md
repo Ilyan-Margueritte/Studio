@@ -46,7 +46,7 @@ Supprimer, raccourcir, déplacer ou accélérer un clip change la place des clip
 {"action":"cadrer_clip","id":2,"x":0.5,"y":0.2} — la partie gardée d'une image plus grande que le cadre : 0 montre la gauche ou le haut, 1 la droite ou le bas
 {"action":"zoomer_lentement","id":2,"debut":1.0,"fin":1.15} — de 1 à 1.5 ; l'image avance doucement, ou recule si `debut` est plus grand ; 1 et 1 l'enlève
 {"action":"couper_piste","piste":"musique","coupee":true} — "titres", "motion", "video", "sons", "musique"
-{"action":"ajouter_titre","debut":0,"texte":"Bonjour","style":"grand"} — "simple", "bandeau", "grand", "sous_titre" ; dure 90 images
+{"action":"ajouter_titre","debut":0,"texte":"Bonjour","style":"grand"} — "simple", "bandeau", "grand", "sous_titre" ; dure 90 images, moins s’il est posé près de la fin du film
 {"action":"modifier_titre","titre":{"id":-1,"duree":60,"texte":"Bonsoir","couleur":[255,255,255],"fond":null,"taille":0.2,"position":[0.5,0.5],"police":"Jost","animation":"rebondit"}} — n'écris que ce qui change ; animations : "aucune", "apparait", "glisse", "rebondit", "lettre_par_lettre"
 {"action":"ajouter_scene","debut":0}
 {"action":"etirer_scene","id":-1,"duree":90}
