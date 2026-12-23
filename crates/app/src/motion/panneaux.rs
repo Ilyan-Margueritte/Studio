@@ -131,8 +131,7 @@ fn animations(s: &Etat) -> El {
         }
         c = c.child(r
             .child(bouton("passage/revoir", Some(&ic::LIRE), "").aide("Revoir l'animation").el(th, |s: &mut Etat| s.revoir_effet()).w(38.0))
-            .child(bouton("passage/enlever", Some(&ic::CORBEILLE), "").aide("Enlever l'animation").el(th, |s: &mut Etat| s.animer(None)).w(38.0)))
-            .children(crate::sons::bouton_effet(s));
+            .child(bouton("passage/enlever", Some(&ic::CORBEILLE), "").aide("Enlever l'animation").el(th, |s: &mut Etat| s.animer(None)).w(38.0)));
     }
     // Seul un texte se découpe en lettres et en mots.
     let effets = ouvert.effets().iter().copied().filter(|e| k.forme == Forme::Texte || !e.decoupe());
@@ -144,6 +143,7 @@ fn animations(s: &Etat) -> El {
             .child(mot(nom_effet(e, ouvert), 13.0, 600.0, encre));
         appuyable(tuile, &format!("effet/{e:?}"), nom_effet(e, ouvert), true, th, move |s: &mut Etat| s.animer(Some(e))).checked(choisi)
     })))
+    .children(crate::sons::bouton_effet(s))
 }
 
 // ---- réglages
