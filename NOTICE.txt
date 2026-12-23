@@ -24,17 +24,28 @@ EN PLUS
 - Une scène animée : page « Motion », en haut. Ajoutez un texte, une forme ou une photo,
   puis choisissez une animation. La scène est un bloc rose dans le montage.
 - Plus de place : tirez le petit trait gris entre deux zones. Double-clic : taille de départ.
-- Supprimer un film : « Accueil », puis la corbeille sous le film. « Le remettre » l'annule.
+- Des bruitages : onglet « Sons ». Ceux de Studio marchent sans Internet, les autres se
+  téléchargent un par un.
+- Passer d'un clip à l'autre en douceur : le petit rond entre deux clips.
+- Roue dentée : Paramètres (thème, qualité, dossier, mouvements, assistant IA, plugins).
+- Versions : gardez une copie du film et revenez-y quand vous voulez.
+- Page « IA » : dites ce que vous voulez changer. Rien ne change sans votre accord. Il
+  faut Claude Code ou opencode : ils ne sont pas fournis avec Studio.
+- Supprimer un film : « Accueil », puis restez appuyé 3 secondes. « Le remettre » l'annule.
 - Une vidéo pour téléphone : bouton « 9:16 » sous l'image.
 - Une erreur : « Annuler », en haut. Vous pouvez annuler autant de fois qu'il faut.
 
 BON A SAVOIR
 - Tout s'enregistre tout seul. Si Studio se ferme, rouvrez-le : votre film est là.
-- Ne déplacez pas vos vidéos d'origine tant que le film n'est pas fini.
+- Vous avez déplacé une vidéo ? Dans Médias, cliquez sur « Retrouver » et choisissez-la :
+  Studio retrouve aussi les autres fichiers du même dossier.
+- Un plugin vous gêne ? Paramètres, « Voir les plugins », puis « Couper ».
 - Studio se met à jour tout seul, quand vous le fermez.
 
 UN PROBLEME ?
 Bouton « Aide », puis « Créer un diagnostic ». Un fichier est créé : envoyez-le-nous.
 Il contient le nom de vos fichiers et des informations sur le PC, jamais vos vidéos.
-Studio n'envoie rien tout seul. Seule exception, si vous la choisissez : l'écoute par un
-service en ligne envoie le son de vos vidéos à ce service.
+Studio n'envoie vos films nulle part tout seul. Deux exceptions, si vous les choisissez :
+l'écoute par un service en ligne lui envoie le son de vos vidéos ; l'assistant IA reçoit
+votre demande et la description du film (textes, durées, places), jamais vos fichiers ni
+leurs noms.

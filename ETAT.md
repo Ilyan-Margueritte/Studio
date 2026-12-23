@@ -1,4 +1,4 @@
-# Où on en est (22 décembre 2026)
+# Où on en est (23 décembre 2026, version 0.4.0)
 
 ## Essayé pour de vrai sous Windows, avec souris et clavier (`essai-interface.py`)
 - Importer une vidéo, la couper, déplacer un morceau, le raccourcir, annuler.
@@ -13,10 +13,15 @@
 - Tirer le bord des zones, et revenir à la taille de départ par un double-clic.
 - Supprimer un film depuis l'accueil, puis « Le remettre ».
 - Un agent modifie le film pendant qu'il est ouvert dans Studio, et « Annuler » enlève ses changements.
+- Remettre une vidéo déplacée avec « Retrouver ».
+- Poser un média à la barre de lecture, fondu enchaîné, vitesse d'un clip, cadrage à la souris, « Tout suit ».
+- Garder une version du film, ouvrir les paramètres.
+- Fermer Studio pendant un export : il demande avant.
+- Installer un plugin livré avec Studio et créer un générique avec lui.
 - Écran de 1366 x 768.
 
 ## Essayé sans l'interface (tests et ligne de commande)
-- Photo avec transparence dans un calque, les 22 effets, scènes déplacées et étirées.
+- Photo avec transparence dans un calque, 25 effets d'entrée et de sortie, 12 en continu, 14 formes, scènes déplacées et étirées.
 - Fondus, musique coupée, éléments dupliqués, films renommés.
 - Photos, musique, vidéo verticale, export 9:16.
 - Volume, zoom, lumière, styles et animations des titres.
@@ -26,10 +31,16 @@
 - L'exemple de `agent/animer-un-film`, sous Linux.
 - Film abîmé ou disque plein : rien n'est écrasé.
 - Remplacement du programme pendant qu'il tourne.
-- Lecture à 30 images par seconde sur 2 cœurs sans carte graphique, environ 210 Mo.
+- Lecture à 30 images par seconde sur 2 cœurs sans carte graphique, environ 215 Mo, même avec un fondu enchaîné.
+- Assistant IA : avec un faux assistant seulement, jamais avec un vrai compte Claude Code ou opencode.
+- Bruitages : 24 fabriqués par Studio, et 320 en ligne (CC0) dont l'empreinte est vérifiée.
+- Scènes gardées dans Médias, posées plusieurs fois et liées entre elles ; scènes toutes prêtes.
+- Plugins : boucle sans fin, mémoire, fichier abîmé ou remplacé. Le plugin est coupé, le film ne change pas.
 
 ## Écrit, mais pas encore essayé avec l'interface
 - Glisser des fichiers depuis un dossier.
+- Sélection multiple, copier et coller, zoom sous la souris (calcul testé, pas tous les gestes).
+- Appui de 3 secondes pour supprimer un film ou une scène, avec un vrai doigt qui hésite.
 - Importer une musique ou un bruitage, export en 720p, arrêt d'un export.
 - Curseurs de réglage, pistes masquées.
 - Points d'ancrage entre calques et dans la timeline, losanges de couleur tirés, couleur libre (calcul testé, pas le geste).
@@ -39,16 +50,22 @@
 
 ## Pas encore dans l'app
 - Vidéo dans un calque, détourage automatique d'une photo, flou.
-- Fondu enchaîné entre deux clips, vitesse des clips, scènes toutes prêtes.
+- Sélection en traçant un rectangle.
+- Effets et animations écrits par un plugin.
 
 ## Limites connues
 - Le son n'a pas pu être écouté : les PC de GitHub n'ont pas de haut-parleurs.
 - Windows affiche un avertissement au premier lancement : le programme n'est pas signé par un éditeur connu.
-- Un clip dont la vidéo d'origine a été déplacée ne se lit plus.
+- Une vidéo d'origine déplacée ne se lit plus tant qu'on n'a pas cliqué sur « Retrouver ».
+- Les films de cette version ne s'ouvrent pas dans une version plus ancienne.
+- Dans les anciens films, « Rebondit », les glissements et les sorties bougent un peu autrement.
+- Un fondu enchaîné raccourcit le film. Dans les anciens films, une vidéo verticale est cadrée comme une 16:9.
+- Sur un petit écran, il faut faire défiler la fiche de Motion.
+- Un gros import pendant qu'un plugin travaille peut faire couper ce plugin à tort.
 - Studio se met à jour tout seul sous Windows seulement.
 - OpenAI retire son modèle `whisper-1` le 26 février 2027 : Groq est proposé d'abord.
 - Juste après un import, la lecture saccade sur un petit PC le temps de préparer la copie légère de la vidéo.
-- Les copies légères et les films de la corbeille ne sont jamais effacés.
+- Les copies légères inutilisées depuis 30 jours sont effacées au lancement ; la corbeille ne l'est jamais.
 
 ## À essayer sur un vrai PC
 1. Décompresser le zip, lancer Studio, suivre `NOTICE.txt`.

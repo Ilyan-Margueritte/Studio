@@ -77,6 +77,11 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - Un calque non déplié montre ses losanges en petit, en bas de sa barre.
 - Accueil, Annuler et Refaire perdent leur texte sous 1170 points de large, Lire sous 1000 ; « Enregistré » et la durée totale disparaissent.
 
+## Plugins
+- Un plugin ne dessine rien : Studio montre son panneau avec ses propres boutons, curseurs et champs. L'onglet « Plugins » n'existe que si un plugin actif en a besoin.
+- Avant d'installer : ce qu'il fait, puis ce qu'il ne peut pas faire, puis « Installer » et « Ne pas installer ».
+- Un thème de plugin change les couleurs, jamais les formes ni les tailles. Ses contrastes sont vérifiés comme ceux de Studio.
+
 ## Écouter les vidéos
 - Onglet Titres : « Sous-titres automatiques » et « Régler l'écoute » avant les modèles. Pendant l'écoute, une phrase et « Arrêter l'écoute » les remplacent.
 - Fenêtre de 520 : le choix « Ce PC » ou « Un service en ligne » en premier, puis une phrase qui dit où va le son, puis les réglages. La clé est toujours masquée. L'adresse et le modèle sont derrière « Avancé ».
