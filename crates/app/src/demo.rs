@@ -217,6 +217,56 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.prendre_prete(&crate::scenes::PRETES[1]);
         peindre(s);
     }),
+    ("plugins", |s| {
+        montage(s);
+        s.fenetre = Some(Fenetre::Plugins);
+    }),
+    ("plugins-installes", |s| {
+        montage(s);
+        crate::plugins::demo(s);
+        s.plugins.magasin.couper("generique", "Coupé : il était trop lent.");
+        s.fenetre = Some(Fenetre::Plugins);
+    }),
+    ("plugins-accepter", |s| {
+        montage(s);
+        s.plugins.examine = plugins::Plugin::lire(plugins::EXEMPLES[1].as_bytes()).ok().map(|p| (p, vec![]));
+        s.fenetre = Some(Fenetre::Plugin);
+    }),
+    ("plugins-retirer", |s| {
+        montage(s);
+        crate::plugins::demo(s);
+        s.theme = Theme::nouveau(false);
+        s.fenetre = Some(Fenetre::RetirerPlugin("generique".into()));
+    }),
+    ("plugins-onglet", |s| {
+        montage(s);
+        crate::plugins::demo(s);
+        s.onglet = Onglet::Plugins;
+    }),
+    ("plugins-onglet-clair", |s| {
+        montage(s);
+        crate::plugins::demo(s);
+        s.theme = Theme::nouveau(false);
+        s.onglet = Onglet::Plugins;
+    }),
+    ("plugins-motion", |s| {
+        motion(s);
+        crate::plugins::demo(s);
+        s.prendre_le_theme(Some("nuit-d-ete"));
+    }),
+    ("plugins-theme", |s| {
+        montage(s);
+        crate::plugins::demo(s);
+        s.prendre_le_theme(Some("nuit-d-ete"));
+        s.choisir(s.projet().titres.first().map(|t| t.id));
+        s.palette = true;
+    }),
+    ("plugins-pretes", |s| {
+        montage(s);
+        crate::plugins::demo(s);
+        s.fenetre = Some(Fenetre::Pretes);
+        crate::scenes::dessiner_pour_la_demo(s);
+    }),
     ("pretes-large", planches::pretes_large),
     ("pretes-haut", planches::pretes_haut),
     ("pretes-haut-2", planches::pretes_haut_2),

@@ -55,6 +55,8 @@ pub enum Fait {
     Sons(crate::sons::Recu),
     Ia(crate::ia::Nouvelle),
     /// Petite image d'une scène, avec l'empreinte de ce qu'elle montre.
+    /// Plugin, ce qu'on lui a demandé, film ouvert à ce moment, et sa réponse.
+    Plugin(String, plugins::Demande, String, Result<plugins::Reponse, plugins::Panne>),
     Scene(crate::scenes::Sujet, u64, (u32, u32), Vec<u8>),
 }
 

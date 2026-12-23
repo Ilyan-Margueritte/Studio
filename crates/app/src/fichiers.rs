@@ -57,6 +57,9 @@ pub fn extensions(genre: Genre) -> Vec<String> {
 impl Etat {
     /// Importe pour le film ouvert. `piste` : `Sons` pose les sons à la tête de lecture.
     pub fn importer_sur(&mut self, fichiers: &[PathBuf], piste: Piste) {
+        if let Some(f) = fichiers.iter().find(|f| crate::plugins::est_un_plugin(f)) {
+            return self.examiner_un_plugin(f);
+        }
         if self.accueil {
             self.nouveau_film(self.format_neuf, crate::etat::Page::Montage);
         }
@@ -108,6 +111,9 @@ impl Etat {
         self.preparer_fichiers();
         if premier {
             self.voir_tout();
+        }
+        if id.is_some() {
+            self.prevenir_les_plugins(plugins::Evenement::ImportFini);
         }
     }
 

@@ -74,6 +74,7 @@ dependencies = [
  "media",
  "parole",
  "partage",
+ "plugins",
  "projet",
  "rendu",
  "rune",
@@ -174,9 +175,11 @@ version = "0.3.0"
 dependencies = [
  "bruitages",
  "film",
+ "ia",
  "media",
  "parole",
  "partage",
+ "plugins",
  "projet",
  "serde_json",
 ]

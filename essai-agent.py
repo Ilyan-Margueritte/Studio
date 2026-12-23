@@ -109,4 +109,10 @@ for ligne in texte.splitlines():
                 cli("faire", "Annonce", json.dumps({"action": "animer_calque", "id": 4, "moment": m, "effet": e}))
                 essais += 1
 assert essais == 25 * 2 + 12, essais
+# Le modèle de plugin du mode d'emploi, et ceux livrés, passent la vérification.
+texte = (studio / "agent" / "creer-un-plugin" / "SKILL.md").read_text(encoding="utf-8")
+(ici / "mon-plugin.studioplugin").write_text(re.findall(r"```json\n(\{.*?)```", texte, re.S)[0], encoding="utf-8")
+for ligne in re.search(r"```\n(studio-cli plugin.*?)```", texte, re.S)[1].splitlines():
+    assert "Ce plugin est correct." in cli(*shlex.split(ligne)[1:])
+    print("ok", ligne)
 print("mode d'emploi de l'agent : tout marche")

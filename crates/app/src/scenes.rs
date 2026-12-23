@@ -37,6 +37,11 @@ impl Vignettes {
     }
 }
 
+/// Celles de Studio, puis celles des plugins.
+fn toutes(s: &Etat) -> Vec<&ScenePrete> {
+    PRETES.iter().chain(s.plugins.scenes()).collect()
+}
+
 fn empreinte(calques: &[Calque], format: Format) -> u64 {
     let mut h = DefaultHasher::new();
     format!("{calques:?}{format:?}").hash(&mut h);
@@ -63,7 +68,7 @@ impl Etat {
             let sujets = p.scenes_de_medias().into_iter().map(|s| (Sujet::Scene(s.cle()), s.id));
             sujets.map(|(s, id)| (s, empreinte(&p.contenu(id), p.format), id)).find(|(s, e, _)| !a_jour(*s, *e)).map(|(s, e, id)| (s, e, p.scene_seule(id), id))
         };
-        let pretes = || PRETES.iter().enumerate().find_map(|(i, x)| {
+        let pretes = || toutes(self).into_iter().enumerate().find_map(|(i, x)| {
             let (seul, id) = essayer(x, p.format)?;
             let (s, e) = (Sujet::Prete(i), empreinte(&seul.contenu(id), p.format));
             (!a_jour(s, e)).then(|| (s, e, seul.scene_seule(id), id))
@@ -221,12 +226,15 @@ pub fn galerie(s: &Etat) -> El {
     let th = &s.theme;
     const L: f32 = 150.0;
     let mut grille = row().w_full().flex_wrap().gap(12.0);
-    for (i, x) in PRETES.iter().enumerate() {
+    for (i, x) in toutes(s).into_iter().enumerate() {
+        let prete = x.clone();
         let e = col().w(L).gap(4.0).pb(4.0)
             .child(image(s, Sujet::Prete(i), L, 84.0))
             .child(mot(&x.nom, 15.0, 600.0, th.encre).max_w(L).truncate());
-        grille = grille.child(appuyable(e, &format!("prete/{i}"), &format!("Ajouter la scène {}", x.nom), true, th, move |s: &mut Etat| s.prendre_prete(&PRETES[i])));
+        grille = grille.child(appuyable(e, &format!("prete/{i}"), &format!("Ajouter la scène {}", x.nom), true, th, move |s: &mut Etat| s.prendre_prete(&prete)));
     }
+    // Avec des plugins, la liste s'allonge : elle défile.
+    let grille = if toutes(s).len() > 9 { col().key("pretes/liste").w_full().h(380.0).scroll(rune::ScrollSpec::default()).child(grille) } else { grille };
     col().w_full().gap(14.0)
         .child(mot("Choisissez une scène : elle s'ajoute à Médias. Les textes, les couleurs et les animations se changent ensuite dans Motion.", 16.0, 500.0, th.encre).wrap())
         .child(grille)
@@ -242,7 +250,7 @@ pub fn attendent(s: &Etat) -> bool {
 pub fn dessiner_pour_la_demo(s: &mut Etat) {
     let format = s.projet().format;
     let mut tous: Vec<_> = s.projet().scenes_de_medias().into_iter().map(|x| (Sujet::Scene(x.cle()), s.projet().scene_seule(x.id), x.id)).collect();
-    tous.extend(PRETES.iter().enumerate().filter_map(|(i, x)| essayer(x, format).map(|(p, id)| (Sujet::Prete(i), p.scene_seule(id), id))));
+    tous.extend(toutes(s).into_iter().enumerate().filter_map(|(i, x)| essayer(x, format).map(|(p, id)| (Sujet::Prete(i), p.scene_seule(id), id))));
     let (l, h) = format.taille_apercu();
     let (l, h) = (l / 4, h / 4);
     for (sujet, p, id) in tous {

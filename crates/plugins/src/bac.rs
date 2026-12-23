@@ -111,6 +111,8 @@ pub struct Reponse {
 /// Le plugin n'a pas pu finir : il est coupé.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Panne {
+    /// Le film est trop gros pour un script : ce n'est pas la faute du plugin.
+    Film,
     Lent,
     Gourmand,
     /// Le détail est pour qui a écrit le plugin.
@@ -120,6 +122,7 @@ pub enum Panne {
 impl std::fmt::Display for Panne {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::Film => "ce film est trop long",
             Self::Lent => "il était trop lent",
             Self::Gourmand => "il demandait trop de mémoire",
             Self::Script(_) => "il contient une erreur",
@@ -248,8 +251,7 @@ pub fn executer(plugin: &Plugin, demande: &Demande, film: Value, valeurs: &Valeu
         let ast = compiler(&e, &script)?;
         let entree = |v: &dyn Fn() -> Result<Dynamic, Box<EvalAltResult>>| v().map_err(|e| panne(&e));
         let film = entree(&|| rhai::serde::to_dynamic(&film))?;
-        // Un film trop gros n'est pas la faute du plugin, mais il ne pourrait rien en faire.
-        e.ensure_data_size_within_limits(&film).map_err(|e| panne(&e))?;
+        e.ensure_data_size_within_limits(&film).map_err(|_| Panne::Film)?;
         let valeurs = entree(&|| rhai::serde::to_dynamic(&valeurs))?;
         let mut portee = Scope::new();
         let r: Result<Dynamic, _> = match &demande {

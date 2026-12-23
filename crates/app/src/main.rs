@@ -17,6 +17,7 @@ mod maintenir;
 mod mesures;
 mod motion;
 mod planches;
+mod plugins;
 mod scenes;
 mod sons;
 mod theme;
@@ -35,19 +36,22 @@ use std::sync::Arc;
 struct Options {
     fichiers: Vec<PathBuf>,
     essai: Option<(f64, PathBuf)>,
+    /// Démarre avec les plugins éteints, quand l'un d'eux gêne.
+    sans_plugins: bool,
 }
 
 fn options() -> Options {
-    let (mut fichiers, mut duree, mut rapport) = (vec![], None, PathBuf::from("rapport.json"));
+    let (mut fichiers, mut duree, mut rapport, mut sans_plugins) = (vec![], None, PathBuf::from("rapport.json"), false);
     let mut args = rune::extra_args().iter();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--essai" => duree = args.next().and_then(|d| d.parse().ok()),
             "--rapport" => rapport = args.next().map(PathBuf::from).unwrap_or(rapport),
+            "--sans-plugins" => sans_plugins = true,
             _ => fichiers.push(a.into()),
         }
     }
-    Options { fichiers, essai: duree.map(|d| (d, rapport)) }
+    Options { fichiers, essai: duree.map(|d| (d, rapport)), sans_plugins }
 }
 
 fn film_d_essai(fichiers: &[PathBuf]) -> Result<Projet, Box<dyn std::error::Error>> {
@@ -129,6 +133,7 @@ fn main() {
     };
     App::new_with(spec, move || {
         let mut s = Etat::nouveau(pour_etat);
+        s.sans_plugins = o.sans_plugins;
         if essai {
             match film_d_essai(&o.fichiers) {
                 Ok(p) => s.film = Historique::nouveau(p),

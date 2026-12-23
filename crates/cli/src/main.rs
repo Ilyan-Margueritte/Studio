@@ -30,6 +30,7 @@ studio-cli retrouver <film> <numéro> <fichier>    remplace un fichier déplacé
 studio-cli exporter <film> <video.mp4>
 studio-cli mesurer  <film> <image>                temps pour redessiner une image
 studio-cli infos    <fichier>
+studio-cli plugin   verifier <fichier.studioplugin> [film]   relit un plugin et essaie son script. N'installe rien
 studio-cli copie    <fichier> <copie.mp4>";
 
 type Resultat<T> = Result<T, Box<dyn std::error::Error>>;
@@ -68,6 +69,42 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1);
     }
+}
+
+/// Relit un plugin et appelle tout ce qu'il annonce, sur une copie du film. Rien n'est installé ni enregistré.
+fn verifier_un_plugin(f: &Path, film: Option<&Path>) -> Resultat<()> {
+    let (p, _) = plugins::Magasin::examiner(f)?;
+    println!("{} ({})\n{}", p.nom, p.id, p.description);
+    p.peut().iter().for_each(|x| println!("- {x}"));
+    let film = film.map_or_else(|| Ok(Projet::nouveau(Format::Paysage)), ouvrir)?;
+    let choisi = film.calques.first().map(|c| c.id);
+    let essayer = |d: &plugins::Demande, v: &plugins::Valeurs| -> Resultat<plugins::Reponse> {
+        let debut = std::time::Instant::now();
+        let r = plugins::executer(&p, d, ia::decrire(&film, 0, choisi), v).map_err(|e| format!("{d:?} : {e}. {e:?}"))?;
+        if !r.actions.is_empty() {
+            ia::resoudre(&film, &r.actions).map_err(|e| format!("{d:?} : {e}"))?;
+        }
+        println!("{d:?} : {} actions, {} morceaux de panneau, {} ms{}", r.actions.len(), r.panneau.len(), debut.elapsed().as_millis(), r.dire.as_ref().map_or(String::new(), |t| format!(", dit « {t} »")));
+        Ok(r)
+    };
+    let mut boutons: Vec<_> = p.boutons.iter().map(|b| b.id.clone()).collect();
+    let mut valeurs = plugins::Valeurs::new();
+    if p.panneau {
+        for c in essayer(&plugins::Demande::Panneau, &valeurs)?.panneau {
+            valeurs.extend(c.valeur().map(|(id, v)| (id.to_owned(), v)));
+            if let plugins::Composant::Bouton { id, .. } = c {
+                boutons.push(id);
+            }
+        }
+    }
+    for b in boutons {
+        essayer(&plugins::Demande::Clic(b), &valeurs)?;
+    }
+    for e in &p.evenements {
+        essayer(&plugins::Demande::Evenement(*e), &valeurs)?;
+    }
+    println!("Ce plugin est correct.");
+    Ok(())
 }
 
 fn faire() -> Resultat<()> {
@@ -205,6 +242,7 @@ fn faire() -> Resultat<()> {
             }
             println!("{images} images en {:.1} s", debut.elapsed().as_secs_f64());
         }
+        (Some("plugin"), [f, film @ ..]) if fichier.as_os_str() == "verifier" => verifier_un_plugin(f, film.first().map(PathBuf::as_path))?,
         (Some("infos"), []) => {
             let i = media::sonder(fichier)?;
             let vignettes = if i.video { media::vignettes(fichier, false)?.len() } else { 0 };

@@ -1,6 +1,6 @@
 //! Les plugins installés : leurs fichiers, et ce que la personne a décidé pour chacun.
 
-use crate::fichier::{EXTENSION, OCTETS_MAX, Plugin, identifiant};
+use crate::fichier::{EXTENSION, OCTETS_MAX, Plugin, ThemePlugin, identifiant};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -15,6 +15,9 @@ struct Etat {
     actif: bool,
     /// Du fichier accepté : un autre fichier à sa place n'a pas été accepté.
     empreinte: String,
+    /// Studio porte ses couleurs.
+    #[serde(default)]
+    theme: bool,
     #[serde(default)]
     panne: Option<String>,
 }
@@ -55,6 +58,25 @@ fn lire_borne(f: &Path) -> Result<Vec<u8>, String> {
 }
 
 impl Magasin {
+    /// Aucun plugin, et rien sur le disque.
+    pub fn absent() -> Self {
+        Self { dossier: PathBuf::new(), sans: true, liste: vec![], etats: BTreeMap::new() }
+    }
+
+    /// Le thème choisi, si son plugin est actif.
+    pub fn theme(&self) -> Option<&ThemePlugin> {
+        self.actifs().filter(|p| self.etats.get(&p.id).is_some_and(|e| e.theme)).find_map(|p| p.theme.as_ref())
+    }
+
+    /// Prend les couleurs de ce plugin, ou reprend celles de Studio.
+    pub fn choisir_theme(&mut self, id: Option<&str>) -> Result<(), String> {
+        if self.etats.iter().all(|(i, e)| e.theme == (Some(i.as_str()) == id)) {
+            return Ok(());
+        }
+        self.etats.iter_mut().for_each(|(i, e)| e.theme = Some(i.as_str()) == id);
+        self.garder()
+    }
+
     /// Ne plante jamais et n'exécute rien : un plugin abîmé est montré comme tel.
     pub fn ouvrir(dossier: PathBuf, sans: bool) -> Self {
         let etats: BTreeMap<String, Etat> = lire_borne(&dossier.join("etat.json")).ok().and_then(|o| serde_json::from_slice(&o).ok()).unwrap_or_default();
@@ -129,7 +151,7 @@ impl Magasin {
             partage::remplacer(&self.fichier(&p.id), octets)
         };
         ecrire().map_err(|e| format!("Ce plugin n'a pas pu être rangé ({e})."))?;
-        self.etats.insert(p.id.clone(), Etat { nom: p.nom.clone(), actif: true, empreinte: empreinte(octets), panne: None });
+        self.etats.insert(p.id.clone(), Etat { nom: p.nom.clone(), actif: true, empreinte: empreinte(octets), theme: false, panne: None });
         self.garder()?;
         Ok(p)
     }

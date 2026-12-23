@@ -176,9 +176,11 @@ fn gauche(s: &Etat) -> El {
         Onglet::Medias => medias(s),
         Onglet::Titres => titres(s),
         Onglet::Sons => crate::sons::panneau(s, sons(s)),
+        Onglet::Plugins => crate::plugins::onglet(s),
     };
     col().w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau)
-        .child(row().w_full().shrink_by(0.0).child(onglet(Onglet::Medias, "Médias")).child(onglet(Onglet::Titres, "Titres")).child(onglet(Onglet::Sons, "Sons")))
+        .child(row().w_full().shrink_by(0.0).child(onglet(Onglet::Medias, "Médias")).child(onglet(Onglet::Titres, "Titres")).child(onglet(Onglet::Sons, "Sons"))
+            .children(s.plugins.a_un_onglet().then(|| onglet(Onglet::Plugins, "Plugins"))))
         .child(
             col().key("gauche/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
                 .child(contenu.w_full().padding(12.0).gap(12.0)),
@@ -395,7 +397,7 @@ pub fn couleurs(s: &Etat, actuelle: [u8; 3], en_tete: Option<El>, change: fn(&mu
         .child(mot("Couleur", 15.0, 600.0, th.encre)).child(spacer())
         .child(bouton("couleur/autre", None, "Autre…").aide("Choisir une autre couleur").fort_si(s.palette).el(th, |s: &mut Etat| s.palette = !s.palette))
         .children(en_tete);
-    let c = col().w_full().gap(6.0).child(titre).child(pretes);
+    let c = col().w_full().gap(6.0).child(titre).child(pretes).children(crate::plugins::palettes(s, actuelle, change));
     if !s.palette {
         return c;
     }
@@ -543,6 +545,9 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                 .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
                 .child(maintenir::boutons(s)))
         }
+        Fenetre::Plugins => ("Plugins", crate::plugins::fenetre(s)),
+        Fenetre::Plugin => ("Installer ce plugin ?", crate::plugins::accepter(s)),
+        Fenetre::RetirerPlugin(id) => ("Retirer ce plugin ?", crate::plugins::retirer(s, id)),
         Fenetre::Pretes => ("Scènes toutes prêtes", crate::scenes::galerie(s)),
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Ia => ("Assistant du Studio IA", ia::fenetre(s)),
@@ -556,6 +561,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio ne l'envoie pas tout seul. Il contient le nom de vos fichiers.".into()))
             .child(row().gap(8.0)
                 .child(bouton("aide/diagnostic", None, "Créer un diagnostic").el(th, |s: &mut Etat, tx: &mut rune::Tx| s.diagnostic(tx)))
+                .child(bouton("aide/plugins", None, "Plugins").el(th, |s: &mut Etat| s.voir_les_plugins()))
                 .child(bouton("aide/fermer", None, "Fermer").allure(Allure::Fort).el(th, |s: &mut Etat| s.fenetre = None)))
             .child(mot(format!("Studio {}", env!("CARGO_PKG_VERSION")), 13.0, 500.0, th.attenue))),
     };

@@ -34,6 +34,7 @@ pub enum Onglet {
     Medias,
     Titres,
     Sons,
+    Plugins,
 }
 
 #[derive(Clone, PartialEq)]
@@ -57,6 +58,12 @@ pub enum Fenetre {
     Ia,
     /// Les scènes toutes prêtes.
     Pretes,
+    /// Les plugins installés.
+    Plugins,
+    /// Accepter ce plugin ?
+    Plugin,
+    /// Retirer ce plugin ?
+    RetirerPlugin(String),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -139,6 +146,8 @@ pub struct Etat {
     pub sons: crate::sons::Sons,
     pub ia: crate::ia::Ia,
     pub vignettes: crate::scenes::Vignettes,
+    pub plugins: crate::plugins::Plugins,
+    pub sans_plugins: bool,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
     pub maintien: crate::maintenir::Maintien,
@@ -234,6 +243,8 @@ impl Etat {
             sons: crate::sons::Sons::nouveau(),
             ia: crate::ia::Ia::nouveau(),
             vignettes: Default::default(),
+            plugins: Default::default(),
+            sans_plugins: false,
             onglet: Onglet::Medias,
             fenetre: None,
             maintien: Default::default(),
@@ -305,7 +316,7 @@ impl Etat {
         // Une scène de démonstration est déjà en place : la garder pour la capture.
         if !std::env::args().any(|a| a == "--scene") {
             self.gouts = Gouts::lire();
-            self.theme = Theme::nouveau(self.gouts.sombre);
+            self.ouvrir_les_plugins(self.sans_plugins);
             self.aller_a_l_accueil();
             let maj = dossier::maj_en_cours();
             if let Ok(version) = std::fs::read_to_string(&maj) {
@@ -337,7 +348,8 @@ impl Etat {
 
     pub fn changer_theme(&mut self) {
         self.gouts.sombre = !self.gouts.sombre;
-        self.theme = Theme::nouveau(self.gouts.sombre);
+        // Clair et sombre sont ceux de Studio.
+        self.prendre_le_theme(None);
         self.gouts.garder();
     }
 
@@ -411,6 +423,7 @@ impl Etat {
             Ok(p) => {
                 self.page = if p.clips.is_empty() && !p.calques.is_empty() { Page::Motion } else { Page::Montage };
                 self.remplacer(p);
+                self.prevenir_les_plugins(plugins::Evenement::FilmOuvert);
             }
             Err(e) => {
                 dossier::noter(&format!("film illisible : {e}"));
@@ -578,6 +591,7 @@ impl Etat {
 
     pub fn film_change(&mut self) {
         self.proposition_a_revoir();
+        self.panneaux_a_revoir();
         self.a_enregistrer = true;
         self.enregistrer_a = None;
         if self.scene.is_some_and(|x| !self.existe(x)) {
@@ -778,6 +792,7 @@ impl Etat {
             Fait::Modele(r) => self.modele_recu(r),
             Fait::Sons(r) => self.son_recu(r),
             Fait::Ia(n) => self.ia_recue(n),
+            Fait::Plugin(id, d, film, r) => self.plugin_a_repondu(id, d, film, r),
             Fait::Scene(sujet, e, taille, rgba) => self.vignette_de_scene(sujet, e, taille, rgba),
             Fait::MiseAJour(p) => {
                 self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
@@ -1205,6 +1220,7 @@ impl Etat {
             change = true;
         }
         change |= self.ia.battre(tx);
+        self.plugins_battre(t, tx);
         self.mesurer(t, tx);
         change
     }

@@ -1,0 +1,208 @@
+{
+  "studio": 1,
+  "id": "nuit-d-ete",
+  "nom": "Nuit d'été",
+  "version": "1.0",
+  "auteur": "Studio",
+  "description": "Deux scènes de nuit, deux palettes assorties et des couleurs bleu nuit pour Studio.",
+  "scenes": [
+    {
+      "nom": "Pleine lune",
+      "calques": [
+        {
+          "forme": "fond",
+          "duree": 120,
+          "couleur": [13, 18, 38],
+          "entree": {
+            "effet": "fondu",
+            "duree": 12
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 12
+          }
+        },
+        {
+          "forme": "rond",
+          "nom": "Lune",
+          "debut": 4,
+          "duree": 116,
+          "couleur": [255, 214, 122],
+          "taille": 0.62,
+          "y": 0.42,
+          "entree": {
+            "effet": "monte",
+            "duree": 30
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 12
+          }
+        },
+        {
+          "forme": "etoile",
+          "debut": 18,
+          "duree": 102,
+          "couleur": [122, 226, 207],
+          "taille": 0.07,
+          "x": 0.16,
+          "y": 0.22,
+          "continu": "pulse",
+          "entree": {
+            "effet": "grandit",
+            "duree": 14
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 12
+          }
+        },
+        {
+          "forme": "etoile",
+          "debut": 26,
+          "duree": 94,
+          "couleur": [238, 242, 255],
+          "taille": 0.05,
+          "x": 0.84,
+          "y": 0.3,
+          "continu": "pulse",
+          "entree": {
+            "effet": "grandit",
+            "duree": 14
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 12
+          }
+        },
+        {
+          "forme": "texte",
+          "texte": "Nuit d'été",
+          "debut": 16,
+          "duree": 104,
+          "couleur": [13, 18, 38],
+          "taille": 0.15,
+          "y": 0.42,
+          "entree": {
+            "effet": "lettres",
+            "duree": 24
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 12
+          }
+        },
+        {
+          "forme": "texte",
+          "texte": "au bord de l'eau",
+          "debut": 38,
+          "duree": 82,
+          "couleur": [238, 242, 255],
+          "taille": 0.08,
+          "y": 0.86,
+          "entree": {
+            "effet": "monte",
+            "duree": 16
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 12
+          }
+        }
+      ]
+    },
+    {
+      "nom": "Date et lieu",
+      "ancre": 0.82,
+      "calques": [
+        {
+          "forme": "carre",
+          "duree": 105,
+          "couleur": [13, 18, 38],
+          "y": 0.82,
+          "taille": 0.2,
+          "largeur": 4.2,
+          "entree": {
+            "effet": "devoile",
+            "duree": 14
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "texte",
+          "texte": "21 juin, 22 h",
+          "debut": 8,
+          "duree": 97,
+          "couleur": [255, 214, 122],
+          "taille": 0.075,
+          "y": 0.785,
+          "entree": {
+            "effet": "monte",
+            "duree": 14
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "texte",
+          "texte": "Place du village",
+          "debut": 14,
+          "duree": 91,
+          "couleur": [238, 242, 255],
+          "taille": 0.055,
+          "y": 0.87,
+          "entree": {
+            "effet": "monte",
+            "duree": 14
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        }
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "nom": "Nuit d'été",
+      "couleurs": [
+        [13, 18, 38],
+        [38, 52, 96],
+        [122, 226, 207],
+        [255, 214, 122],
+        [255, 122, 102],
+        [238, 242, 255]
+      ]
+    },
+    {
+      "nom": "Fin de journée",
+      "couleurs": [
+        [62, 28, 74],
+        [158, 54, 96],
+        [238, 108, 77],
+        [252, 176, 92],
+        [255, 236, 200]
+      ]
+    }
+  ],
+  "theme": {
+    "nom": "Bleu nuit",
+    "sombre": true,
+    "fond": [8, 12, 26],
+    "panneau": [17, 24, 46],
+    "champ": [27, 36, 64],
+    "bouton": [38, 49, 84],
+    "piste": [23, 31, 56],
+    "ligne": [54, 67, 108],
+    "encre": [238, 242, 255],
+    "attenue": [165, 177, 212],
+    "choix": [122, 226, 207],
+    "sur_choix": [10, 20, 34]
+  }
+}
