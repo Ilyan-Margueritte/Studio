@@ -41,7 +41,7 @@ fn exemples(p: &Projet) -> Vec<&'static str> {
         e.push("Fais arriver mes calques l'un après l'autre");
     }
     e.push("Termine par un écran qui dit merci");
-    e.truncate(4);
+    e.truncate(3);
     e
 }
 
@@ -69,7 +69,7 @@ pub fn gauche(s: &Etat) -> El {
     };
 
     let mut fil = col().w_full().gap(10.0);
-    if i.fil.is_empty() && i.attente.is_none() {
+    if i.fil.is_empty() && i.attente.is_none() && i.erreur.is_none() {
         fil = fil.child(phrase(th, "Écrivez ce que vous voulez. Vous verrez le résultat avant de le garder."))
             .children(exemples(s.projet()).into_iter().map(|e| {
                 let ligne = row().w_full().px(10.0).py(8.0).fill(th.champ).child(mot(e, 15.0, 600.0, th.encre).wrap().grow(1.0).min_w(0.0));
@@ -92,25 +92,28 @@ pub fn gauche(s: &Etat) -> El {
         fil = fil.child(demande(texte));
     }
     if let Some(e) = &i.erreur {
-        fil = fil.child(alerte(th, e));
+        // Avec « Se connecter » juste dessous, un seul point fort suffit.
+        fil = fil.child(if i.deconnecte { phrase(th, e) } else { alerte(th, e) });
     }
     if i.deconnecte || i.attente.is_none() && actif.connecte == Some(false) {
         fil = fil.children((!i.deconnecte).then(|| phrase(th, &format!("{} n'est pas connecté à votre compte.", actif.outil.nom()))))
             .child(bouton("ia/connecter", None, "Se connecter").allure(Allure::Fort).el(th, |s: &mut Etat| s.ouvrir_les_assistants()).w_full());
     }
-    let c = c.child(col().key("ia/fil").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::stick_bottom()).child(fil));
+    // Les exemples se lisent depuis le haut, une discussion depuis la fin.
+    let (cle, defile) = if i.fil.is_empty() { ("ia/exemples", ScrollSpec::default()) } else { ("ia/fil", ScrollSpec::stick_bottom()) };
+    let c = c.child(col().key(cle).w_full().grow(1.0).min_h(0.0).scroll(defile).child(fil));
     if let Some((_, t)) = &i.attente {
         return c.child(row().w_full().shrink_by(0.0).gap(8.0).items_center()
             .child(mot(format!("Préparation… {} s", t.seconde), 15.0, 600.0, th.encre)).child(spacer())
             .child(bouton("ia/arreter", None, "Arrêter").el(th, |s: &mut Etat| s.arreter_ia())));
     }
     c.child(
-        TextArea::new(&i.champ).label("Votre demande").placeholder("Votre demande").width(Some(s.cotes.get().0 - 24.0)).auto_grow(2, 5)
+        TextArea::new(&i.champ).label("Votre demande").placeholder("Votre demande").width(Some(s.cotes.get().0 - 24.0)).auto_grow(1, 5)
             .on_edit(|s: &mut Etat| &mut s.ia.champ)
             .on_submit(|s: &mut Etat, _: &mut Tx| s.envoyer())
             .build(&th.kit),
     )
-    .child(bouton("ia/envoyer", Some(&ic::ETINCELLES), "Envoyer").allure(Allure::Fort).actif(!i.champ.text.trim().is_empty())
+    .child(bouton("ia/envoyer", Some(&ic::ETINCELLES), "Envoyer").fort_si(!i.deconnecte).actif(!i.champ.text.trim().is_empty())
         .el(th, |s: &mut Etat| s.envoyer()).w_full().shrink_by(0.0))
 }
 
@@ -197,15 +200,17 @@ pub fn fenetre(s: &Etat) -> El {
                     Some(_) => "Installé",
                 };
                 let mut boutons = row().gap(8.0);
+                // Déjà connecté : rien à faire de plus.
+                let a_connecter = i.deconnecte && actif == Some(o) || t.is_some_and(|t| t.connecte != Some(true));
                 if t.is_some() {
                     boutons = boutons
                         .children((actif != Some(o)).then(|| bouton(&format!("ia/utiliser/{}", o.cle()), None, "Utiliser").el(th, move |s: &mut Etat| {
                             s.ia.outil = Some(o);
                             s.ia.garder_reglages();
                         })))
-                        .child(bouton(&format!("ia/connecter/{}", o.cle()), None, "Se connecter")
+                        .children(a_connecter.then(|| bouton(&format!("ia/connecter/{}", o.cle()), None, "Se connecter")
                             .fort_si(actif == Some(o) && (i.deconnecte || t.is_some_and(|t| t.connecte == Some(false))))
-                            .el(th, move |s: &mut Etat| s.connecter_assistant(o)));
+                            .el(th, move |s: &mut Etat| s.connecter_assistant(o))));
                 } else {
                     boutons = boutons.child(bouton(&format!("ia/installer/{}", o.cle()), None, "Installer…").el(th, move |s: &mut Etat| {
                         s.ia.etape = Etape::Prevenir(o);
@@ -213,11 +218,10 @@ pub fn fenetre(s: &Etat) -> El {
                     }));
                 }
                 col().w_full().padding(12.0).gap(8.0).fill(th.champ)
-                    .child(row().w_full().items_center().child(mot(o.nom(), 16.0, 700.0, th.encre)).child(spacer()).child(mot(etat, 14.0, 600.0, th.attenue)))
+                    .child(row().w_full().h(38.0).gap(10.0).items_center().child(mot(o.nom(), 16.0, 700.0, th.encre)).child(mot(etat, 14.0, 600.0, th.attenue)).child(spacer()).child(boutons))
                     .child(phrase(th, compte(o)))
-                    .child(boutons)
             });
-            let c = c.child(phrase(th, "Studio confie vos demandes à un assistant installé sur ce PC. Il reçoit votre demande, les textes du film et les durées. Ni vos vidéos, ni vos photos, ni le nom de vos fichiers. L'assistant peut y joindre le type de PC et son dossier de travail. Vous vous connectez chez lui : Studio ne voit jamais votre mot de passe."))
+            let c = c.child(phrase(th, "Studio confie vos demandes à un assistant installé sur ce PC. Il reçoit votre demande, les textes et les durées du film, jamais vos fichiers ni leurs noms. Il peut y joindre le type de PC et son dossier de travail. Studio ne voit jamais votre mot de passe."))
                 .children(blocs).children(erreur())
                 .children(i.a_taper.as_ref().map(|t| row().w_full().gap(8.0).items_center().child(commande(t).grow(1.0).min_w(0.0)).child(copier("ia/copier", t.clone()))));
             let c = c.child(row().gap(8.0)

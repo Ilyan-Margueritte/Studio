@@ -20,6 +20,8 @@ Tout est en images entières : 30 images = 1 seconde. `duree` est la durée du f
 - `titres`, `musiques` (sons compris), `scenes` et leurs `calques` ont leur propre `debut`.
 - Un réglage absent d'un élément a sa valeur habituelle.
 
+Deux textes ne se superposent jamais : avant d'en poser un, regarde les `titres` et les calques déjà là au même moment, et décale ou remplace ce qui gêne.
+
 Supprimer ou raccourcir un clip rapproche les clips suivants, mais les titres, les sons et les scènes ne bougent pas : déplace-les aussi quand ils doivent suivre.
 
 # Désigner un élément que tu viens de créer

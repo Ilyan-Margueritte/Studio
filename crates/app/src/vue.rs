@@ -71,8 +71,10 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
 /// Part de la taille normale à donner au bas de la fenêtre. `fixe` : ses points qui ne changent pas ; `souple` : les autres.
 pub fn part_du_bas(s: &Etat, cx: &Cx<Etat>, fixe: f32, souple: f32) -> f32 {
     // L'en-tête, la barre de lecture et deux séparations.
-    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - IMAGE.1 - fixe;
-    let part = s.gouts.bas.min((reste / souple).max(1.0)).max(0.7);
+    // Sur la page IA, la discussion a besoin de hauteur : la timeline cède la première.
+    let (image, moins) = if s.page == Page::Ia { (IMAGE.1 + 100.0, 0.7) } else { (IMAGE.1, 1.0) };
+    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - image - fixe;
+    let part = s.gouts.bas.min((reste / souple).max(moins)).max(0.7);
     s.bas.set((souple, part));
     part
 }
