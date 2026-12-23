@@ -130,6 +130,7 @@ pub struct Etat {
     pub page: Page,
     pub motion: crate::motion::Motion,
     pub ecoute: crate::ecoute::Ecoute,
+    pub sons: crate::sons::Sons,
     pub ia: crate::ia::Ia,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
@@ -222,6 +223,7 @@ impl Etat {
             page: Page::Montage,
             motion: Default::default(),
             ecoute: crate::ecoute::Ecoute::nouveau(),
+            sons: crate::sons::Sons::nouveau(),
             ia: crate::ia::Ia::nouveau(),
             onglet: Onglet::Medias,
             fenetre: None,
@@ -313,6 +315,7 @@ impl Etat {
         if let Some(t) = &self.travaux {
             t.surveiller(None);
         }
+        self.sons.arreter();
         (self.accueil, self.fenetre, self.choix) = (true, None, None);
         self.films = dossier::films();
         if let Some(t) = &self.travaux {
@@ -742,6 +745,7 @@ impl Etat {
             Fait::Demande(d) => self.servir(d),
             Fait::Paroles(film, r) => self.paroles_recues(&film, r),
             Fait::Modele(r) => self.modele_recu(r),
+            Fait::Sons(r) => self.son_recu(r),
             Fait::Ia(n) => self.ia_recue(n),
             Fait::MiseAJour(p) => {
                 self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
@@ -761,6 +765,21 @@ impl Etat {
         }
     }
 
+    /// Pose un son prêt sur la piste Sons. Un fichier déjà dans le film n'y entre pas deux fois.
+    pub fn poser_son(&mut self, chemin: PathBuf, duree: Images, debut: Images) -> Option<Id> {
+        let premier = self.projet().duree() == 0;
+        let deja = self.projet().medias.iter().find(|m| m.chemin == chemin).map(|m| m.id);
+        let id = self.agir(match deja {
+            Some(media) => Action::Poser { media, debut, piste: Piste::Sons },
+            None => bruitages::poser(chemin, duree, debut),
+        });
+        self.preparer_fichiers();
+        if premier {
+            self.voir_tout();
+        }
+        id
+    }
+
     // ---- lecture
 
     /// L'aperçu lit la copie légère dès qu'elle est prête.
@@ -775,6 +794,7 @@ impl Etat {
         let commence = !self.joue;
         self.joue = oui && self.vu().duree() > debut && fin > debut;
         if self.joue {
+            self.sons.arreter();
             if self.position + 1 >= fin || self.position < debut {
                 self.position = debut;
             }

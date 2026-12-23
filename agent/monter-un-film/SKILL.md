@@ -52,6 +52,18 @@ studio-cli faire "Film 1" '{"action":"regler_calque","id":5,"propriete":"x","val
 - Texte ou couleur d'un calque : prends-le dans `lire`, change-le, renvoie-le entier avec `{"action":"modifier_calque","calque":{...}}`.
 - Couleur qui change dans le temps : ajoute au calque `"couleurs":[{"t":0,"couleur":[31,175,63]},{"t":30,"couleur":[242,84,45]}]`. `t` compte des images depuis le début du calque, dans l'ordre. Quand `couleurs` n'est pas vide, `couleur` ne sert plus.
 
+### Bruitages
+```
+studio-cli bruitages
+studio-cli bruitage "Film 1" souffle-court 30
+studio-cli bruitage "Film 1" pop 60 hauteur=1.2 variante=1
+studio-cli sons-en-ligne cloche
+```
+- `bruitages` donne la clé, la durée en images et l'usage de chacun. Studio les fabrique sans internet.
+- Un souffle quand un élément glisse, un pop quand il rebondit, un impact sous un titre fort. Peu de sons, bien placés.
+- Réglages : `hauteur` et `duree` de 0.5 à 2, `force` de 0.5 à 1.5, `variante` 0, 1, 2…
+- `sons-en-ligne` cherche dans 320 sons libres (CC0) sans rien envoyer. `studio-cli son-en-ligne "Film 1" "<nom exact>" 30` télécharge ce son et le pose.
+
 ## 4. Vérifier, puis exporter
 Un fichier déplacé par la personne ne se lit plus : `studio-cli retrouver "Film 1" 1 "nouveau dossier/video.mp4"` (1 est son `id` dans `medias`) le remplace, avec les autres fichiers manquants du même dossier. `{"action":"retirer_media","id":1}` oublie un fichier qui ne sert plus.
 Regarde avec `voir` le début, le milieu, la fin et chaque endroit modifié : texte lisible, rien de coupé au bord, deux textes jamais l'un sur l'autre. Corrige, puis regarde encore.

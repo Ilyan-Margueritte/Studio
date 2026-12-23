@@ -16,6 +16,7 @@ mod lecture;
 mod mesures;
 mod motion;
 mod planches;
+mod sons;
 mod theme;
 mod timeline;
 mod titres;
@@ -150,6 +151,7 @@ fn main() {
         }
         s.arreter_export();
         s.ecoute.arreter();
+        s.sons.arreter();
         s.ia.quitter();
         // Leurs ffmpeg s'arrêtent avec eux.
         (s.lecture, s.fixe) = (None, None);

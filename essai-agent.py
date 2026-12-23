@@ -64,7 +64,9 @@ clip = int(cli("importer", "Film 1", "video.mp4").split()[-1])
 cli("faire", "Film 1", json.dumps({"action": "supprimer", "id": clip}))
 retirer = json.loads(re.search(r'`(\{"action":"retirer_media".*?\})`', texte)[1])
 cli("faire", "Film 1", json.dumps({**retirer, "id": film()["medias"][-1]["id"]}))
-assert len(film()["medias"]) == 1
+f = film()
+assert sum(m["genre"] == "video" for m in f["medias"]) == 1
+assert sorted(m["debut"] for m in f["musiques"] if m["piste"] == "sons") == [30, 60], f["musiques"]
 
 # Film neuf : les numéros de l'exemple sont les vrais.
 for ligne in lire("animer-un-film")[1]:
