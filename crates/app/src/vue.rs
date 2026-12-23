@@ -8,7 +8,7 @@ use crate::confort::VIF;
 use crate::{accueil, apporter, confort, ecoute, fichiers, ia, maintenir, motion, parametres, timeline, versions};
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
-use rune_kit::{Dialog, TextArea, TextInput, headless};
+use rune_kit::{Dialog, ScrollBar, ScrollBarStyle, TextArea, TextInput, headless};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -201,7 +201,9 @@ fn gauche(s: &Etat) -> El {
         .child(onglets)
         .child(
             confort::d_un_coup(col(), format!("gauche/liste/{rang}")).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
-                .child(contenu.w_full().padding(12.0).gap(12.0)),
+                .child(contenu.w_full().padding(12.0).gap(12.0))
+                // Toujours montrée quand ça dépasse : sinon rien ne dit qu'il y a autre chose plus bas.
+                .scroll_bar_styled(ScrollBarStyle::from_kit(&th.kit).always_visible()),
         )
 }
 
