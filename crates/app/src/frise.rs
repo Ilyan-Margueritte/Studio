@@ -209,7 +209,7 @@ pub fn liste(s: &Etat, cle: &'static str, x: f32, h: f32, tout: f32, contenu: El
     let max = if tout > h + 1.0 { tout - h } else { 0.0 };
     let place = s.pouce_haut.clone();
     let liste = col().key(cle).w_full().h(h).scroll(ScrollSpec::default())
-        .on_scroll_offset(move |p: ScrollPos| place.snap([0.0, pouce(p.viewport[1], p.offset[1], p.max[1]).0]))
+        .on_scroll_offset(move |p: ScrollPos| _ = place.snap([0.0, pouce(p.viewport[1], p.offset[1], p.max[1]).0]))
         .child(contenu);
     let long = pouce(h, 0.0, max).1;
     let barre = el().key(format!("{cle}/barre")).role("scrollbar").label("Voir les autres pistes")
