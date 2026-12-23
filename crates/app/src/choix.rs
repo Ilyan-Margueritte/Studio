@@ -112,6 +112,12 @@ impl Etat {
             (self.depuis_decale(g.id, 0), duree, (debut + duree).saturating_sub(1))
         };
         film.appliquer(Action::Rogner { id: g.id, depuis, duree }).ok()?;
+        // Un fondu enchaîné montrerait l'autre clip à la place du bord tenu.
+        let mele = film.clips.iter().position(|c| c.id == g.id).map(|i| if g.prise == Prise::Gauche { i } else { i + 1 });
+        let Some(c) = mele.and_then(|i| film.clips.get_mut(i)).filter(|c| c.enchaine > 0) else { return Some((Arc::new(film), image)) };
+        c.enchaine = 0;
+        let (debut, c) = film.clips_places().find(|(_, c)| c.id == g.id)?;
+        let image = if g.prise == Prise::Gauche { debut } else { debut + c.duree - 1 };
         Some((Arc::new(film), image))
     }
 
@@ -276,6 +282,16 @@ mod tests {
         assert_eq!((film.clips[1].duree, image), (150, 249));
         s.lacher(true);
         assert_eq!((s.projet().clips[1].duree, s.image_du_bord().is_none()), (200, true));
+        // Pris dans un fondu enchaîné, le bord se montre seul.
+        s.agir(Action::Enchainer { id: c[1], duree: 30 });
+        s.agir(Action::Enchainer { id: c[2], duree: 30 });
+        for (prise, attendue) in [(Prise::Gauche, 100), (Prise::Droite, 269)] {
+            tirer(&mut s, c[1], prise, 0.0);
+            let (film, image) = s.image_du_bord().unwrap();
+            let vus: Vec<_> = film.places_a(image).map(|p| p.clip.id).collect();
+            assert_eq!((image, vus), (attendue, vec![c[1]]));
+            s.lacher(true);
+        }
     }
 
     #[test]

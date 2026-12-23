@@ -360,12 +360,12 @@ jobs:
           Mesurer 'lecture' @{} 'exemple-1.mp4 exemple-2.mp4'
           # Dix secondes à deux vidéos à la fois.
           Mesurer 'enchaine' @{} 'exemple-1.mp4 exemple-2.mp4 --fondu 300'
-          # Quarante secondes de téléphone en dix, sur sa copie légère.
-          Mesurer 'vitesse-4' @{} 'exemple-telephone.mp4 --vitesse 4'
           # Juste après l'import, la copie légère se fait pendant la lecture. La fois d'après, elle sert.
           Mesurer 'telephone-importe' @{} 'exemple-telephone.mp4'
           Get-ChildItem "$env:LOCALAPPDATA/Studio/copies" -ErrorAction Continue | Format-Table Name, Length
           Mesurer 'telephone-copie' @{} 'exemple-telephone.mp4'
+          # Quarante secondes de téléphone en dix, sur sa copie légère.
+          Mesurer 'vitesse-4' @{} 'exemple-telephone.mp4 --vitesse 4'
           & paquet/Studio/studio-cli.exe copie exemple-telephone.mp4 copie-telephone.mp4
           if (Get-Process ffmpeg -ErrorAction SilentlyContinue) { throw 'ffmpeg laissé derrière' }
       - uses: actions/upload-artifact@v4

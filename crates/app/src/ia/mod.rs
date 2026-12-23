@@ -289,7 +289,7 @@ impl Etat {
             return;
         };
         let ou = ia::moment(self.projet(), &apres);
-        let phrases = ia::resume(self.projet(), &apres);
+        let phrases = ia::resume(self.projet(), &apres, &actions);
         self.ia.proposition = Some(Proposition { demandes: r.actions, actions, apres, phrases, montree: true });
         if self.page != Page::Ia {
             return self.dire("Le Studio IA a une proposition. Ouvrez la page IA pour la voir.");
@@ -306,7 +306,7 @@ impl Etat {
         let Some(p) = &self.ia.proposition else { return };
         match ia::resoudre(self.projet(), &p.demandes) {
             Ok((actions, apres)) => {
-                let phrases = ia::resume(self.projet(), &apres);
+                let phrases = ia::resume(self.projet(), &apres, &actions);
                 if let Some(p) = &mut self.ia.proposition {
                     (p.actions, p.apres, p.phrases) = (actions, apres, phrases);
                 }
