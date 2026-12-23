@@ -76,6 +76,8 @@ pub struct Sons {
     pub avance: bool,
     pub recherche: TextEdit,
     pub usage: Option<&'static str>,
+    /// Le choix des catégories est déplié.
+    pub categories: bool,
     /// Toute la liste en ligne est montrée, pas seulement le début.
     pub tout: bool,
     formes: HashMap<&'static str, Vec<f32>>,
@@ -95,6 +97,7 @@ impl Sons {
             avance: false,
             recherche: TextEdit::default(),
             usage: None,
+            categories: false,
             tout: false,
             formes: HashMap::new(),
             forme: vec![],

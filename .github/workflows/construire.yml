@@ -80,6 +80,7 @@ jobs:
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           for s in bruitages sons-en-ligne; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x540 --at 1; done
+          for s in bruitages sons-en-ligne sons-en-ligne-clair motion; do target/debug/studio --snap captures/$s-haut.png --scene $s --size 1366x1700 --at 1; done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
           target/debug/studio --snap captures/introuvable-petit.png --scene introuvable --size 900x540 --at 1
           target/debug/studio --snap captures/sans-son-petit.png --scene sans-son --size 900x540 --at 1

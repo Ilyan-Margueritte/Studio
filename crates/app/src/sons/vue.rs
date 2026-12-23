@@ -83,7 +83,7 @@ fn petit(th: &Theme, texte: &str) -> El {
 
 fn fabriques(s: &Etat, mut c: El) -> El {
     let th = &s.theme;
-    c = c.child(petit(th, "Cliquez sur un son pour l'écouter. Studio les fabrique lui-même, sans internet."));
+    c = c.child(petit(th, "Cliquez sur un son pour l'écouter."));
     for u in Usage::TOUS {
         let mut groupe = col().w_full().gap(6.0).child(mot(u.nom(), 15.0, 700.0, th.encre));
         for b in TOUS.iter().filter(|b| b.usage == u) {
@@ -129,14 +129,17 @@ fn a_telecharger(s: &Etat, c: El) -> El {
     let champ = TextInput::new(&s.sons.recherche).label("Chercher un son").placeholder("Chercher : cloche, argent…").width(Some(large)).height(38.0)
         .on_edit(|s: &mut Etat| &mut s.sons.recherche).build(&th.kit).key("ligne/chercher");
     let puce = |titre: &'static str, u: Option<&'static str>| {
-        bouton(titre, None, titre).fort_si(s.sons.usage == u).el(th, move |s: &mut Etat| (s.sons.usage, s.sons.tout) = (u, false))
+        bouton(titre, None, titre).fort_si(s.sons.usage == u).el(th, move |s: &mut Etat| (s.sons.usage, s.sons.tout, s.sons.categories) = (u, false, false))
     };
-    let puces = row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u))));
-    let mut c = c.child(champ).child(puces)
-        .child(petit(th, "Sons libres de droits de SFX Kit, par Wyzowl (CC0). Chercher n'envoie rien. Écouter ou ajouter un son le télécharge chez Hugging Face, ou chez GitHub."));
+    // Repliées : les sons trouvés restent à l'écran sans défiler.
+    let categories = bouton("ligne/categories", Some(if s.sons.categories { &ic::BAS } else { &ic::DROITE }), &format!("Catégorie : {}", s.sons.usage.unwrap_or("toutes")))
+        .el(th, |s: &mut Etat| s.sons.categories = !s.sons.categories).w_full();
+    let puces = s.sons.categories.then(|| row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u)))));
+    let mut c = c.child(champ).child(categories).children(puces)
+        .child(petit(th, "Chercher n'envoie rien. Écouter un son le télécharge chez Hugging Face ou GitHub."));
     let trouves = en_ligne::chercher(&s.sons.recherche.text, s.sons.usage);
     if trouves.is_empty() {
-        return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou « Tout ».", 15.0, 600.0, th.encre).wrap());
+        return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou une autre catégorie.", 15.0, 600.0, th.encre).wrap());
     }
     let montres = if s.sons.tout { trouves.len() } else { DEBUT };
     let mut liste = col().w_full().gap(6.0);
@@ -151,7 +154,7 @@ fn a_telecharger(s: &Etat, c: El) -> El {
     if trouves.len() > montres {
         c = c.child(bouton("ligne/suite", Some(&ic::BAS), &format!("Voir les {} autres", trouves.len() - montres)).el(th, |s: &mut Etat| s.sons.tout = true).w_full());
     }
-    c
+    c.child(petit(th, "Sons libres de droits : SFX Kit, par Wyzowl (CC0)."))
 }
 
 /// Écouter un son du film sans le poser.
@@ -171,7 +174,9 @@ pub fn fond(s: &Etat, m: &Media, l: f32, h: f32) -> Shape {
     if v.is_empty() {
         return Shape::new();
     }
-    barres(lire(v), l, h, s.theme.son.alpha(0.35))
+    // Basse : elle ne passe pas derrière le nom.
+    let force = lire(v);
+    barres(|u| force(u) * 0.35, l, h, s.theme.son.alpha(0.35))
 }
 
 /// Page Motion : pose le bruitage conseillé au moment de l'effet.

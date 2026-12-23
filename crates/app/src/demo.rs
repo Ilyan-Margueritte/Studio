@@ -45,7 +45,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("sons-en-ligne-clair", |s| {
         montage(s);
         s.theme = Theme::nouveau(false);
-        s.sons.usage = Some("Impacts");
+        (s.sons.usage, s.sons.categories) = (Some("Impacts"), true);
         crate::sons::demo(s, Volet::EnLigne, "impacts/impact-deep-firm");
     }),
     ("sons-en-ligne-rien", |s| {
