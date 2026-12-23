@@ -203,7 +203,7 @@ degrade = sortie / "dégradé.mp4"
 ffmpeg("-f", "lavfi", "-i", "color=black:s=320x180:r=30:d=3,geq=lum='16+219*N/89':cb=128:cr=128", "-f", "lavfi", "-i", "sine=f=440:d=3", *h264, "-c:a", "aac", degrade)
 rapide = sortie / "rapide.json"
 for v in (0.25, 0.5, 1.5, 2, 4):
-    cli("nouveau", rapide); cli("importer", rapide, degrade)
+    rapide.unlink(missing_ok=True); cli("nouveau", rapide); cli("importer", rapide, degrade)
     cli("faire", rapide, json.dumps({"action": "vitesse", "id": json.loads(cli("lire", rapide))["clips"][0]["id"], "vitesse": v}))
     images = json.loads(cli("lire", rapide))["clips"][0]["duree"]
     assert images == -(-90 // v), (images, v)
