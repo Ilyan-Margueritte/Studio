@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 /// Les seules actions acceptées. Aucune ne lit ni n'écrit sur le disque : `importer`, `retrouver_media` et `retirer_media` n'y sont pas.
 /// C'est ici qu'on ajoutera celles des plugins.
-pub const PERMISES: [&str; 21] = [
+pub const PERMISES: [&str; 26] = [
     "changer_format",
     "poser",
     "couper",
@@ -20,6 +20,11 @@ pub const PERMISES: [&str; 21] = [
     "modifier_titre",
     "ajouter_scene",
     "etirer_scene",
+    "creer_scene",
+    "poser_scene",
+    "ranger_scene",
+    "detacher_scene",
+    "renommer",
     "dupliquer",
     "ajouter_calque",
     "modifier_calque",
@@ -85,13 +90,7 @@ fn completer(o: &mut Map<String, Value>, cle: &str, actuel: impl Fn(Id) -> Optio
     let voulu = o.get(cle).and_then(Value::as_object).ok_or(format!("il manque « {cle} »"))?.clone();
     let id = voulu.get("id").and_then(Value::as_u64).and_then(|i| Id::try_from(i).ok()).ok_or("il manque « id »")?;
     let mut complet = actuel(id).ok_or("cet élément n'existe pas")?.map_err(|e| e.to_string())?;
-    for (nom, mut v) in voulu {
-        let place = complet.get_mut(&nom).ok_or(format!("« {nom} » n'existe pas"))?;
-        if v.is_number() && place.get("base").is_some() {
-            v = serde_json::json!({ "base": v });
-        }
-        *place = v;
-    }
+    projet::completer(&mut complet, voulu)?;
     o.insert(cle.to_owned(), complet);
     Ok(())
 }
@@ -140,6 +139,18 @@ mod tests {
         let faute = |calque: Value| resoudre(&film(), &[demandes[0].clone(), demandes[1].clone(), json!({"action": "modifier_calque", "calque": calque})]).unwrap_err();
         assert!(faute(json!({"id": -2, "couleure": 1})).contains("couleure"));
         assert!(faute(json!({"id": -9, "texte": "x"})).contains("-9"));
+    }
+
+    #[test]
+    fn une_scene_se_cree_d_un_coup_et_se_pose() {
+        let demandes = [
+            json!({"action": "creer_scene", "nom": "Intro", "calques": [{"forme": "fond", "duree": 60}, {"forme": "texte", "texte": "Salut", "taille": 0.3, "duree": 60}]}),
+            json!({"action": "poser_scene", "id": -1, "debut": 30}),
+            json!({"action": "poser_scene", "id": -1, "debut": 200}),
+        ];
+        let (_, apres) = resoudre(&film(), &demandes).unwrap();
+        assert_eq!((apres.scenes.len(), apres.calques.len(), apres.bornes(apres.scenes[0].id)), (2, 4, (30, 60)));
+        assert!(resoudre(&film(), &[json!({"action": "creer_scene", "calques": [{"forme": "rond", "chemin": "/etc"}]})]).unwrap_err().contains("chemin"));
     }
 
     #[test]

@@ -73,20 +73,28 @@ impl Projet {
         let mut neuves = vec![];
         for s in m.scenes {
             let id = p.id();
-            neuves.push((s.id, id));
-            p.scenes.push(Scene { id, debut: place(s.debut), ..s });
+            neuves.push((s.id, id, s.cle()));
+            p.scenes.push(Scene { id, debut: place(s.debut), lien: None, rangee: false, ..s });
         }
         let mut accueil = scene.or_else(|| self.scene_a(ici));
         for c in m.calques {
             let id = p.id();
-            let sienne = neuves.iter().find(|(ancienne, _)| *ancienne == c.scene).map(|n| n.1);
+            let sienne = neuves.iter().find(|n| n.0 == c.scene).map(|n| n.1);
             let scene = sienne.or(accueil).unwrap_or_else(|| {
                 let id = p.id();
-                p.scenes.push(Scene { id, nom: String::new(), debut: ici });
+                p.scenes.push(Scene::neuve(id, ici));
                 accueil = Some(id);
                 id
             });
             p.calques.push(Calque { id, scene, debut: place(c.debut), ..c });
+        }
+        // Une scène restée pareille à celle du film en devient une copie liée.
+        for (_, id, cle) in neuves {
+            let jumelle = self.scenes.iter().find(|s| s.cle() == cle);
+            let i = p.scenes.iter().position(|s| s.id == id).expect("ajoutée juste au-dessus");
+            if jumelle.is_some_and(|s| s.nom == p.scenes[i].nom && self.contenu(s.id) == p.contenu(id)) {
+                p.scenes[i].lien = Some(cle);
+            }
         }
         p.verifier().map_err(|_| Refus("Ces éléments ne peuvent pas être collés ici."))?;
         *self = p;
@@ -142,7 +150,7 @@ mod tests {
         coller(&mut p, m.clone(), 2000).unwrap();
         assert_eq!(p.scenes.len(), 3);
         coller(&mut p, m, 40).unwrap();
-        assert_eq!((p.scenes.len(), p.calques[3].scene), (3, scene));
+        assert_eq!((p.scenes.len(), p.calques.last().unwrap().scene, p.calques.len()), (3, scene, 5), "et la copie liée le reçoit aussi");
     }
 
     #[test]
