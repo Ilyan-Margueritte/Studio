@@ -135,7 +135,8 @@ pub fn miniature(nom: &str) -> Option<(Images, (u32, u32), Vec<u8>)> {
     let o = std::fs::read(&f).ok()?;
     let (entete, rgba) = o.split_at_checked(12)?;
     let [duree, l, h] = [0, 4, 8].map(|i| u32::from_le_bytes(entete[i..i + 4].try_into().expect("quatre octets")));
-    if rgba.len() as u64 != u64::from(l) * u64::from(h) * 4 {
+    // Les petites images d'avant seraient floues dans les grandes tuiles : elles se refont.
+    if l.max(h) < 400 || rgba.len() as u64 != u64::from(l) * u64::from(h) * 4 {
         return None;
     }
     toucher(&f);

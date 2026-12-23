@@ -1,0 +1,12 @@
+[
+  {"nom": "Anniversaire", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 150, "couleur": [62, 28, 74], "entree": {"effet": "fondu", "duree": 10}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "etoile", "debut": 6, "duree": 144, "couleur": [249, 200, 14], "taille": 0.09, "x": 0.1, "y": 0.18, "continu": "berce", "entree": {"effet": "tombe", "duree": 22}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "coeur", "debut": 12, "duree": 138, "couleur": [242, 84, 45], "taille": 0.09, "x": 0.9, "y": 0.2, "continu": "berce", "entree": {"effet": "tombe", "duree": 22}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "rond", "debut": 18, "duree": 132, "couleur": [122, 226, 207], "taille": 0.07, "x": 0.12, "y": 0.8, "continu": "berce", "entree": {"effet": "tombe", "duree": 22}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "triangle", "debut": 24, "duree": 126, "couleur": [244, 154, 193], "taille": 0.09, "x": 0.88, "y": 0.78, "continu": "berce", "entree": {"effet": "tombe", "duree": 22}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Joyeux anniversaire", "debut": 10, "duree": 140, "couleur": [255, 255, 255], "taille": 0.09, "y": 0.19, "entree": {"effet": "mots", "duree": 24}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "10 ans", "debut": 24, "duree": 126, "couleur": [249, 200, 14], "police": "Bebas Neue", "taille": 0.36, "y": 0.51, "entree": {"effet": "gelatine", "duree": 20}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Prénom", "debut": 40, "duree": 110, "couleur": [255, 255, 255], "police": "DM Serif Display", "taille": 0.15, "y": 0.83, "entree": {"effet": "lettres", "duree": 24}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]}
+]

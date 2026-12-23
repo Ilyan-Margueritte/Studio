@@ -37,6 +37,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Mouvement
 - Il montre d'où vient une chose, jamais pour décorer. Rien ne bouge au repos, ni pendant la lecture.
 - Deux ressorts pour toute l'application, dans `confort.rs` : `VIF` (0,25 s) pour un choix qui glisse, `POSE` (0,3 s) pour ce qui arrive ou s'en va. Aucun rebond.
+- Le survol d'un bouton s'allume et s'éteint en douceur (`VIF`). Ce qui se déplie (catégories et réglages des sons, réglages avancés de l'écoute, anciennes discussions) descend de 8 points en apparaissant et se referme d'un coup.
 - Un bouton se serre à 97 % quand on appuie. Le fond de Montage, Motion, IA et le trait des onglets glissent vers le choix.
 - Fenêtre et message : 12 points et un fondu. Tuiles de l'accueil : 8 points, l'une après l'autre, 0,03 s d'écart, six au plus.
 - Changer de page, d'onglet ou d'élément choisi : l'ancien contenu part d'un coup, le nouveau apparaît en fondu. Les deux ne se mélangent jamais.
@@ -62,7 +63,9 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 
 ## Accueil
 - Premier écran. Gauche, 320 : le format, puis deux grands blocs de 116 de haut, Montage (vert) et Motion (rose).
-- Droite : les films en tuiles de 232, une vraie image du film, son nom sur toute la largeur, puis sa durée, dupliquer et une corbeille. Supprimer demande un appui de trois secondes, puis une ligne propose « Le remettre ».
+- Droite, trois colonnes de 320, 16 d'écart. D'abord « Mes films » : les trois plus récents, ou tous. Tuile : image de 320 x 180, nom, durée et date (« il y a 2 jours »), dupliquer et corbeille. Supprimer demande un appui de trois secondes, puis une ligne propose « Le remettre ».
+- Puis « Partir d'un modèle » : trois lignes de 80 avec une vraie image de 142 x 80 (Intro, Réel vertical, Anniversaire). Le film s'ouvre sur le premier texte à changer.
+- En bas : « Pour débuter » (trois étapes numérotées), « Nouveautés » (trois phrases), « Plugins à essayer » (livrés dans le programme, « Voir » puis l'accord habituel).
 
 ## Fenêtres
 - 520 de large ; 640 pour Paramètres, Versions et Aide. Titre 19/800, croix de 36. Le contenu défile si la fenêtre de Studio est petite.

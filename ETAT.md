@@ -1,4 +1,4 @@
-# Où on en est (23 décembre 2026, version 0.4.0)
+# Où on en est (23 décembre 2026, version 0.5.0)
 
 ## Essayé pour de vrai sous Windows, avec souris et clavier (`essai-interface.py`)
 - Importer une vidéo, la couper, déplacer un morceau, le raccourcir, annuler.
@@ -41,6 +41,8 @@
 - Plugins : boucle sans fin, mémoire, fichier abîmé ou remplacé. Le plugin est coupé, le film ne change pas.
 
 ## Écrit, mais pas encore essayé avec l'interface
+- Accueil : modèles (Intro, Réel vertical, Anniversaire), « Plugins à essayer », « Voir tous mes films ».
+- Sons en ligne préparés d'avance : jamais essayés avec le réseau dans Studio.
 - Glisser des fichiers depuis un dossier.
 - Glisser un titre, une scène, un filtre ou une transition dans la timeline (calcul testé, pas le geste).
 - Redimensionner et tourner un élément dans l'image du montage (calcul testé, pas le geste).

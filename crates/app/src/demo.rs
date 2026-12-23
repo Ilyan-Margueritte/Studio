@@ -398,12 +398,25 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     }),
     ("accueil", |s| {
         s.accueil = true;
-        for (i, (nom, duree, c)) in [("Vacances à la mer", 2700, [70, 130, 180]), ("Annonce du concert de Noël", 450, [190, 110, 60]), ("Film 3", 0, [40, 40, 44])].into_iter().enumerate() {
+        let maintenant = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as u64);
+        let films = [("Vacances à la mer", 2700, [70, 130, 180], 12), ("Annonce du concert de Noël", 450, [190, 110, 60], 1500), ("Film 3", 0, [40, 40, 44], 4500), ("Recette", 900, [90, 120, 60], 9000)];
+        for (i, (nom, duree, c, minutes)) in films.into_iter().enumerate() {
             s.films.push(nom.into());
-            s.miniatures.insert(nom.into(), Miniature { image: Pixels::from_rgba(240, 135, paysage(240, 135, c, i * 5)), duree });
+            s.dates.insert(nom.into(), maintenant.saturating_sub(minutes * 60_000));
+            s.miniatures.insert(nom.into(), Miniature { image: Pixels::from_rgba(480, 270, paysage(480, 270, c, i * 5)), duree });
         }
+        crate::scenes::dessiner_pour_la_demo(s);
     }),
-    ("accueil-vide", |s| s.accueil = true),
+    ("modele", |s| {
+        s.partir_du_modele(&crate::modeles::MODELES[1]);
+        // Une capture n'enregistre rien.
+        s.a_enregistrer = false;
+        peindre(s);
+    }),
+    ("accueil-vide", |s| {
+        s.accueil = true;
+        crate::scenes::dessiner_pour_la_demo(s);
+    }),
     ("ia-sans-assistant", ia::sans_assistant),
     ("ia-vide", ia::vide),
     ("ia-attente", ia::attente),
@@ -570,7 +583,7 @@ fn motion(s: &mut Etat) {
 
 /// Dessine la scène à la place du curseur.
 fn peindre(s: &mut Etat) {
-    let (l, h) = Format::Paysage.taille_apercu();
+    let (l, h) = s.projet().format.taille_apercu();
     let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
     rendu::Moteur::nouveau(l as u16, h as u16).dessiner(&s.a_l_ecran(), s.position, &mut image);
     s.image.set(l, h, image);

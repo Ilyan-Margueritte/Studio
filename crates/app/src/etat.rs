@@ -116,6 +116,10 @@ pub struct Etat {
     pub accueil: bool,
     pub films: Vec<String>,
     pub miniatures: HashMap<String, Miniature>,
+    /// Dernier changement de chaque film, en millisecondes depuis 1970.
+    pub dates: HashMap<String, u64>,
+    /// L'accueil montre tous les films, pas seulement les derniers.
+    pub tous_les_films: bool,
     /// Format choisi pour le prochain film.
     pub format_neuf: Format,
     /// Dernier film supprimé : où il attend, et son nom.
@@ -234,6 +238,8 @@ impl Etat {
             accueil: false,
             films: vec![],
             miniatures: HashMap::new(),
+            dates: HashMap::new(),
+            tous_les_films: false,
             format_neuf: Format::Paysage,
             jete: None,
             gouts: Gouts::NORMAUX,
@@ -358,10 +364,13 @@ impl Etat {
         self.ia.abandonner();
         (self.accueil, self.fenetre, self.choix) = (true, None, None);
         self.lister_les_films();
+        self.preparer_vignettes();
     }
 
     pub fn lister_les_films(&mut self) {
         self.films = dossier::films();
+        let date = |n: &String| Some(std::fs::metadata(dossier::chemin(n)).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64);
+        self.dates = self.films.iter().filter_map(|n| Some((n.clone(), date(n)?))).collect();
         if let Some(t) = &self.travaux {
             for n in &self.films {
                 t.demander(Demande::Miniature(n.clone()));
@@ -375,7 +384,7 @@ impl Etat {
             Ok(f) => (self.jete, self.message) = (Some((f, nom.to_owned())), None),
             Err(e) => self.dire(format!("« {nom} » n'a pas été supprimé. {e}")),
         }
-        self.films = dossier::films();
+        self.lister_les_films();
     }
 
     pub fn reprendre(&mut self) {
@@ -386,7 +395,7 @@ impl Etat {
         } else {
             self.annoncer(format!("« {nom} » est revenu."));
         }
-        self.films = dossier::films();
+        self.lister_les_films();
     }
 
     /// Change le nom du film ouvert. Jamais par-dessus un autre.
@@ -1284,6 +1293,7 @@ impl Etat {
         }
         change |= self.battre_confort(t, tx);
         change |= self.ia.battre(tx);
+        self.suivre_la_reserve();
         self.plugins_battre(t, tx);
         self.mesurer(t, tx);
         change

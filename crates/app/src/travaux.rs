@@ -333,7 +333,8 @@ fn miniature(nom: &str) -> Option<(Images, (u32, u32), Vec<u8>)> {
     // Un film abîmé garde une tuile vide : l'erreur est dite quand on l'ouvre.
     let p = dossier::ouvrir(nom).ok()?;
     let (l, h) = p.format.taille_apercu();
-    let taille = (l / 4, h / 4);
+    // La moitié : les tuiles de l'accueil sont grandes.
+    let taille = (l / 2, h / 2);
     // Un film fait seulement de scènes pas encore posées montre la première.
     let seule = p.scenes.iter().find(|_| p.duree() == 0).map(|s| p.scene_seule(s.id));
     let vu = seule.as_ref().unwrap_or(&p);

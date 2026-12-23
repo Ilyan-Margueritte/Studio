@@ -1,6 +1,7 @@
 //! Ce que montre l'onglet Sons.
 
 use super::{Source, Volet};
+use crate::confort::deplie;
 use crate::etat::{Etat, nom};
 use crate::icones as ic;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot};
@@ -11,7 +12,7 @@ use rune::{Color, El, Shape, col, el, icon, row};
 use rune_kit::TextInput;
 
 /// Lignes montrées d'abord dans la liste en ligne.
-const DEBUT: usize = 30;
+pub(super) const DEBUT: usize = 30;
 
 /// Une barre tous les 6 points, posées en bas d'un cadre de `l` sur `h`.
 fn barres(force: impl Fn(f32) -> f32, l: f32, h: f32, couleur: Color) -> Shape {
@@ -93,7 +94,8 @@ fn fabriques(s: &Etat, mut c: El) -> El {
             let forme = if choisi && !s.sons.forme.is_empty() { Some(&s.sons.forme) } else { normale };
             groupe = groupe.child(ligne(s, Source::Calcul(b, r), b.cle, b.nom, None, lire(forme.map_or(&[], Vec::as_slice))));
             if choisi {
-                groupe = groupe.child(petit(th, b.pour)).child(ajouter(s, Source::Calcul(b, r))).child(regler(s, r));
+                let ouvert = col().w_full().gap(6.0).child(petit(th, b.pour)).child(ajouter(s, Source::Calcul(b, r))).child(regler(s, r));
+                groupe = groupe.child(deplie(th, ouvert, &format!("bruit/ouvert/{}", b.cle)));
             }
         }
         c = c.child(groupe);
@@ -118,9 +120,10 @@ fn regler(s: &Etat, r: Reglages) -> El {
             s.regler_bruitage(r, fini);
         })
     };
-    c.child(curseur("bruit/hauteur", "Hauteur", r.hauteur, Reglages::HAUTEURS, |r, v| r.hauteur = v))
+    c.child(deplie(th, col().w_full().gap(8.0)
+        .child(curseur("bruit/hauteur", "Hauteur", r.hauteur, Reglages::HAUTEURS, |r, v| r.hauteur = v))
         .child(curseur("bruit/duree", "Durée", r.duree, Reglages::DUREES, |r, v| r.duree = v))
-        .child(curseur("bruit/force", "Force", r.force, Reglages::FORCES, |r, v| r.force = v))
+        .child(curseur("bruit/force", "Force", r.force, Reglages::FORCES, |r, v| r.force = v)), "bruit/reglages"))
 }
 
 fn a_telecharger(s: &Etat, c: El) -> El {
@@ -134,12 +137,13 @@ fn a_telecharger(s: &Etat, c: El) -> El {
     // Repliées : les sons trouvés restent à l'écran sans défiler.
     let categories = bouton("ligne/categories", Some(if s.sons.categories { &ic::BAS } else { &ic::DROITE }), &format!("Catégorie : {}", s.sons.usage.unwrap_or("toutes")))
         .el(th, |s: &mut Etat| s.sons.categories = !s.sons.categories).w_full();
-    let puces = s.sons.categories.then(|| row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u)))));
+    let puces = s.sons.categories.then(|| deplie(th, row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u)))), "ligne/puces"));
     let mut c = c.child(champ).child(categories).children(puces)
-        .child(petit(th, "Chercher n'envoie rien. Écouter un son le télécharge chez Hugging Face ou GitHub."));
+        // Une clé à tout ce qui suit un bloc déplié : repéré par sa place, il se fondrait avec son voisin.
+        .child(petit(th, "Chercher n'envoie rien. Les premiers sons de la catégorie se téléchargent d'avance chez Hugging Face ou GitHub.").key("ligne/envoi"));
     let trouves = en_ligne::chercher(&s.sons.recherche.text, s.sons.usage);
     if trouves.is_empty() {
-        return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou une autre catégorie.", 15.0, 600.0, th.encre).wrap());
+        return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou une autre catégorie.", 15.0, 600.0, th.encre).wrap().key("ligne/rien"));
     }
     let montres = if s.sons.tout { trouves.len() } else { DEBUT };
     let mut liste = col().w_full().gap(6.0);
@@ -147,14 +151,14 @@ fn a_telecharger(s: &Etat, c: El) -> El {
         let forme: Vec<f32> = x.forme().collect();
         liste = liste.child(ligne(s, Source::Ligne(x), x.chemin, x.nom, Some(x.images()), lire(&forme)));
         if s.sons.choisi == Some(x.chemin) {
-            liste = liste.child(ajouter(s, Source::Ligne(x)));
+            liste = liste.child(deplie(th, ajouter(s, Source::Ligne(x)), &format!("ligne/ouvert/{}", x.chemin)));
         }
     }
-    c = c.child(liste);
+    c = c.child(liste.key("ligne/liste"));
     if trouves.len() > montres {
         c = c.child(bouton("ligne/suite", Some(&ic::BAS), &format!("Voir les {} autres", trouves.len() - montres)).el(th, |s: &mut Etat| s.sons.tout = true).w_full());
     }
-    c.child(petit(th, "Sons libres de droits : SFX Kit, par Wyzowl (CC0)."))
+    c.child(petit(th, "Sons libres de droits : SFX Kit, par Wyzowl (CC0).").key("ligne/source"))
 }
 
 /// Écouter un son du film sans le poser.

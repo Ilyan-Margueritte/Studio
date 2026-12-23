@@ -1,5 +1,6 @@
 //! Les sons du recueil SFX Kit de Wyzowl (CC0). La liste est dans le programme : chercher n'envoie rien.
-//! Un son n'est téléchargé que si on l'écoute ou l'ajoute, puis il reste sur le PC.
+//! Un son se télécharge quand on l'écoute, qu'on l'ajoute, ou d'avance quand sa catégorie est à l'écran,
+//! puis il reste sur le PC.
 
 use crate::atelier::{FREQUENCE, IMAGES_MIN, PAR_IMAGE};
 use projet::Images;
@@ -95,7 +96,8 @@ pub fn chercher(texte: &str, usage: Option<&str>) -> Vec<&'static Son> {
     v.into_iter().map(|x| x.1).collect()
 }
 
-/// Le fichier du son, téléchargé et vérifié la première fois. À ne lancer que si la personne l'a demandé.
+/// Le fichier du son, téléchargé et vérifié la première fois. À ne lancer que pour la liste que la
+/// personne a ouverte.
 pub fn obtenir(s: &Son, dossier: &Path, stop: &AtomicBool) -> Result<PathBuf, String> {
     // À part : un bruitage du moteur peut porter le même nom.
     let dossier = &dossier.join("en-ligne");
@@ -110,7 +112,8 @@ pub fn obtenir(s: &Son, dossier: &Path, stop: &AtomicBool) -> Result<PathBuf, St
     let a_soi = format!("{}-{}", std::process::id(), NUMERO.fetch_add(1, Ordering::Relaxed));
     let (recu, complet) = (dossier.join(format!("{a_soi}.partiel")), dossier.join(format!("{a_soi}.nouveau")));
     let r = telecharger(s, &HOTES, &recu, stop).and_then(|()| completer(s, &recu, &complet, stop)).and_then(|()| {
-        std::fs::rename(&complet, &f).map_err(|e| format!("Le son n'a pas pu être rangé. ({e})"))
+        // Sous Windows, un fichier qu'on écoute ne se remplace pas : s'il est déjà là, tout va bien.
+        std::fs::rename(&complet, &f).or_else(|e| if f.is_file() { Ok(()) } else { Err(format!("Le son n'a pas pu être rangé. ({e})")) })
     });
     let _ = std::fs::remove_file(recu);
     let _ = std::fs::remove_file(complet);

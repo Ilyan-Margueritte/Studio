@@ -2,6 +2,7 @@
 
 use crate::apporter::{Quoi, attrapable};
 use crate::etat::{Etat, Fenetre, Page};
+use crate::modeles::MODELES;
 use crate::icones as ic;
 use crate::theme::{Allure, appuyable, bouton, mot, temps};
 use crate::timeline::nom_scene;
@@ -22,6 +23,7 @@ const TUILE: f32 = 118.0;
 pub enum Sujet {
     Scene(Id),
     Prete(usize),
+    Modele(usize),
 }
 
 #[derive(Default)]
@@ -34,7 +36,7 @@ pub struct Vignettes {
 impl Vignettes {
     /// Un autre film s'ouvre : les scènes toutes prêtes, elles, ne changent pas.
     pub fn oublier(&mut self) {
-        self.faites.retain(|s, _| matches!(s, Sujet::Prete(_)));
+        self.faites.retain(|s, _| !matches!(s, Sujet::Scene(_)));
     }
 }
 
@@ -60,7 +62,7 @@ impl Etat {
     /// Dessine la prochaine petite image qui manque, une à la fois, et seulement si on peut la voir.
     pub fn preparer_vignettes(&mut self) {
         let Some(t) = &self.travaux else { return };
-        if self.vignettes.en_cours || self.accueil {
+        if self.vignettes.en_cours {
             return;
         }
         let p = self.vu();
@@ -74,7 +76,19 @@ impl Etat {
             let (s, e) = (Sujet::Prete(i), empreinte(&seul.contenu(id), p.format));
             (!a_jour(s, e)).then(|| (s, e, seul.scene_seule(id), id))
         });
-        let suivante = if self.fenetre == Some(Fenetre::Pretes) || self.page == Page::Ia && p.duree() == 0 { pretes().or_else(scenes) } else if self.page != Page::Motion { scenes() } else { None };
+        let modeles = || (0..MODELES.len()).find_map(|i| {
+            let (seul, id) = essayer(MODELES[i].scenes.first()?, MODELES[i].format)?;
+            (!a_jour(Sujet::Modele(i), 0)).then(|| (Sujet::Modele(i), 0, seul.scene_seule(id), id))
+        });
+        let suivante = if self.accueil {
+            modeles()
+        } else if self.fenetre == Some(Fenetre::Pretes) || self.page == Page::Ia && p.duree() == 0 {
+            pretes().or_else(scenes)
+        } else if self.page != Page::Motion {
+            scenes()
+        } else {
+            None
+        };
         let Some((sujet, e, seul, id)) = suivante else { return };
         t.a_part(move || {
             let ((debut, duree), (l, h)) = (seul.bornes(id), seul.format.taille_apercu());
@@ -253,9 +267,10 @@ pub fn dessiner_pour_la_demo(s: &mut Etat) {
     let format = s.projet().format;
     let mut tous: Vec<_> = s.vu().scenes_de_medias().into_iter().map(|x| (Sujet::Scene(x.cle()), s.vu().scene_seule(x.id), x.id)).collect();
     tous.extend(toutes(s).into_iter().enumerate().filter_map(|(i, x)| essayer(x, format).map(|(p, id)| (Sujet::Prete(i), p.scene_seule(id), id))));
-    let (l, h) = format.taille_apercu();
-    let (l, h) = (l / 4, h / 4);
+    tous.extend(MODELES.iter().enumerate().filter_map(|(i, m)| essayer(m.scenes.first()?, m.format).map(|(p, id)| (Sujet::Modele(i), p.scene_seule(id), id))));
     for (sujet, p, id) in tous {
+        let (l, h) = p.format.taille_apercu();
+        let (l, h) = (l / 4, h / 4);
         let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
         let (d, duree) = p.bornes(id);
         rendu::Moteur::nouveau(l as u16, h as u16).dessiner(&p, d + duree * 3 / 5, &mut image);

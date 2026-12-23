@@ -56,14 +56,14 @@ dependencies = [
 
 [[package]]
 name = "anim"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "app"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anim",
  "audio",
@@ -92,7 +92,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "audio"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cpal",
 ]
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "bruitages"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "media",
  "parole",
@@ -171,7 +171,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "bruitages",
  "film",
@@ -374,7 +374,7 @@ dependencies = [
 
 [[package]]
 name = "film"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "media",
  "projet",
@@ -520,7 +520,7 @@ dependencies = [
 
 [[package]]
 name = "ia"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "projet",
  "serde_json",
@@ -783,7 +783,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "maj"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "rune-sha",
  "rune-update",
@@ -793,7 +793,7 @@ dependencies = [
 
 [[package]]
 name = "media"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde_json",
 ]
@@ -1141,7 +1141,7 @@ dependencies = [
 
 [[package]]
 name = "parole"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "media",
  "projet",
@@ -1152,7 +1152,7 @@ dependencies = [
 
 [[package]]
 name = "partage"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "projet",
  "serde",
@@ -1186,7 +1186,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plugins"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ia",
  "partage",
@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "projet"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anim",
  "serde",
@@ -1319,7 +1319,7 @@ dependencies = [
 
 [[package]]
 name = "rendu"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anim",
  "parley",

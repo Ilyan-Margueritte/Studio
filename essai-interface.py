@@ -383,14 +383,14 @@ time.sleep(2); capture("10-rouvert")
 # Supprimer le film depuis l'accueil, puis le remettre.
 fichier = donnees / "films/Film 1.json"
 capture("10a-accueil")
-cliquer(556, 242); time.sleep(0.8); capture("10b-supprimer")
+cliquer(644, 302); time.sleep(0.8); capture("10b-supprimer")  # la corbeille du premier film
 bouton = (L // 2 - 110, H // 2 + 56)
 cliquer(*bouton); time.sleep(1)
 assert fichier.exists(), "un clic a supprimé le film"
 maintenir(*bouton, 3.6)
 attendre("le film est dans la corbeille", lambda: not fichier.exists() and list((donnees / "corbeille").iterdir()))
 time.sleep(0.5); capture("10c-supprime")
-cliquer(L - 97, 87)
+cliquer(L - 97, 97)  # « Le remettre »
 attendre("le film est revenu", fichier.exists)
 time.sleep(0.5)
 # La vidéo d'origine a changé de dossier : on la retrouve.
