@@ -27,7 +27,7 @@ EN PLUS
   puis choisissez une animation. La scène est un bloc rose dans le montage.
 - Plus de place : tirez le petit trait gris entre deux zones. Double-clic : taille de départ.
 - Des bruitages : onglet « Sons ». Ceux de Studio marchent sans Internet, les autres se
-  téléchargent un par un.
+  téléchargent quand vous ouvrez leur liste.
 - Passer d'un clip à l'autre en douceur : le petit rond entre deux clips.
 - Roue dentée : Paramètres (thème, qualité, dossier, mouvements, assistant IA, plugins).
 - Versions : gardez une copie du film et revenez-y quand vous voulez.
