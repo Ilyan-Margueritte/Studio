@@ -239,7 +239,7 @@ impl Etat {
             tvc: [0.0; 3],
             guide: None,
             scene: None,
-            derriere: true,
+            derriere: false,
             fixe: None,
             retour: None,
             film: Historique::nouveau(Projet::nouveau(Format::Paysage)),
@@ -1003,8 +1003,8 @@ impl Etat {
         // Ce qui bouge ensemble ne se colle pas à soi-même.
         let autre = |id: Id| Some(id) != sauf && (sauf.is_none() || !self.est_choisi(id));
         let mut r = vec![0];
-        // Une scène qui n'est pas dans le montage n'a rien à voir avec ses clips.
-        let seule = self.page == Page::Motion && self.scene.is_some_and(|s| p.est_rangee(s));
+        // On ne se colle pas à ce qu'on ne voit pas : film caché, ou scène qui n'est pas dans le montage.
+        let seule = self.page == Page::Motion && (!self.derriere || self.scene.is_some_and(|s| p.est_rangee(s)));
         r.extend(p.clips_places().filter(|(_, c)| !seule && autre(c.id)).flat_map(|(d, c)| bouts(d, c.duree)));
         if self.page == Page::Motion {
             let (d, f) = self.limites();

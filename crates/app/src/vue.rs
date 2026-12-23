@@ -292,7 +292,8 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let vide = rangee.map_or(s.vu().duree(), |x| s.projet().bornes(x).1) == 0;
     let zone = col().key("ecran/zone").w_full().grow(1.0).min_h(0.0).center().fill(th.ecran);
     let scene_vide = s.page == Page::Motion && !s.projet().calques.iter().any(|c| Some(c.scene) == s.scene);
-    let zone = if scene_vide && vide {
+    // Sans le film derrière, une scène vide ne montrerait que du noir.
+    let zone = if scene_vide && (vide || !s.derriere) {
         zone.gap(14.0)
             .child(mot("Créez une scène animée", 24.0, 800.0, th.encre))
             .child(mot("Ajoutez un fond, un texte, une forme ou une photo avec les boutons de gauche.", 16.0, 500.0, th.attenue))
