@@ -197,6 +197,37 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.glisse = Some(Glisse { id, prise: Prise::Milieu, ecart: 0 });
         s.glisser(520.0);
     }),
+    ("apporter", |s| {
+        montage(s);
+        crate::apporter::demo(s, 2, 430);
+    }),
+    ("enchaine", |s| {
+        montage(s);
+        let id = s.projet().clips[1].id;
+        s.agir(Action::Enchainer { id, duree: 60 });
+        s.choisir(Some(id));
+    }),
+    ("vitesse", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        let id = s.projet().clips[0].id;
+        s.agir(Action::Vitesse { id, vitesse: 2.0 });
+    }),
+    ("cadrage", |s| {
+        montage(s);
+        let id = s.projet().clips[2].id;
+        s.agir(Action::ReglerClip { id, zoom: 1.6, lumiere: 1.0 });
+        s.agir(Action::ZoomerLentement { id, debut: 1.0, fin: 1.15 });
+        s.position = 760;
+        s.choisir(Some(id));
+        s.avance = true;
+    }),
+    ("apporter-son", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        s.onglet = Onglet::Sons;
+        crate::apporter::demo(s, 4, 500);
+    }),
     ("long-film", |s| {
         montage(s);
         for _ in 0..60 {

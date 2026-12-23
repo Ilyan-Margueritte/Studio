@@ -10,11 +10,13 @@ pub struct Historique {
     apres: Vec<Projet>,
     /// Réglage en cours : ses petites étapes s'annulent en une fois.
     suite: Option<(Id, &'static str)>,
+    /// Le film avant ce réglage, pour [`Historique::reprendre`].
+    base: Option<Projet>,
 }
 
 impl Historique {
     pub fn nouveau(projet: Projet) -> Self {
-        Self { projet, avant: vec![], apres: vec![], suite: None }
+        Self { projet, avant: vec![], apres: vec![], suite: None, base: None }
     }
 
     pub fn projet(&self) -> &Projet {
@@ -31,6 +33,21 @@ impl Historique {
     pub fn ajuster(&mut self, id: Id, reglage: &'static str, action: Action) -> Result<Option<Id>, Refus> {
         let continue_ = self.suite == Some((id, reglage));
         let r = self.faire(action, continue_)?;
+        self.suite = Some((id, reglage));
+        Ok(r)
+    }
+
+    /// Comme `ajuster`, en repartant du film d'avant le réglage : ce qui suit les clips ne dérive pas
+    /// pendant qu'on glisse.
+    pub fn reprendre(&mut self, id: Id, reglage: &'static str, action: Action) -> Result<Option<Id>, Refus> {
+        if self.suite != Some((id, reglage)) {
+            self.base = Some(self.projet.clone());
+        }
+        let base = self.base.as_ref().expect("posée au premier pas");
+        let mut neuf = base.clone();
+        let r = neuf.appliquer(action)?;
+        let continue_ = self.avant.last() == Some(base);
+        self.remplacer(neuf, continue_);
         self.suite = Some((id, reglage));
         Ok(r)
     }
@@ -160,5 +177,27 @@ mod tests {
         assert_eq!(h.lot(vec![titre(), titre()]).unwrap(), [Some(1), Some(2)]);
         h.annuler();
         assert!(h.projet().titres.is_empty() && !h.peut_annuler());
+    }
+
+    #[test]
+    fn glisser_un_fondu_aller_et_retour_ne_decale_rien() {
+        let mut h = Historique::nouveau(Projet::nouveau(crate::Format::Paysage));
+        for _ in 0..2 {
+            h.appliquer(Action::Importer { chemin: "v".into(), genre: crate::Genre::Video, duree: 100, a_du_son: true, bruitage: None, proportion: 0.0, calque: None }).unwrap();
+        }
+        for debut in [75, 95, 110] {
+            h.appliquer(Action::AjouterTitre { debut, texte: "t".into(), style: crate::StyleTitre::Simple }).unwrap();
+        }
+        let (avant, id) = (h.projet().clone(), h.projet().clips[1].id);
+        for duree in [0, 10, 60, 33, 5, 40] {
+            h.reprendre(id, "fondu", Action::Enchainer { id, duree }).unwrap();
+        }
+        assert_eq!(h.projet().titres.iter().map(|t| t.debut).collect::<Vec<_>>(), [75, 95, 70]);
+        h.reprendre(id, "fondu", Action::Enchainer { id, duree: 0 }).unwrap();
+        assert_eq!(*h.projet(), avant);
+        h.reprendre(id, "fondu", Action::Enchainer { id, duree: 20 }).unwrap();
+        h.finir();
+        assert!(h.annuler());
+        assert_eq!(*h.projet(), avant, "une seule annulation");
     }
 }

@@ -254,10 +254,12 @@ pub fn sous_titres(p: &Projet, dit: &[(Id, Vec<Phrase>)]) -> Vec<SousTitre> {
     for (place, c) in p.clips_places() {
         let Some((_, phrases)) = dit.iter().find(|(m, _)| *m == c.media) else { continue };
         for s in phrases.iter().flat_map(decouper) {
-            let (a, b) = (s.debut.max(c.depuis), s.fin.min(c.depuis + c.duree));
+            let (a, b) = (s.debut.max(c.depuis), s.fin.min(c.depuis + c.couvre()));
+            // Du fichier au film : un clip accéléré se lit plus vite.
+            let [a, b] = [a, b].map(|t| c.du_film(i64::from(t) - i64::from(c.depuis)).max(0) as Images);
             // Un bout de mot au bord d'une coupe ne se lirait pas.
             if b >= a + 2 * projet::DUREE_MIN {
-                v.push(SousTitre { debut: place + a - c.depuis, duree: b - a, texte: s.texte });
+                v.push(SousTitre { debut: place + a, duree: b - a, texte: s.texte });
             }
         }
     }

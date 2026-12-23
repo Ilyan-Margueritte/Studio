@@ -5,8 +5,13 @@
 
 mod action;
 mod calque;
+mod cadrer;
 mod coller;
+mod enchainer;
 mod historique;
+mod inserer;
+mod suivre;
+mod vitesse;
 mod passages;
 mod pretes;
 mod rogner;
@@ -15,7 +20,10 @@ mod scenes;
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
 pub use anim::Effet;
 pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
+pub use cadrer::ZOOMS_LENTS;
 pub use coller::Morceaux;
+pub use enchainer::Place;
+pub use vitesse::VITESSES;
 pub use historique::Historique;
 pub use passages::{Passage, Passages};
 pub use pretes::{ScenePrete, pretes};
@@ -73,7 +81,7 @@ pub struct Media {
     /// Longueur du fichier. Sans objet pour une image, qui dure autant qu'on veut.
     pub duree: Images,
     pub a_du_son: bool,
-    /// Largeur divisée par hauteur, pour une image. 0 : inconnue.
+    /// Largeur divisée par hauteur, telle qu'on la voit. 0 : inconnue (les vidéos des anciens films).
     #[serde(default)]
     pub proportion: f64,
     /// Piste où ce son a été rangé à l'import. Absent des anciens films.
@@ -82,7 +90,7 @@ pub struct Media {
 }
 
 /// Un morceau de vidéo ou une image. Les clips se suivent sans trou : leur place dans la liste
-/// donne leur place dans le film.
+/// donne leur place dans le film. Voir [`Projet::places`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
     pub id: Id,
@@ -98,6 +106,18 @@ pub struct Clip {
     /// Images pour sortir du noir au début, et y retourner à la fin.
     #[serde(default)]
     pub fondu: (Images, Images),
+    /// Images mélangées avec le clip d'avant. Vaut moins si l'un des deux est trop court.
+    #[serde(default)]
+    pub enchaine: Images,
+    /// 2 : deux fois plus vite. `duree` compte dans le film, `depuis` dans le fichier.
+    #[serde(default = "vitesse::normale")]
+    pub vitesse: f32,
+    /// Où se place l'image dans le cadre, de gauche à droite et de haut en bas, de 0 à 1.
+    #[serde(default = "cadrer::au_milieu")]
+    pub cadre: (f32, f32),
+    /// Agrandissement au début et à la fin du clip : l'image avance ou recule doucement.
+    #[serde(default = "cadrer::immobile")]
+    pub zoom_lent: (f32, f32),
 }
 
 /// Part visible, ou audible, `t` images après le début d'un morceau. Trop court : chaque fondu en prend la moitié.
@@ -148,6 +168,9 @@ pub struct Titre {
     pub entree: Option<Passage>,
     #[serde(default)]
     pub sortie: Option<Passage>,
+    /// Écrit d'après la voix d'un clip : il raccourcit et disparaît avec elle.
+    #[serde(default)]
+    pub sous_titre: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -207,6 +230,9 @@ pub struct Projet {
     pub scenes: Vec<Scene>,
     /// Pistes masquées ou muettes.
     pub coupees: Vec<Piste>,
+    /// Titres, sons et scènes gardent leur image quand les clips bougent.
+    #[serde(default = "suivre::oui")]
+    pub tout_suit: bool,
     prochain_id: Id,
 }
 
@@ -222,6 +248,7 @@ impl Projet {
             calques: vec![],
             scenes: vec![],
             coupees: vec![],
+            tout_suit: true,
             prochain_id: 1,
         }
     }
@@ -271,7 +298,7 @@ impl Projet {
         if ids.len() != total || ids.last().is_some_and(|m| *m >= self.prochain_id) {
             return Err("identifiants en double".into());
         }
-        for (id, media, depuis, duree) in (self.clips.iter().map(|c| (c.id, c.media, c.depuis, c.duree)))
+        for (id, media, depuis, duree) in (self.clips.iter().map(|c| (c.id, c.media, c.depuis, c.couvre())))
             .chain(self.musiques.iter().map(|m| (m.id, m.media, m.depuis, m.duree)))
         {
             let m = self.media(media).ok_or(format!("l'élément {id} n'a plus son fichier"))?;
@@ -283,6 +310,7 @@ impl Projet {
         }
         // Mêmes limites que les actions : une valeur folle ferait planter le dessin ou le son.
         if !self.clips.iter().all(|c| action::VOLUMES.contains(&c.volume) && action::ZOOMS.contains(&c.zoom) && action::LUMIERES.contains(&c.lumiere))
+            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX || !VITESSES.contains(&c.vitesse) || !c.bien_cadre())
             || self.clips.iter().map(|c| c.fondu).chain(self.musiques.iter().map(|m| m.fondu)).any(|(d, f)| d.max(f) > action::FONDU_MAX)
             || !self.musiques.iter().all(|m| action::VOLUMES.contains(&m.volume) && m.debut <= action::TEMPS_MAX)
         {
@@ -358,18 +386,19 @@ impl Projet {
     /// Longueur du film. Une musique plus longue que les images est coupée à la fin du film ;
     /// un titre ou un calque peut le prolonger, sur fond noir.
     pub fn duree(&self) -> Images {
-        let clips = self.clips.iter().map(|c| c.duree).sum::<Images>();
+        let clips = self.fin_des_clips();
         let titres = self.titres.iter().map(|t| t.debut + t.duree);
         titres.chain(self.calques_poses().map(|c| c.debut + c.duree)).fold(clips, Images::max)
     }
 
+    /// Là où finit la suite des clips.
+    pub fn fin_des_clips(&self) -> Images {
+        self.clips_places().last().map_or(0, |(d, c)| d + c.duree)
+    }
+
     /// Les clips avec l'image du film où chacun commence.
     pub fn clips_places(&self) -> impl Iterator<Item = (Images, &Clip)> {
-        self.clips.iter().scan(0, |debut, c| {
-            let d = *debut;
-            *debut += c.duree;
-            Some((d, c))
-        })
+        self.places().map(|p| (p.debut, p.clip))
     }
 
     /// Le clip visible à `image`, avec son début.

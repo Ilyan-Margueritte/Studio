@@ -17,7 +17,7 @@ pub fn jouer(m: Matiere, arret: &AtomicBool) -> Result<(), String> {
     match m {
         Matiere::Calcule(s) => envoyer(s.chunks(1600).map(|c| c.iter().flat_map(|x| [*x, *x]).collect()), arret),
         Matiere::Fichier(f) => {
-            let flux = media::Flux::son(&f, 0.0).map_err(|e| e.to_string())?;
+            let flux = media::Flux::son(&f, 0.0, 1.0).map_err(|e| e.to_string())?;
             let morceaux = std::iter::from_fn(|| flux.suivant());
             envoyer(morceaux.map(|m| m.as_chunks::<4>().0.iter().map(|o| f32::from_le_bytes(*o)).collect()), arret)
         }

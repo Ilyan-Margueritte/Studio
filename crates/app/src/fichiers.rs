@@ -102,7 +102,7 @@ impl Etat {
         let premier = self.projet().duree() == 0;
         let sur_motion = self.page == crate::etat::Page::Motion;
         let id = if dans_un_calque && sur_motion { self.importer_dans_la_scene(a) } else { self.agir(a) };
-        self.choisir(id);
+        self.montrer_l_arrivee(id);
         if dans_un_calque && sur_motion {
             self.suivre_la_scene();
         } else if sur_motion && id.is_some() {

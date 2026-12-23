@@ -38,6 +38,9 @@ pub enum Action {
     /// Pose une nouvelle fois un fichier déjà importé : à la fin du film pour une vidéo ou une
     /// image, à `debut` pour un son.
     Poser { media: Id, debut: Images, piste: Piste },
+    /// Pose une vidéo ou une photo déjà importée à cette image du film. Au milieu d'un clip, il est
+    /// coupé en deux.
+    Inserer { media: Id, image: Images },
     /// Remplace un fichier déplacé par `chemin`. Tout ce qui s'en sert suit.
     RetrouverMedia {
         id: Id,
@@ -66,6 +69,17 @@ pub enum Action {
     Volume { id: Id, volume: f32 },
     /// Fait venir du noir et y retourner un clip, avec son bruit. Pour un son : du silence.
     Fondre { id: Id, debut: Images, fin: Images },
+    /// Mélange ce clip avec celui d'avant pendant `duree` images. 0 : ils se suivent sans mélange.
+    /// Les deux se chevauchent : le film dure d'autant moins.
+    Enchainer { id: Id, duree: Images },
+    /// Place l'image du clip dans le cadre, de 0 à 1. Sans effet là où elle remplit tout juste le cadre.
+    CadrerClip { id: Id, x: f32, y: f32 },
+    /// Zoom lent, du début à la fin du clip : agrandissements de 1 à 1,5. Deux fois 1 l'enlève.
+    ZoomerLentement { id: Id, debut: f32, fin: f32 },
+    /// Titres, sons et scènes suivent-ils les clips ?
+    Suivre { oui: bool },
+    /// Vitesse d'un clip, de 0,25 à 4 fois. Montre la même partie du fichier : le clip raccourcit ou s'allonge.
+    Vitesse { id: Id, vitesse: f32 },
     /// Agrandissement et lumière d'un clip.
     ReglerClip { id: Id, zoom: f32, lumiere: f32 },
     /// Masque ou rend muette une piste.
@@ -189,24 +203,29 @@ fn titre_neuf(id: Id, debut: Images, duree: Images, texte: String, style: StyleT
         StyleTitre::Grand => (0.2, (0.5, 0.5), blanc, None, Animation::Rebondit),
         StyleTitre::SousTitre => (0.055, (0.5, 0.92), blanc, Some([23, 24, 28]), Animation::Aucune),
     };
-    Titre { id, debut, duree, texte, police: "Jost".into(), couleur, fond, taille, position, animation, entree: None, sortie: None }
+    Titre { id, debut, duree, texte, police: "Jost".into(), couleur, fond, taille, position, animation, entree: None, sortie: None, sous_titre: false }
 }
 
 impl Projet {
     /// Fait l'action, ou refuse sans rien changer. Rend l'identifiant de l'élément créé.
     pub fn appliquer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
-        if self.scenes.iter().all(|s| s.lien.is_none()) {
-            return self.faire(action);
+        let (lies, suit) = (self.scenes.iter().any(|s| s.lien.is_some()), self.tout_suit && self.bouge_les_clips(&action));
+        if !lies && !suit {
+            return self.changer(action);
         }
         // Une copie liée peut refuser ce que l'original accepte : on essaie à côté.
         let mut essai = self.clone();
-        let id = essai.faire(action)?;
+        let id = essai.changer(action)?;
         essai.accorder(self)?;
+        if suit {
+            essai.suivre(self);
+        }
         *self = essai;
         Ok(id)
     }
 
-    fn faire(&mut self, action: Action) -> Result<Option<Id>, Refus> {
+    /// L'action seule, sans les copies liées ni ce qui suit les clips.
+    pub(crate) fn changer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
         match action {
             Action::ChangerFormat { format } => self.format = format,
             Action::Importer { chemin, genre, duree, a_du_son, bruitage, proportion, calque } => {
@@ -230,7 +249,7 @@ impl Projet {
                 let piste = (genre == Genre::Son).then_some(son);
                 self.medias.push(Media { id: media, chemin, genre, duree, a_du_son, proportion, piste });
                 if let Some(debut) = calque {
-                    return self.faire(Action::AjouterCalque { debut, forme: Forme::Image, scene: None, media: Some(media) });
+                    return self.changer(Action::AjouterCalque { debut, forme: Forme::Image, scene: None, media: Some(media) });
                 }
                 let piste = match (genre, bruitage) {
                     (Genre::Son, Some(_)) => Piste::Sons,
@@ -240,6 +259,7 @@ impl Projet {
                 return self.poser(media, bruitage.unwrap_or(0), piste).map(Some);
             }
             Action::Poser { media, debut, piste } => return self.poser(media, debut, piste).map(Some),
+            Action::Inserer { media, image } => return self.inserer(media, image).map(Some),
             Action::RetrouverMedia { id, chemin, genre, duree, a_du_son, proportion } => {
                 let rang = self.medias.iter().position(|m| m.id == id).ok_or(INTROUVABLE)?;
                 if genre != self.medias[rang].genre {
@@ -248,7 +268,7 @@ impl Projet {
                 if duree > TEMPS_MAX || !proportion.is_finite() || proportion < 0.0 {
                     return Err(Refus("Ce fichier ne convient pas. Choisissez le fichier d'origine."));
                 }
-                let bouts = (self.clips.iter().map(|c| (c.media, c.depuis, c.duree))).chain(self.musiques.iter().map(|m| (m.media, m.depuis, m.duree)));
+                let bouts = (self.clips.iter().map(|c| (c.media, c.depuis, c.couvre()))).chain(self.musiques.iter().map(|m| (m.media, m.depuis, m.duree)));
                 if genre != Genre::Image && bouts.into_iter().any(|(m, depuis, long)| m == id && depuis + long > duree) {
                     return Err(Refus("Ce fichier est plus court que le morceau utilisé dans le film. Choisissez le fichier d'origine."));
                 }
@@ -301,21 +321,32 @@ impl Projet {
                 let fondu = clip.or_else(|| self.musiques.iter_mut().find(|m| m.id == id).map(|m| &mut m.fondu));
                 *fondu.ok_or(INTROUVABLE)? = (debut, fin);
             }
+            Action::CadrerClip { id, x, y } => self.cadrer(id, |c| c.cadre = (x, y))?,
+            Action::ZoomerLentement { id, debut, fin } => self.cadrer(id, |c| c.zoom_lent = (debut, fin))?,
+            Action::Suivre { oui } => self.tout_suit = oui,
+            Action::Vitesse { id, vitesse } => self.regler_la_vitesse(id, vitesse)?,
+            Action::Enchainer { id, duree } => self.enchainer(id, duree)?,
             Action::Couper { image, id: None } => {
-                let (debut, clip) =
-                    self.clip_a(image).ok_or(Refus("Il n'y a pas de vidéo à couper ici."))?;
-                let (id, gauche) = (clip.id, image - debut);
-                if gauche < DUREE_MIN || clip.duree - gauche < DUREE_MIN {
+                let p = self.places_a(image).next().ok_or(Refus("Il n'y a pas de vidéo à couper ici."))?;
+                if self.places_a(image).count() > 1 {
+                    return Err(Refus("Un fondu enchaîné passe ici. Placez la barre un peu plus loin pour couper."));
+                }
+                let (id, gauche) = (p.clip.id, image - p.debut);
+                // Au ras d'un fondu enchaîné, couper le raccourcirait.
+                if gauche < p.entree + DUREE_MIN || p.fin() - image < p.sortie + DUREE_MIN {
                     return Err(Refus("Placez le curseur plus loin du bord pour couper."));
                 }
                 let neuf = self.id();
                 let rang = self.clips.iter().position(|c| c.id == id).expect("trouvé juste avant");
                 let mut droite = self.clips[rang].clone();
                 droite.id = neuf;
-                droite.depuis += gauche;
+                // Le zoom lent continue d'un morceau à l'autre.
+                let zoom = droite.zoom_lent_a(gauche);
+                (droite.zoom_lent.0, self.clips[rang].zoom_lent.1) = (zoom, zoom);
+                droite.depuis = droite.depuis_decale(gauche.into());
                 droite.duree -= gauche;
                 // Chaque morceau garde le fondu de son bord.
-                droite.fondu.0 = 0;
+                (droite.fondu.0, droite.enchaine) = (0, 0);
                 (self.clips[rang].duree, self.clips[rang].fondu.1) = (gauche, 0);
                 self.clips.insert(rang + 1, droite);
                 return Ok(Some(neuf));
@@ -334,8 +365,10 @@ impl Projet {
                     .find_map(|(i, m)| (i == id).then_some(m))
                     .and_then(|m| self.media(m))
                     .ok_or(INTROUVABLE)?;
+                // Un clip accéléré montre plus d'images du fichier que du film.
+                let montre = self.clips.iter().find(|c| c.id == id).map_or(duree, |c| Clip { duree, ..c.clone() }.couvre());
                 let max = if media.genre == Genre::Image { TEMPS_MAX } else { media.duree };
-                if depuis.checked_add(duree).is_none_or(|fin| fin > max) {
+                if duree > TEMPS_MAX || depuis.checked_add(montre).is_none_or(|fin| fin > max) {
                     return Err(Refus("Le fichier d'origine n'est pas assez long."));
                 }
                 if let Some(c) = self.clips.iter_mut().find(|c| c.id == id) {
@@ -379,7 +412,7 @@ impl Projet {
             }
             Action::AjouterSousTitres { titres } => {
                 let premier = self.prochain_id;
-                let neufs: Vec<_> = (premier..).zip(titres).map(|(id, t)| titre_neuf(id, t.debut, t.duree, t.texte, StyleTitre::SousTitre)).collect();
+                let neufs: Vec<_> = (premier..).zip(titres).map(|(id, t)| Titre { sous_titre: true, ..titre_neuf(id, t.debut, t.duree, t.texte, StyleTitre::SousTitre) }).collect();
                 neufs.iter().try_for_each(verifier_titre)?;
                 self.prochain_id += neufs.len() as Id;
                 self.titres.extend(neufs);
@@ -518,7 +551,7 @@ impl Projet {
     fn dupliquer(&mut self, id: Id) -> Result<Id, Refus> {
         let neuf = self.prochain_id;
         if let Some(i) = self.clips.iter().position(|c| c.id == id) {
-            self.clips.insert(i + 1, Clip { id: neuf, ..self.clips[i].clone() });
+            self.clips.insert(i + 1, Clip { id: neuf, enchaine: 0, ..self.clips[i].clone() });
         } else if let Some(t) = self.titres.iter().find(|t| t.id == id).cloned() {
             self.titres.push(Titre { id: neuf, debut: t.debut + t.duree, ..t });
         } else if let Some(m) = self.musiques.iter().find(|m| m.id == id).cloned() {
@@ -542,7 +575,7 @@ impl Projet {
         Ok(neuf)
     }
 
-    fn poser(&mut self, media: Id, debut: Images, piste: Piste) -> Result<Id, Refus> {
+    pub(crate) fn poser(&mut self, media: Id, debut: Images, piste: Piste) -> Result<Id, Refus> {
         let m = self.media(media).ok_or(INTROUVABLE)?;
         let (genre, duree) = (m.genre, m.duree);
         if debut > TEMPS_MAX {
@@ -556,7 +589,7 @@ impl Projet {
             self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0, fondu: (0, 0) });
         } else {
             let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
-            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0) });
+            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0, vitesse: 1.0, cadre: (0.5, 0.5), zoom_lent: (1.0, 1.0) });
         }
         Ok(id)
     }

@@ -5,7 +5,7 @@ use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
 use crate::confort::VIF;
-use crate::{accueil, confort, ecoute, fichiers, ia, maintenir, motion, parametres, timeline, versions};
+use crate::{accueil, apporter, confort, ecoute, fichiers, ia, maintenir, motion, parametres, timeline, versions};
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
 use rune_kit::{Dialog, TextArea, TextInput, headless};
@@ -72,7 +72,7 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let zone = large - l - d - 8.0;
     let largeur = (zone - 24.0).min(560.0);
     let avis = confort::avis(s).map(|a| a.absolute(l + 4.0 + (zone - largeur) / 2.0, 70.0).w(largeur));
-    let page = page.child(corps).child(bas).children(avis)
+    let page = page.child(corps).child(bas).children(avis).children(apporter::fantome(s))
         .on_drop_files(|s: &mut Etat, f: &[PathBuf], _| s.importer(f));
     let mut dessus = vec![];
     fenetre(s, &mut dessus);
@@ -234,10 +234,11 @@ fn medias(s: &Etat) -> El {
             .child(mot(duree, 13.0, 500.0, th.attenue));
         let aide = format!("Remettre {} à la fin du film", nom(&m.chemin));
         let tuile = appuyable(e, &format!("media/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Video));
-        grille = grille.child(col().w(L).gap(4.0).child(tuile).children(fichiers::boutons(s, m, L)));
+        let ici = (!s.absent(m)).then(|| apporter::bouton_ici(s, id, L));
+        grille = grille.child(col().w(L).gap(4.0).child(apporter::attrapable(tuile, id)).children(ici).children(fichiers::boutons(s, m, L)));
     }
     c = c.child(grille);
-    c.child(mot("Cliquez sur un fichier pour le remettre à la fin du film.", 14.0, 500.0, th.attenue).wrap())
+    c.child(mot("« Poser ici » le met à la barre de lecture. Vous pouvez aussi le glisser dans la timeline. Un clic sur l'image le met à la fin.", 14.0, 500.0, th.attenue).wrap())
         .child(crate::scenes::dans_medias(s))
 }
 
@@ -275,7 +276,7 @@ fn sons(s: &Etat) -> El {
             .child(mot(if s.absent(m) { "Introuvable".into() } else { temps(m.duree, false) }, 13.0, 500.0, th.attenue));
         let aide = format!("Poser {} à la tête de lecture", nom(&m.chemin));
         let poser = appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id)));
-        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(poser))
+        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(apporter::attrapable(poser, id)))
             .children(fichiers::boutons(s, m, 118.0));
     }
     c
@@ -306,6 +307,7 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     } else {
         zone.child(el().key("ecran").w_full().h_full().role("img").label("Image du film").pixels_fit(&s.image, SurfaceFit::Fit))
             .children((s.page == Page::Motion).then(|| motion::prises(s, cx)))
+            .children(crate::cadrer::prise(s))
     };
     let format = |f: Format, titre: &'static str, aide: &'static str| {
         bouton(titre, None, titre).aide(aide).fort_si(s.projet().format == f)
@@ -334,19 +336,25 @@ fn reglages(s: &Etat) -> El {
     let c = col().w_full().padding(12.0).gap(16.0);
     let c = if let Some(t) = s.titre_choisi() {
         reglages_titre(s, t, c)
-    } else if let Some(x) = p.clips.iter().find(|x| Some(x.id) == s.choix) {
+    } else if let Some(lieu) = s.choix.and_then(|id| p.place_du_clip(id)) {
+        let x = lieu.clip;
         let (id, zoom, lumiere) = (x.id, x.zoom, x.lumiere);
         let m = p.media(x.media);
         let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, x.media));
         let c = if m.is_some_and(|m| m.a_du_son) { c.child(volume(s, id, x.volume)) } else { c };
+        let c = c.children(m.filter(|m| m.genre != Genre::Image).map(|_| crate::vitesse::reglage(s, x)));
         c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, unite: Unite::Pourcent, repos: Some(1.0) }
             .el(th, s.dedans(), move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
+            .child(crate::cadrer::reglage(s, x))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
                 .el(th, s.dedans(), move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
-            .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"]))
+            .children(crate::enchainer::reglage(s, &lieu))
+            // Du côté d'un fondu enchaîné, pas de noir.
+            .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"], [lieu.entree == 0, lieu.sortie == 0]))
+            .child(crate::cadrer::avance(s, x))
     } else if let Some(m) = p.musiques.iter().find(|m| Some(m.id) == s.choix) {
         c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, m.media)).child(volume(s, m.id, m.volume))
-            .child(fondus(s, m.id, m.fondu, ["Monte doucement", "Baisse doucement"]))
+            .child(fondus(s, m.id, m.fondu, ["Monte doucement", "Baisse doucement"], [true; 2]))
     } else if let Some(x) = p.scenes.iter().find(|x| Some(x.id) == s.choix) {
         let id = x.id;
         let nombre = p.calques.iter().filter(|c| c.scene == id).count();
@@ -383,7 +391,7 @@ fn volume(s: &Etat, id: projet::Id, valeur: f32) -> El {
         .el(th, s.dedans(), move |s: &mut Etat, volume, fini| s.regler(id, "volume", Action::Volume { id, volume }, fini))
 }
 
-fn fondus(s: &Etat, id: projet::Id, (debut, fin): (projet::Images, projet::Images), noms: [&'static str; 2]) -> El {
+fn fondus(s: &Etat, id: projet::Id, (debut, fin): (projet::Images, projet::Images), noms: [&'static str; 2], montres: [bool; 2]) -> El {
     let th = &s.theme;
     let un = |cle, nom, valeur: projet::Images, au_debut: bool| {
         Curseur { cle, nom, valeur: valeur as f32 / 30.0, min: 0.0, max: 5.0, unite: Unite::Secondes, repos: Some(0.0) }
@@ -393,7 +401,9 @@ fn fondus(s: &Etat, id: projet::Id, (debut, fin): (projet::Images, projet::Image
                 s.regler(id, nom, Action::Fondre { id, debut, fin }, fini);
             })
     };
-    col().w_full().gap(16.0).child(un("reglage/fondu-debut", noms[0], debut, true)).child(un("reglage/fondu-fin", noms[1], fin, false))
+    col().w_full().gap(16.0)
+        .children(montres[0].then(|| un("reglage/fondu-debut", noms[0], debut, true)))
+        .children(montres[1].then(|| un("reglage/fondu-fin", noms[1], fin, false)))
 }
 
 pub fn bloc(th: &Theme, nom: &'static str, contenu: El) -> El {

@@ -76,7 +76,7 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene scenes scenes-clair scenes-seules scenes-pretes scenes-pretes-clair scene-a-poser fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-zoom montage-zoom motion-zoom insertion long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres versions renommer annonce annonce-accueil; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene jeter-groupe scenes scenes-clair scenes-seules scenes-pretes scenes-pretes-clair scene-a-poser fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-zoom montage-zoom motion-zoom insertion apporter apporter-son enchaine vitesse cadrage long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres versions renommer annonce annonce-accueil; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           for s in effets-1 effets-2 effets-texte effets-titres continus formes pretes-large pretes-haut pretes-haut-2; do
@@ -390,10 +390,14 @@ jobs:
             "== $nom"; Get-Content "mesures/$nom.json", "mesures/$nom.log" -ErrorAction Continue
           }
           Mesurer 'lecture' @{} 'exemple-1.mp4 exemple-2.mp4'
+          # Dix secondes à deux vidéos à la fois.
+          Mesurer 'enchaine' @{} 'exemple-1.mp4 exemple-2.mp4 --fondu 300'
           # Juste après l'import, la copie légère se fait pendant la lecture. La fois d'après, elle sert.
           Mesurer 'telephone-importe' @{} 'exemple-telephone.mp4'
           Get-ChildItem "$env:LOCALAPPDATA/Studio/copies" -ErrorAction Continue | Format-Table Name, Length
           Mesurer 'telephone-copie' @{} 'exemple-telephone.mp4'
+          # Quarante secondes de téléphone en dix, sur sa copie légère.
+          Mesurer 'vitesse-4' @{} 'exemple-telephone.mp4 --vitesse 4'
           & paquet/Studio/studio-cli.exe copie exemple-telephone.mp4 copie-telephone.mp4
           if (Get-Process ffmpeg -ErrorAction SilentlyContinue) { throw 'ffmpeg laissé derrière' }
       - uses: actions/upload-artifact@v4

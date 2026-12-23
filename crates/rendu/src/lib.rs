@@ -103,14 +103,9 @@ impl Moteur {
         self.photos.clear();
     }
 
-    /// Finit l'image `n` du film : `image` contient déjà la vidéo, opaque, en
+    /// Finit l'image `n` du film : `image` contient déjà la vidéo, éclairée et opaque, en
     /// `largeur * hauteur * 4` octets.
     pub fn dessiner(&mut self, projet: &Projet, n: Images, image: &mut [u8]) {
-        if projet.active(Piste::Video)
-            && let Some((debut, c)) = projet.clip_a(n)
-        {
-            eclairer(image, c.lumiere * projet::fondu(n - debut, c.duree, c.fondu));
-        }
         let titres = || projet.titres_a(n).filter(|_| projet.active(Piste::Titres));
         if titres().next().is_none() && projet.calques_a(n).next().is_none() {
             return;
@@ -454,7 +449,8 @@ fn pousser(m: Mouvement, [gauche, haut, droite, bas]: [f64; 4]) -> (f64, f64) {
     (m.dx + chemin(m.hors.0, gauche, droite), m.dy + chemin(m.hors.1, haut, bas))
 }
 
-fn eclairer(image: &mut [u8], lumiere: f32) {
+/// Change la lumière d'une image. 0 : noir.
+pub fn eclairer(image: &mut [u8], lumiere: f32) {
     if lumiere == 1.0 {
         return;
     }
@@ -463,6 +459,44 @@ fn eclairer(image: &mut [u8], lumiere: f32) {
         for v in &mut p[..3] {
             *v = table[usize::from(*v)];
         }
+    }
+}
+
+/// Agrandit une image depuis son centre, par fractions de pixel : un zoom lent avance sans à-coups.
+pub fn agrandir(image: &[u8], largeur: usize, facteur: f32) -> Vec<u8> {
+    let hauteur = image.len() / 4 / largeur;
+    // Pixel d'avant, pixel d'après, et part de celui d'après sur 256.
+    let points = |n: usize| -> Vec<(usize, usize, u32)> {
+        (0..n).map(|i| {
+            let milieu = n as f32 / 2.0;
+            let x = (milieu + (i as f32 + 0.5 - milieu) / facteur - 0.5).clamp(0.0, (n - 1) as f32);
+            (x as usize, (x as usize + 1).min(n - 1), (x.fract() * 256.0) as u32)
+        }).collect()
+    };
+    let (colonnes, pas) = (points(largeur), largeur * 4);
+    let mut sortie = vec![0; image.len()];
+    let mut ligne = vec![0_u16; pas];
+    for (cible, (a, b, part)) in sortie.chunks_exact_mut(pas).zip(points(hauteur)) {
+        let part = part as u16;
+        for ((l, a), b) in ligne.iter_mut().zip(&image[a * pas..][..pas]).zip(&image[b * pas..][..pas]) {
+            *l = u16::from(*a) * (256 - part) + u16::from(*b) * part;
+        }
+        let (ligne, _) = ligne.as_chunks::<4>();
+        for (p, (a, b, part)) in cible.as_chunks_mut::<4>().0.iter_mut().zip(&colonnes) {
+            let (a, b) = (ligne[*a], ligne[*b]);
+            for i in 0..4 {
+                p[i] = ((u32::from(a[i]) * (256 - part) + u32::from(b[i]) * part + 32768) >> 16) as u8;
+            }
+        }
+    }
+    sortie
+}
+
+/// Fait apparaître `dessus` sur `image`, de 0 (rien) à 1 (entièrement).
+pub fn meler(image: &mut [u8], dessus: &[u8], part: f32) {
+    let k = (part.clamp(0.0, 1.0) * 256.0).round() as u16;
+    for (a, b) in image.iter_mut().zip(dessus) {
+        *a = ((u16::from(*a) * (256 - k) + u16::from(*b) * k + 128) >> 8) as u8;
     }
 }
 
@@ -517,16 +551,40 @@ mod tests {
     }
 
     #[test]
-    fn bandeau_lumiere_et_piste_masquee() {
+    fn bandeau_et_piste_masquee() {
         let mut p = film(StyleTitre::Bandeau);
         let jaunes = |i: &[u8]| i.chunks_exact(4).filter(|p| p[0] > 240 && p[1] > 190 && p[2] < 30).count();
         assert!(jaunes(&dessine(&p, 60)) > 500);
-        let id = p.clips[0].id;
-        p.appliquer(Action::ReglerClip { id, zoom: 1.0, lumiere: 1.5 }).unwrap();
         p.appliquer(Action::CouperPiste { piste: Piste::Titres, coupee: true }).unwrap();
-        assert_eq!(dessine(&p, 60), [15, 30, 45, 255].repeat(L * H));
-        p.appliquer(Action::Fondre { id, debut: 30, fin: 0 }).unwrap();
-        assert_eq!(dessine(&p, 0), [0, 0, 0, 255].repeat(L * H), "part du noir");
+        assert_eq!(dessine(&p, 60), [10, 20, 30, 255].repeat(L * H));
+    }
+
+    #[test]
+    fn agrandir_part_du_centre() {
+        let image: Vec<u8> = (0..L * H).flat_map(|i| [if (i % L).abs_diff(L / 2) < 40 { 255 } else { 0 }, (i / L) as u8, 7, 255]).collect();
+        assert_eq!(agrandir(&image, L, 1.0), image);
+        let g = agrandir(&image, L, 1.5);
+        let rouges = |i: &[u8]| i[..L * 4].chunks_exact(4).filter(|p| p[0] > 127).count();
+        assert!((rouges(&g) as f32 / rouges(&image) as f32 - 1.5).abs() < 0.03, "{} {}", rouges(&g), rouges(&image));
+        assert!(g.chunks_exact(4).all(|p| p[2] == 7 && p[3] == 255), "les aplats ne changent pas");
+        let milieu = |i: &[u8]| i[(H / 2 * L + L / 2) * 4 + 1];
+        assert!(milieu(&g).abs_diff(milieu(&image)) <= 1);
+    }
+
+    #[test]
+    fn la_lumiere_et_le_melange_de_deux_images() {
+        let mut a = [10, 20, 30, 255].repeat(20);
+        eclairer(&mut a, 1.5);
+        assert_eq!(a, [15, 30, 45, 255].repeat(20));
+        let avant = a.clone();
+        meler(&mut a, &[255, 0, 45, 255].repeat(20), 0.0);
+        assert_eq!(a, avant);
+        meler(&mut a, &[255, 0, 45, 255].repeat(20), 0.5);
+        assert_eq!(a, [135, 15, 45, 255].repeat(20));
+        meler(&mut a, &[255, 0, 45, 255].repeat(20), 1.0);
+        assert_eq!(a, [255, 0, 45, 255].repeat(20));
+        eclairer(&mut a, 0.0);
+        assert_eq!(a, [0, 0, 0, 255].repeat(20));
     }
 
     #[test]
