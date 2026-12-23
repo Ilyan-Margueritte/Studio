@@ -48,8 +48,13 @@ for ligne in commandes:
 
 # Les autres actions citées dans le texte.
 clip = film()["clips"][0]["id"]
-for a in re.findall(r'`(\{"action":"(?:rogner|deplacer_clip|volume|fondre)".*?\})`', texte):
+for a in re.findall(r'`(\{"action":"(?:rogner|deplacer_clip|volume|fondre|filtrer)".*?\})`', texte):
     cli("faire", "Film 1", json.dumps({**json.loads(a), "id": clip}))
+element = json.loads(re.search(r'`(\{"action":"ajouter_element".*?\}\})`', texte)[1])
+element = int(cli("faire", "Film 1", json.dumps(element)))
+f = film()
+assert f["clips"][0]["filtre"]["style"] == "chaud" and f["scenes"][-1]["id"] == element and f["scenes"][-1]["element"], f
+cli("faire", "Film 1", json.dumps({"action": "supprimer", "id": element}))
 f = film()
 f["calques"][0]["couleur"] = [249, 200, 14]
 cli("faire", "Film 1", json.dumps({"action": "modifier_calque", "calque": f["calques"][0]}))
@@ -98,6 +103,8 @@ def noms(ligne):
     return re.findall(r"`([a-z_]+)`", ligne)
 formes = noms(next(l for l in texte.splitlines() if "contient des **calques**" in l).split("**calques**")[1])
 assert len(formes) == 14, formes
+formes += noms(next(l for l in texte.splitlines() if l.startswith("Neuf autocollants")).split("`couleur`")[0])
+assert len(formes) == 23, formes
 for f in formes:
     if f != "image":
         cli("faire", "Annonce", json.dumps({"action": "ajouter_calque", "debut": 0, "forme": f, "scene": 1}))

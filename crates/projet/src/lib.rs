@@ -7,7 +7,9 @@ mod action;
 mod calque;
 mod cadrer;
 mod coller;
+mod elements;
 mod enchainer;
+mod filtre;
 mod historique;
 mod inserer;
 mod suivre;
@@ -22,7 +24,8 @@ pub use anim::Effet;
 pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
 pub use cadrer::ZOOMS_LENTS;
 pub use coller::Morceaux;
-pub use enchainer::Place;
+pub use enchainer::{Place, Transition};
+pub use filtre::{Filtre, StyleFiltre};
 pub use vitesse::VITESSES;
 pub use historique::Historique;
 pub use passages::{Passage, Passages};
@@ -36,7 +39,8 @@ use std::path::PathBuf;
 pub const IMAGES_PAR_SECONDE: u32 = 30;
 /// À augmenter quand le fichier change de forme, avec une conversion dans [`Projet::lire`].
 /// 2 : les calques de la page Motion. 3 : les calques rangés en scènes, leurs effets, les photos.
-pub const VERSION: u32 = 4;
+/// 5 : les éléments, les transitions et les filtres.
+pub const VERSION: u32 = 5;
 
 /// Un temps ou une durée, en images.
 pub type Images = u32;
@@ -109,6 +113,9 @@ pub struct Clip {
     /// Images mélangées avec le clip d'avant. Vaut moins si l'un des deux est trop court.
     #[serde(default)]
     pub enchaine: Images,
+    /// Comment ce clip remplace celui d'avant pendant ce temps. Sans objet quand `enchaine` vaut 0.
+    #[serde(default)]
+    pub transition: Transition,
     /// 2 : deux fois plus vite. `duree` compte dans le film, `depuis` dans le fichier.
     #[serde(default = "vitesse::normale")]
     pub vitesse: f32,
@@ -118,6 +125,8 @@ pub struct Clip {
     /// Agrandissement au début et à la fin du clip : l'image avance ou recule doucement.
     #[serde(default = "cadrer::immobile")]
     pub zoom_lent: (f32, f32),
+    #[serde(default)]
+    pub filtre: Option<Filtre>,
 }
 
 /// Part visible, ou audible, `t` images après le début d'un morceau. Trop court : chaque fondu en prend la moitié.
@@ -218,6 +227,9 @@ pub struct Scene {
     /// Seulement dans Médias : elle ne se voit pas dans le film.
     #[serde(default)]
     pub rangee: bool,
+    /// Une forme ou un autocollant posé d'un geste dans le montage. Voir [`Projet::element`].
+    #[serde(default)]
+    pub element: bool,
 }
 
 /// Longueur montrée pour une scène encore vide.
@@ -318,7 +330,7 @@ impl Projet {
         }
         // Mêmes limites que les actions : une valeur folle ferait planter le dessin ou le son.
         if !self.clips.iter().all(|c| action::VOLUMES.contains(&c.volume) && action::ZOOMS.contains(&c.zoom) && action::LUMIERES.contains(&c.lumiere))
-            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX || !VITESSES.contains(&c.vitesse) || !c.bien_cadre())
+            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX || !VITESSES.contains(&c.vitesse) || !c.bien_cadre() || c.filtre.is_some_and(|f| !f.correct()))
             || self.clips.iter().map(|c| c.fondu).chain(self.musiques.iter().map(|m| m.fondu)).any(|(d, f)| d.max(f) > action::FONDU_MAX)
             || !self.musiques.iter().all(|m| action::VOLUMES.contains(&m.volume) && m.debut <= action::TEMPS_MAX)
         {
@@ -375,9 +387,9 @@ impl Projet {
         (debut, siens().map(|c| c.debut + c.duree).max().map_or(SCENE_VIDE, |fin| fin - debut))
     }
 
-    /// La scène visible à `image`. La dernière créée passe devant.
+    /// La scène visible à `image`. La dernière créée passe devant ; un élément n'en est pas une.
     pub fn scene_a(&self, image: Images) -> Option<Id> {
-        self.scenes.iter().rev().filter(|s| !s.rangee).map(|s| s.id).find(|s| {
+        self.scenes.iter().rev().filter(|s| !s.rangee && self.element(s.id).is_none()).map(|s| s.id).find(|s| {
             let (d, l) = self.bornes(*s);
             (d..d + l).contains(&image)
         })

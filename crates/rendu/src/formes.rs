@@ -29,7 +29,6 @@ pub fn trace(forme: Forme, a: f64, b: f64, bord: (f64, f64), finesse: f64) -> Op
     };
     let rectangle = |x: f64, y: f64| polygone(&[(-x, -y), (x, -y), (x, y), (-x, y)]);
     Some(match forme {
-        Forme::Texte | Forme::Image | Forme::Fond | Forme::Carre | Forme::Trait => return None,
         Forme::Rond => rond(a, b),
         Forme::Anneau => percer(rond(a, b), &rond),
         Forme::Cadre => percer(rectangle(a, b), &rectangle),
@@ -78,6 +77,8 @@ pub fn trace(forme: Forme, a: f64, b: f64, bord: (f64, f64), finesse: f64) -> Op
             p.close_path();
             p
         }
+        // Un rectangle, ou un dessin fait ailleurs : photo, texte, autocollant.
+        _ => return None,
     })
 }
 

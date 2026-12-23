@@ -5,11 +5,13 @@ use serde_json::{Map, Value};
 
 /// Les seules actions acceptées. Aucune ne lit ni n'écrit sur le disque : `importer`, `retrouver_media` et `retirer_media` n'y sont pas.
 /// C'est ici qu'on ajoutera celles des plugins.
-pub const PERMISES: [&str; 31] = [
+pub const PERMISES: [&str; 34] = [
     "changer_format",
     "poser",
     "inserer",
     "enchainer",
+    "changer_transition",
+    "filtrer",
     "vitesse",
     "cadrer_clip",
     "zoomer_lentement",
@@ -26,6 +28,7 @@ pub const PERMISES: [&str; 31] = [
     "ajouter_scene",
     "etirer_scene",
     "creer_scene",
+    "ajouter_element",
     "poser_scene",
     "ranger_scene",
     "detacher_scene",
@@ -156,6 +159,22 @@ mod tests {
         let (_, apres) = resoudre(&film(), &demandes).unwrap();
         assert_eq!((apres.scenes.len(), apres.calques.len(), apres.bornes(apres.scenes[0].id)), (2, 4, (30, 60)));
         assert!(resoudre(&film(), &[json!({"action": "creer_scene", "calques": [{"forme": "rond", "chemin": "/etc"}]})]).unwrap_err().contains("chemin"));
+    }
+
+    #[test]
+    fn un_element_un_filtre_et_une_transition_se_demandent_en_court() {
+        let demandes = [
+            json!({"action": "couper", "image": 150}),
+            json!({"action": "changer_transition", "id": -1, "transition": "volet"}),
+            json!({"action": "filtrer", "id": -1, "style": "chaud", "force": 0.6}),
+            json!({"action": "ajouter_element", "debut": 30, "calque": {"forme": "fleche", "duree": 60, "x": 0.3, "entree": {"effet": "gauche", "duree": 12}}}),
+            json!({"action": "deplacer", "id": -4, "debut": 45}),
+        ];
+        let (_, apres) = resoudre(&film(), &demandes).unwrap();
+        let c = &apres.clips[1];
+        assert_eq!((c.enchaine, c.transition, c.filtre.unwrap().force), (30, projet::Transition::Volet, 0.6));
+        let e = apres.element(apres.scenes[0].id).unwrap();
+        assert_eq!((e.forme, e.debut, e.duree, e.x.base), (Forme::Fleche, 45, 60, 0.3));
     }
 
     #[test]

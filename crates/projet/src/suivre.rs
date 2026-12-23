@@ -42,7 +42,7 @@ impl Projet {
     pub(crate) fn bouge_les_clips(&self, a: &Action) -> bool {
         match a {
             Action::Supprimer { id } | Action::Rogner { id, .. } | Action::Dupliquer { id } => self.clips.iter().any(|c| c.id == *id),
-            Action::DeplacerClip { .. } | Action::Vitesse { .. } | Action::Enchainer { .. } => true,
+            Action::DeplacerClip { .. } | Action::Vitesse { .. } | Action::Enchainer { .. } | Action::ChangerTransition { .. } => true,
             Action::Coller { morceaux, .. } => !morceaux.clips.is_empty(),
             _ => false,
         }

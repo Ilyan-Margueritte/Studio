@@ -94,7 +94,7 @@ impl Projet {
         for (_, id, cle) in neuves {
             let jumelle = self.scenes.iter().find(|s| s.cle() == cle);
             let i = p.scenes.iter().position(|s| s.id == id).expect("ajoutée juste au-dessus");
-            if jumelle.is_some_and(|s| s.nom == p.scenes[i].nom && self.contenu(s.id) == p.contenu(id)) {
+            if p.element(id).is_none() && jumelle.is_some_and(|s| s.nom == p.scenes[i].nom && self.contenu(s.id) == p.contenu(id)) {
                 p.scenes[i].lien = Some(cle);
             }
         }

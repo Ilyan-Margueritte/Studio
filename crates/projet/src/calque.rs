@@ -30,9 +30,21 @@ pub enum Forme {
     /// Bulle de dialogue, la pointe en bas à gauche.
     Bulle,
     Hexagone,
+    // Les autocollants : animés tout seuls, en plusieurs couleurs autour de celle du calque.
+    Sourire,
+    Feu,
+    Eclair,
+    Soleil,
+    Couronne,
+    Cloche,
+    Coche,
+    Croix,
+    Etincelles,
 }
 
 impl Forme {
+    pub const AUTOCOLLANTS: [Self; 9] = [Self::Sourire, Self::Feu, Self::Eclair, Self::Soleil, Self::Couronne, Self::Cloche, Self::Coche, Self::Croix, Self::Etincelles];
+
     /// Épaisseur normale du bord, en part de la hauteur, pour les formes qui en ont un.
     pub fn epaisseur(self) -> Option<f64> {
         match self {
@@ -189,6 +201,11 @@ impl Calque {
             Forme::Coeur => ("", [242, 84, 45], 0.4),
             Forme::Bulle => ("", [255, 255, 255], 0.4),
             Forme::Hexagone => ("", [75, 123, 255], 0.4),
+            Forme::Sourire | Forme::Eclair | Forme::Couronne | Forme::Etincelles => ("", [249, 200, 14], 0.4),
+            Forme::Feu | Forme::Cloche => ("", [242, 84, 45], 0.4),
+            Forme::Soleil => ("", [255, 150, 30], 0.4),
+            Forme::Coche => ("", [24, 168, 119], 0.4),
+            Forme::Croix => ("", [224, 16, 47], 0.4),
         };
         Self {
             id,

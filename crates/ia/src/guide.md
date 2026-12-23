@@ -20,7 +20,7 @@ Tout est en images entières : 30 images = 1 seconde. `duree` est la durée du f
 - `clips` : la piste vidéo. Les clips se suivent sans trou. `debut` est leur place dans le film, `depuis` et `duree` la partie montrée du fichier. Avec une `vitesse`, `duree` reste en images du film et `depuis` en images du fichier.
 - `titres`, `musiques` (sons compris), `scenes` et leurs `calques` ont leur propre `debut`.
 - Une scène `seulement_dans_medias` ne se voit pas dans le film : pose-la avec `poser_scene`. Des scènes qui ont le même nombre `copies` sont liées : changer l'une change les autres.
-- `enchaine` d'un clip : images mélangées avec le clip d'avant. Les deux se chevauchent, le film dure d'autant moins.
+- `enchaine` d'un clip : images mélangées avec le clip d'avant, à la façon de `transition`. Les deux se chevauchent, le film dure d'autant moins.
 - Un réglage absent d'un élément a sa valeur habituelle.
 
 Deux textes ne se superposent jamais : avant d'en poser un, regarde les `titres` et les calques déjà là au même moment, et décale ou remplace ce qui gêne.
@@ -41,6 +41,8 @@ Supprimer, raccourcir, déplacer ou accélérer un clip change la place des clip
 {"action":"volume","id":2,"volume":0.5} — de 0 à 2
 {"action":"fondre","id":2,"debut":15,"fin":30}
 {"action":"enchainer","id":2,"duree":30} — fondu enchaîné entre le clip 2 et celui d'avant ; le film raccourcit d'autant. 0 l'enlève
+{"action":"changer_transition","id":2,"transition":"volet"} — comment le clip 2 remplace celui d'avant : "fondu", "glisse", "monte", "volet", "rond", "zoom", "noir", "blanc". Dure une seconde ; `enchainer` règle ensuite sa durée. Une seule sorte de transition par film, et pas à chaque coupe
+{"action":"filtrer","id":2,"style":"chaud","force":0.7} — couleurs d'un clip : "chaud", "froid", "noir_et_blanc", "ancien", "vif", "doux", "contraste", "nuit" ; force de 0 à 1 ; sans "style", l'enlève. Même filtre sur tous les clips d'un même moment
 {"action":"vitesse","id":2,"vitesse":2.0} — de 0.25 à 4, pour une vidéo ; le clip raccourcit ou s'allonge, la voix garde sa hauteur
 {"action":"regler_clip","id":2,"zoom":1.0,"lumiere":1.0} — zoom de 0.3 à 3, lumière de 0.4 à 1.7
 {"action":"cadrer_clip","id":2,"x":0.5,"y":0.2} — la partie gardée d'une image plus grande que le cadre : 0 montre la gauche ou le haut, 1 la droite ou le bas
@@ -51,6 +53,7 @@ Supprimer, raccourcir, déplacer ou accélérer un clip change la place des clip
 {"action":"ajouter_scene","debut":0}
 {"action":"etirer_scene","id":-1,"duree":90}
 {"action":"creer_scene","nom":"Intro","debut":0,"calques":[{"forme":"fond","duree":90},{"forme":"texte","texte":"Bonjour","debut":6,"duree":84,"taille":0.2}]} — toute la scène d'un coup ; les calques comptent depuis son début ; écris toujours `debut`, sinon elle attend dans Médias et la personne ne voit rien
+{"action":"ajouter_element","debut":60,"calque":{"forme":"fleche","duree":60,"x":0.3,"y":0.4,"taille":0.2,"rotation":20,"entree":{"effet":"gauche","duree":12}}} — une seule forme posée sur la vidéo, pour montrer ou souligner : flèche, rond, cadre, ou un autocollant animé : "sourire", "feu", "eclair", "soleil", "couronne", "cloche", "coche", "croix", "etincelles". Surligner : `carre` avec `taille` 0.12, `largeur` 5, `opacite` 0.45 et l'entrée `deroule`. Crée une scène d'un seul calque ; -1 la désigne pour `deplacer` et `etirer_scene`
 {"action":"poser_scene","id":3,"debut":300} — la même scène une fois de plus, liée
 {"action":"ranger_scene","id":3} — l'enlève du film, la garde dans Médias
 {"action":"detacher_scene","id":3} — ne change plus avec ses copies

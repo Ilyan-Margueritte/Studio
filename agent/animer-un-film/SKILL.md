@@ -7,6 +7,7 @@ description: Créer une vidéo animée (motion design) dans Studio avec studio-c
 
 Lis d'abord les règles de `monter-un-film` : mêmes commandes, 30 images = 1 seconde.
 Un film Motion est une suite de **scènes**. Une scène contient des **calques** : `texte`, `image`, `fond`, `rond`, `carre`, `triangle`, `etoile`, `fleche`, `trait`, `anneau`, `cadre`, `coeur`, `bulle` (de dialogue), `hexagone`. Le dernier ajouté est au-dessus.
+Neuf autocollants, qui bougent tout seuls, s'utilisent comme une forme : `sourire`, `feu`, `eclair`, `soleil`, `couronne`, `cloche`, `coche`, `croix`, `etincelles`. `couleur` change leur couleur principale. Un ou deux par film.
 Dans le montage, chaque scène est un bloc de la piste Motion : la déplacer déplace tous ses calques. Pas de vidéo dans un calque : elle va dans le montage, sous les scènes.
 
 Une scène peut aussi attendre dans Médias et se poser plusieurs fois. `creer_scene` la fait d'un coup ; un calque y dit seulement ce qui change d'un calque neuf, et son `debut` compte depuis le début de la scène :

@@ -35,6 +35,10 @@ impl Calque {
     }
 }
 
+pub(crate) fn lire_calque<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Calque, D::Error> {
+    Calque::lire_court(Value::deserialize(d)?).map_err(serde::de::Error::custom)
+}
+
 pub(crate) fn lire_calques<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Calque>, D::Error> {
     let courts = Vec::<Value>::deserialize(d)?;
     if courts.len() > CALQUES_MAX {
@@ -48,7 +52,7 @@ pub const CALQUES_MAX: usize = 60;
 
 impl Scene {
     pub(crate) fn neuve(id: Id, debut: Images) -> Self {
-        Self { id, nom: String::new(), debut, lien: None, rangee: false }
+        Self { id, nom: String::new(), debut, lien: None, rangee: false, element: false }
     }
 
     /// Les scènes qui ont la même clé sont des copies liées.
@@ -81,7 +85,7 @@ impl Projet {
     /// Ce que montre Médias : une scène par groupe de copies, dans l'ordre d'arrivée.
     pub fn scenes_de_medias(&self) -> Vec<&Scene> {
         let mut v: Vec<&Scene> = vec![];
-        for s in &self.scenes {
+        for s in self.scenes.iter().filter(|s| self.element(s.id).is_none()) {
             if v.iter().all(|x| x.cle() != s.cle()) {
                 v.push(s);
             }
@@ -162,7 +166,8 @@ impl Projet {
         if self.scenes[i].rangee {
             return Err(Refus("Cette scène est déjà seulement dans Médias."));
         }
-        if self.copies(id).count() > 1 {
+        // Un élément n'est pas dans Médias : l'enlever du montage le supprime.
+        if self.copies(id).count() > 1 || self.element(id).is_some() {
             self.scenes.remove(i);
             self.calques.retain(|c| c.scene != id);
             return Ok(());

@@ -4,6 +4,35 @@
 use super::*;
 use crate::action::{FONDU_MAX, INTROUVABLE};
 
+/// Comment un clip remplace celui d'avant, pendant qu'ils se chevauchent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Transition {
+    /// Le fondu enchaîné.
+    #[default]
+    Fondu,
+    /// Il pousse l'autre vers la gauche.
+    Glisse,
+    /// Il pousse l'autre vers le haut.
+    Monte,
+    /// Il se découvre de gauche à droite.
+    Volet,
+    /// Il s'ouvre en rond depuis le centre.
+    Rond,
+    /// L'autre avance vers nous et s'efface.
+    Zoom,
+    /// Par le noir, ou par un éclat blanc.
+    Noir,
+    Blanc,
+}
+
+impl Transition {
+    pub const TOUTES: [Self; 8] = [Self::Fondu, Self::Glisse, Self::Monte, Self::Volet, Self::Rond, Self::Zoom, Self::Noir, Self::Blanc];
+}
+
+/// Durée d'une transition posée d'un geste.
+const DUREE_NEUVE: Images = IMAGES_PAR_SECONDE;
+
 /// Un clip à sa place dans le film.
 #[derive(Clone, Copy, Debug)]
 pub struct Place<'a> {
@@ -91,7 +120,22 @@ impl Projet {
         if duree > 0 && self.enchaine_max(id) == 0 {
             return Err(Refus("Ces deux clips sont trop courts pour un fondu enchaîné."));
         }
+        // Une ancienne transition enlevée ne revient pas avec un nouveau fondu.
+        if self.clips[rang].enchaine == 0 {
+            self.clips[rang].transition = Transition::default();
+        }
         self.clips[rang].enchaine = duree;
+        Ok(())
+    }
+
+    /// Choisit la transition avec le clip d'avant, et la pose s'il n'y en a pas encore.
+    pub(crate) fn changer_transition(&mut self, id: Id, transition: Transition) -> Result<(), Refus> {
+        let clip = self.clips.iter().find(|c| c.id == id).ok_or(INTROUVABLE)?;
+        if clip.enchaine == 0 {
+            // Zéro serait accepté comme « aucune » : il faut un vrai refus.
+            self.enchainer(id, self.enchaine_max(id).clamp(1, DUREE_NEUVE))?;
+        }
+        self.clips.iter_mut().filter(|c| c.id == id).for_each(|c| c.transition = transition);
         Ok(())
     }
 }
@@ -112,6 +156,26 @@ mod tests {
     }
     fn places(p: &Projet) -> Vec<(Images, Images, Images)> {
         p.places().map(|p| (p.debut, p.entree, p.sortie)).collect()
+    }
+
+    #[test]
+    fn une_transition_se_pose_change_et_s_oublie() {
+        let mut p = film(&[100, 200, 5]);
+        let ids: Vec<_> = p.clips.iter().map(|c| c.id).collect();
+        let poser = |p: &mut Projet, i: usize, transition| p.appliquer(Action::ChangerTransition { id: ids[i], transition });
+        assert!(poser(&mut p, 0, Transition::Volet).is_err(), "rien avant le premier clip");
+        poser(&mut p, 1, Transition::Volet).unwrap();
+        assert_eq!((p.clips[1].enchaine, p.clips[1].transition, p.duree()), (30, Transition::Volet, 275));
+        enchainer(&mut p, 1, 60).unwrap();
+        poser(&mut p, 1, Transition::Rond).unwrap();
+        assert_eq!((p.clips[1].enchaine, p.clips[1].transition), (60, Transition::Rond), "sa durée reste");
+        assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
+        enchainer(&mut p, 1, 0).unwrap();
+        enchainer(&mut p, 1, 30).unwrap();
+        assert_eq!(p.clips[1].transition, Transition::Fondu);
+        // Un clip très court prend une transition plus courte.
+        poser(&mut p, 2, Transition::Zoom).unwrap();
+        assert_eq!(p.clips[2].enchaine, 2);
     }
 
     #[test]

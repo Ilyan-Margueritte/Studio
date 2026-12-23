@@ -1,7 +1,11 @@
 //! Dessine par-dessus une image RGBA déjà remplie (la vidéo), sans carte graphique.
 //! L'aperçu et l'export passent par [`Moteur::dessiner`].
 
+mod autocollants;
 mod formes;
+mod passer;
+
+pub use passer::{filtrer, passer};
 
 use anim::Mouvement;
 use parley::{
@@ -11,7 +15,7 @@ use parley::{
 use projet::{Calque, Forme, IMAGES_PAR_SECONDE, Id, Images, Piste, Projet, Titre};
 use std::collections::HashMap;
 use std::sync::Arc;
-use vello_cpu::kurbo::{Affine, Point, Rect};
+use vello_cpu::kurbo::{Affine, BezPath, Point, Rect, Stroke};
 use vello_cpu::peniko::{Blob, ImageAlphaType, ImageSampler, color::AlphaColor, color::Srgb};
 use vello_cpu::{Glyph, Image, ImageSource, PixelMetadata, Pixmap, PixmapMut, RasterizerSettings, RenderContext, RenderMode, Resources, TargetInit};
 
@@ -428,12 +432,47 @@ impl Moteur {
             self.contexte.fill_rect(&boite);
             return self.contexte.reset_paint_transform();
         }
+        if let Some(morceaux) = autocollants::morceaux(c.forme, f64::from(t) / f64::from(IMAGES_PAR_SECONDE)) {
+            return self.autocollant(&morceaux, teinte, place * Affine::scale_non_uniform(a / 50.0, b / 50.0), opacite);
+        }
         self.contexte.set_paint(couleur(teinte, opacite));
         // L'épaisseur reste la même partout quand la forme est étirée en largeur.
         let bord = c.epaisseur() * 2.0 * b;
         match formes::trace(c.forme, a, b, (bord / c.largeur.a(t), bord), finesse) {
             Some(trace) => self.contexte.fill_path(&trace),
             None => self.contexte.fill_rect(&boite),
+        }
+    }
+
+    fn autocollant(&mut self, morceaux: &[(Affine, &str, autocollants::Teinte)], teinte: [u8; 3], place: Affine, opacite: f64) {
+        use autocollants::Teinte;
+        // À moitié transparent, il s'efface d'un bloc : ses morceaux ne se voient pas l'un à travers l'autre.
+        let voile = opacite < 1.0;
+        if voile {
+            self.contexte.push_opacity_layer(opacite as f32);
+        }
+        let traces: Vec<_> = (morceaux.iter())
+            .map(|(m, d, c)| (place * *m, BezPath::from_svg(d).expect("vérifié par un essai"), *c))
+            .collect();
+        // Le bord blanc de tous les morceaux d'abord : il ne passe jamais sur le dessin.
+        self.contexte.set_stroke(Stroke::new(2.0 * autocollants::BORD));
+        self.contexte.set_paint(couleur([255; 3], 1.0));
+        for (m, trace, _) in &traces {
+            self.contexte.set_transform(*m);
+            self.contexte.stroke_path(trace);
+        }
+        for (m, trace, c) in &traces {
+            let c = match *c {
+                Teinte::Corps => teinte,
+                Teinte::Clair => teinte.map(|v| v + ((255 - u16::from(v)) * 11 / 20) as u8),
+                Teinte::Fixe(c) => c,
+            };
+            self.contexte.set_transform(*m);
+            self.contexte.set_paint(couleur(c, 1.0));
+            self.contexte.fill_path(trace);
+        }
+        if voile {
+            self.contexte.pop_layer();
         }
     }
 }
@@ -684,6 +723,27 @@ mod tests {
     }
     fn change(p: &Projet, n: Images) -> usize {
         dessine(p, n).as_chunks::<4>().0.iter().filter(|p| **p != [10, 20, 30, 255]).count()
+    }
+
+    #[test]
+    fn un_autocollant_bouge_prend_sa_couleur_et_s_efface_d_un_bloc() {
+        for forme in Forme::AUTOCOLLANTS {
+            let (mut p, c) = calque(forme);
+            let n = change(&p, 30);
+            assert!((800..6000).contains(&n), "{forme:?} {n}");
+            assert!([33, 36, 45, 50].iter().any(|t| dessine(&p, *t) != dessine(&p, 30)), "{forme:?} ne bouge pas");
+            let bleus = |p: &Projet| dessine(p, 30).as_chunks::<4>().0.iter().filter(|p| p[..3] == [0, 0, 255]).count();
+            p.calques[0].couleur = [0, 0, 255];
+            assert!(bleus(&p) > 200, "{forme:?} {}", bleus(&p));
+            p.calques[0].opacite.base = 0.0;
+            assert_eq!(change(&p, 30), 0, "{:?}", c.forme);
+        }
+        // Le bord blanc sous le jaune ne se devine pas quand il s'efface.
+        let (mut p, _) = calque(Forme::Sourire);
+        p.calques[0].opacite.base = 0.5;
+        let i = dessine(&p, 30);
+        let front = &i[(65 * L + 160) * 4..][..3];
+        assert!(front[0].abs_diff(130) < 4 && front[1].abs_diff(110) < 4 && front[2].abs_diff(22) < 4, "{front:?}");
     }
 
     #[test]

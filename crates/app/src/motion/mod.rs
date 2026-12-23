@@ -133,6 +133,15 @@ pub fn nom_calque(c: &Calque) -> &str {
         Forme::Coeur => "Cœur",
         Forme::Bulle => "Bulle",
         Forme::Hexagone => "Hexagone",
+        Forme::Sourire => "Sourire",
+        Forme::Feu => "Flamme",
+        Forme::Eclair => "Éclair",
+        Forme::Soleil => "Soleil",
+        Forme::Couronne => "Couronne",
+        Forme::Cloche => "Cloche",
+        Forme::Coche => "Coche",
+        Forme::Croix => "Croix",
+        Forme::Etincelles => "Étincelles",
     }
 }
 

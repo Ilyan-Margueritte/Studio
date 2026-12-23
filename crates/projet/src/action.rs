@@ -72,6 +72,16 @@ pub enum Action {
     /// Mélange ce clip avec celui d'avant pendant `duree` images. 0 : ils se suivent sans mélange.
     /// Les deux se chevauchent : le film dure d'autant moins.
     Enchainer { id: Id, duree: Images },
+    /// Choisit la transition entre ce clip et celui d'avant. Sans mélange entre eux, en pose un d'une seconde.
+    ChangerTransition { id: Id, transition: Transition },
+    /// Donne un filtre de couleur à un clip, avec sa force de 0 à 1. Sans `style`, l'enlève.
+    Filtrer {
+        id: Id,
+        #[serde(default)]
+        style: Option<StyleFiltre>,
+        #[serde(default = "crate::filtre::entiere")]
+        force: f32,
+    },
     /// Place l'image du clip dans le cadre, de 0 à 1. Sans effet là où elle remplit tout juste le cadre.
     CadrerClip { id: Id, x: f32, y: f32 },
     /// Zoom lent, du début à la fin du clip : agrandissements de 1 à 1,5. Deux fois 1 l'enlève.
@@ -100,6 +110,13 @@ pub enum Action {
         calques: Vec<Calque>,
         #[serde(default)]
         debut: Option<Images>,
+    },
+    /// Pose une forme, une flèche ou un autocollant sur la vidéo : un seul calque, sans scène à gérer.
+    /// Il s'écrit en court, comme dans `creer_scene`, et finit au plus tard avec les images.
+    AjouterElement {
+        debut: Images,
+        #[serde(deserialize_with = "crate::scenes::lire_calque")]
+        calque: Calque,
     },
     /// Pose dans le montage une scène de Médias. Déjà posée : une copie liée de plus, qui change avec elle.
     PoserScene { id: Id, debut: Images },
@@ -326,6 +343,14 @@ impl Projet {
             Action::Suivre { oui } => self.tout_suit = oui,
             Action::Vitesse { id, vitesse } => self.regler_la_vitesse(id, vitesse)?,
             Action::Enchainer { id, duree } => self.enchainer(id, duree)?,
+            Action::ChangerTransition { id, transition } => self.changer_transition(id, transition)?,
+            Action::Filtrer { id, style, force } => {
+                let filtre = style.map(|style| Filtre { style, force });
+                if filtre.is_some_and(|f| !f.correct()) {
+                    return Err(Refus("La force d'un filtre va de 0 à 1."));
+                }
+                self.clips.iter_mut().find(|c| c.id == id).ok_or(INTROUVABLE)?.filtre = filtre;
+            }
             Action::Couper { image, id: None } => {
                 let p = self.places_a(image).next().ok_or(Refus("Il n'y a pas de vidéo à couper ici."))?;
                 if self.places_a(image).count() > 1 {
@@ -406,13 +431,7 @@ impl Projet {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
                 }
-                // Dans les images, un titre finit avec elles : sinon il ajoute du noir.
-                let fin = self.calques_poses().map(|c| c.debut + c.duree).fold(self.fin_des_clips(), Images::max);
-                let (mut debut, mut duree) = (debut, DUREE_FIXE);
-                if debut < fin {
-                    duree = duree.min(fin - debut).max(IMAGES_PAR_SECONDE.min(fin));
-                    debut = debut.min(fin - duree);
-                }
+                let (debut, duree) = self.dans_les_images(debut, DUREE_FIXE);
                 let id = self.id();
                 self.titres.push(titre_neuf(id, debut, duree, texte, style));
                 return Ok(Some(id));
@@ -438,6 +457,7 @@ impl Projet {
                 return Ok(Some(id));
             }
             Action::CreerScene { nom, calques, debut } => return self.creer_scene(&nom, calques, debut).map(Some),
+            Action::AjouterElement { debut, calque } => return self.ajouter_element(debut, calque).map(Some),
             Action::PoserScene { id, debut } => return self.poser_scene(id, debut).map(Some),
             Action::RangerScene { id } => self.ranger_scene(id)?,
             Action::DetacherScene { id } => self.detacher_scene(id)?,
@@ -533,8 +553,9 @@ impl Projet {
                 self.clips.retain(|c| c.id != id);
                 self.titres.retain(|t| t.id != id);
                 self.musiques.retain(|m| m.id != id);
+                let element = self.scene_de_l_element(id);
                 self.calques.retain(|c| c.id != id && c.scene != id);
-                self.scenes.retain(|s| s.id != id);
+                self.scenes.retain(|s| s.id != id && Some(s.id) != element);
                 if avant == nombre(self) {
                     return Err(INTROUVABLE);
                 }
@@ -596,7 +617,7 @@ impl Projet {
             self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0, fondu: (0, 0) });
         } else {
             let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
-            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0, vitesse: 1.0, cadre: (0.5, 0.5), zoom_lent: (1.0, 1.0) });
+            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0, vitesse: 1.0, cadre: (0.5, 0.5), zoom_lent: (1.0, 1.0), transition: Transition::default(), filtre: None });
         }
         Ok(id)
     }

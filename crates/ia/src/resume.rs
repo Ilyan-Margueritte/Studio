@@ -1,6 +1,6 @@
 //! Ce qui change entre deux films, en phrases. Calculé ici, jamais cru sur parole.
 
-use projet::{Action, Calque, Clip, Forme, Format, Genre, Id, Images, Musique, Piste, Projet, Titre};
+use projet::{Action, Calque, Clip, Forme, Format, Genre, Id, Images, Musique, Piste, Projet, StyleFiltre, Titre, Transition};
 
 pub fn temps(i: Images) -> String {
     let s = f64::from(i) / f64::from(projet::IMAGES_PAR_SECONDE);
@@ -45,6 +45,41 @@ fn nom_forme(c: &Calque) -> String {
         Forme::Coeur => "un cœur".into(),
         Forme::Bulle => "une bulle".into(),
         Forme::Hexagone => "un hexagone".into(),
+        Forme::Sourire => "un sourire".into(),
+        Forme::Feu => "une flamme".into(),
+        Forme::Eclair => "un éclair".into(),
+        Forme::Soleil => "un soleil".into(),
+        Forme::Couronne => "une couronne".into(),
+        Forme::Cloche => "une cloche".into(),
+        Forme::Coche => "une coche".into(),
+        Forme::Croix => "une croix".into(),
+        Forme::Etincelles => "des étincelles".into(),
+    }
+}
+
+fn nom_filtre(s: StyleFiltre) -> &'static str {
+    match s {
+        StyleFiltre::Chaud => "chaud",
+        StyleFiltre::Froid => "froid",
+        StyleFiltre::NoirEtBlanc => "noir et blanc",
+        StyleFiltre::Ancien => "ancien",
+        StyleFiltre::Vif => "vif",
+        StyleFiltre::Doux => "doux",
+        StyleFiltre::Contraste => "contrasté",
+        StyleFiltre::Nuit => "nuit",
+    }
+}
+
+fn nom_transition(t: Transition) -> &'static str {
+    match t {
+        Transition::Fondu => "fondu enchaîné",
+        Transition::Glisse => "l'un pousse l'autre",
+        Transition::Monte => "l'un pousse l'autre vers le haut",
+        Transition::Volet => "volet",
+        Transition::Rond => "ouverture en rond",
+        Transition::Zoom => "zoom",
+        Transition::Noir => "passage au noir",
+        Transition::Blanc => "éclat blanc",
     }
 }
 
@@ -188,9 +223,17 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
         }
         if x.enchaine != y.enchaine {
             l.push(if y.enchaine == 0 {
-                format!("Enlève le fondu enchaîné à {ou}.")
+                format!("Enlève la transition à {ou}.")
             } else {
-                format!("Mélange deux clips à {ou} (fondu enchaîné de {}).", temps(y.enchaine))
+                format!("Mélange deux clips à {ou} ({} de {}).", nom_transition(y.transition), temps(y.enchaine))
+            });
+        } else if y.enchaine > 0 && x.transition != y.transition {
+            l.push(format!("Change la transition à {ou} ({}).", nom_transition(y.transition)));
+        }
+        if x.filtre != y.filtre {
+            l.push(match y.filtre {
+                None => format!("Enlève le filtre du clip à {ou}."),
+                Some(f) => format!("Met le filtre {} sur le clip à {ou}, à {:.0} %.", nom_filtre(f.style), f.force * 100.0),
             });
         }
         if x.fondu != y.fondu && y.fondu != (0, 0) {
@@ -211,6 +254,11 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
     }
 }
 
+/// Un élément se dit par son dessin, une scène par `sinon`.
+fn nom_scene(p: &Projet, id: Id, sinon: &str) -> String {
+    p.element(id).map_or_else(|| sinon.into(), nom_forme)
+}
+
 /// Rend le nombre de scènes qui n'ont fait que suivre leur clip.
 fn scenes(avant: &Projet, apres: &Projet, suit: impl Fn(Id) -> bool, l: &mut Vec<String>) -> usize {
     let mut suivent = 0;
@@ -219,6 +267,10 @@ fn scenes(avant: &Projet, apres: &Projet, suit: impl Fn(Id) -> bool, l: &mut Vec
         let contenu = siens(apres, s.id);
         let (debut, duree) = apres.bornes(s.id);
         if !avant.scenes_posees().any(|x| x.id == s.id) {
+            if apres.element(s.id).is_some() {
+                l.extend(contenu.iter().map(|c| format!("Pose {} à {}, pendant {}.", nom_forme(c), temps(debut), temps(duree))));
+                continue;
+            }
             let mut noms: Vec<_> = contenu.iter().map(nom_forme).take(4).collect();
             if contenu.len() > 4 {
                 noms.push("d'autres éléments".into());
@@ -231,15 +283,15 @@ fn scenes(avant: &Projet, apres: &Projet, suit: impl Fn(Id) -> bool, l: &mut Vec
             if suit(s.id) {
                 suivent += 1;
             } else {
-                l.push(format!("Déplace une scène animée à {}.", temps(debut)));
+                l.push(format!("Déplace {} à {}.", nom_scene(apres, s.id, "une scène animée"), temps(debut)));
             }
         }
         if siens(avant, s.id) != contenu {
-            l.push(format!("Modifie la scène animée à {}.", temps(debut)));
+            l.push(format!("Modifie {} à {}.", nom_scene(apres, s.id, "la scène animée"), temps(debut)));
         }
     }
     for s in avant.scenes_posees().filter(|s| !apres.scenes_posees().any(|x| x.id == s.id)) {
-        l.push(format!("Enlève la scène animée à {}.", temps(avant.bornes(s.id).0)));
+        l.push(format!("Enlève {} à {}.", nom_scene(avant, s.id, "la scène animée"), temps(avant.bornes(s.id).0)));
     }
     suivent
 }
@@ -305,6 +357,10 @@ mod tests {
         let (deux, droite) = (deux.clone(), deux.clips[1].id);
         let mele = apres(&deux, vec![Action::Enchainer { id: droite, duree: 30 }]);
         assert_eq!(resume(&deux, &mele), ["Mélange deux clips à 2 s (fondu enchaîné de 1 s).", "Le film dure 9 s au lieu de 10 s."]);
+        let volet = apres(&mele, vec![Action::ChangerTransition { id: droite, transition: Transition::Volet }, Action::Filtrer { id: droite, style: Some(StyleFiltre::Chaud), force: 0.5 }]);
+        assert_eq!(resume(&mele, &volet), ["Change la transition à 2 s (volet).", "Met le filtre chaud sur le clip à 2 s, à 50 %."]);
+        let pose: Action = serde_json::from_str(r#"{"action":"ajouter_element","debut":30,"calque":{"forme":"feu","duree":60}}"#).unwrap();
+        assert_eq!(resume(&p, &apres(&p, vec![pose])), ["Pose une flamme à 1 s, pendant 2 s."]);
         let muet = apres(&p, vec![Action::Volume { id: clip, volume: 0.0 }, Action::CouperPiste { piste: Piste::Sons, coupee: true }]);
         assert_eq!(resume(&p, &muet), ["Règle le volume du clip à 0 s sur 0 %.", "Coupe la piste des sons."]);
     }

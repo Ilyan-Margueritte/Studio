@@ -109,15 +109,20 @@ fn poser(image: &mut Vec<u8>, vue: &[u8], p: &Place, n: Temps, (l, h): (u32, u32
         &agrandie
     };
     let lumiere = p.lumiere(n);
+    let filtre = p.clip.filtre.filter(|f| f.force > 0.0);
+    let colorer = |vue: &mut [u8]| match filtre {
+        Some(f) => rendu::filtrer(vue, f, lumiere),
+        None => rendu::eclairer(vue, lumiere),
+    };
     if image.is_empty() {
         image.extend_from_slice(vue);
-        rendu::eclairer(image, lumiere);
-    } else if lumiere == 1.0 {
-        rendu::meler(image, vue, p.apparition(n));
+        colorer(image);
+    } else if lumiere == 1.0 && filtre.is_none() {
+        rendu::passer(image, vue, l as usize, p.clip.transition, p.apparition(n));
     } else {
         let mut vue = vue.to_vec();
-        rendu::eclairer(&mut vue, lumiere);
-        rendu::meler(image, &vue, p.apparition(n));
+        colorer(&mut vue);
+        rendu::passer(image, &vue, l as usize, p.clip.transition, p.apparition(n));
     }
 }
 
@@ -459,6 +464,25 @@ impl Son {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_clip_garde_son_filtre_pendant_sa_transition() {
+        let mut p = Projet::nouveau(projet::Format::Paysage);
+        for _ in 0..2 {
+            p.appliquer(Action::Importer { chemin: "v.mp4".into(), genre: Genre::Video, duree: 100, a_du_son: false, bruitage: None, proportion: 0.0, calque: None }).unwrap();
+        }
+        let id = p.clips[1].id;
+        p.appliquer(Action::ChangerTransition { id, transition: projet::Transition::Volet }).unwrap();
+        p.appliquer(Action::Filtrer { id, style: Some(projet::StyleFiltre::NoirEtBlanc), force: 1.0 }).unwrap();
+        let (vue, taille) = ([200, 40, 40, 255].repeat(20 * 10), (20, 10));
+        let mut image = vec![];
+        for place in p.places_a(85) {
+            poser(&mut image, &vue, &place, 85, taille);
+        }
+        let (gauche, droite) = (&image[..4], &image[19 * 4..20 * 4]);
+        assert!(gauche[0] == gauche[2], "découvert, et gris : {gauche:?}");
+        assert_eq!(droite, [200, 40, 40, 255], "le premier garde ses couleurs");
+    }
 
     #[test]
     fn reculer_lit_un_peu_avant_et_sauter_va_droit_au_but() {
