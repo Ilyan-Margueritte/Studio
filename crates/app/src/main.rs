@@ -57,11 +57,12 @@ struct Options {
     vitesse: f32,
     /// Ajoute à l'essai un filtre sur chaque clip, une transition et des autocollants.
     elements: bool,
+    motion: bool,
 }
 
 fn options() -> Options {
     let (mut fichiers, mut duree, mut rapport) = (vec![], None, PathBuf::from("rapport.json"));
-    let (mut fondu, mut vitesse, mut sans_plugins, mut elements) = (0, 1.0, false, false);
+    let (mut fondu, mut vitesse, mut sans_plugins, mut elements, mut motion) = (0, 1.0, false, false, false);
     let mut args = rune::extra_args().iter();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -70,14 +71,15 @@ fn options() -> Options {
             "--fondu" => fondu = args.next().and_then(|d| d.parse().ok()).unwrap_or(0),
             "--rapport" => rapport = args.next().map(PathBuf::from).unwrap_or(rapport),
             "--elements" => elements = true,
+            "--motion" => motion = true,
             "--sans-plugins" => sans_plugins = true,
             _ => fichiers.push(a.into()),
         }
     }
-    Options { fichiers, essai: duree.map(|d| (d, rapport)), sans_plugins, fondu, vitesse, elements }
+    Options { fichiers, essai: duree.map(|d| (d, rapport)), sans_plugins, fondu, vitesse, elements, motion }
 }
 
-fn film_d_essai(Options { fichiers, fondu, vitesse, elements, .. }: &Options) -> Result<Projet, Box<dyn std::error::Error>> {
+fn film_d_essai(Options { fichiers, fondu, vitesse, elements, motion, .. }: &Options) -> Result<Projet, Box<dyn std::error::Error>> {
     let mut p = Projet::nouveau(Format::Paysage);
     for f in fichiers {
         p.appliquer(film::importer(f)?)?;
@@ -99,6 +101,20 @@ fn film_d_essai(Options { fichiers, fondu, vitesse, elements, .. }: &Options) ->
         for debut in (0..p.duree()).step_by(90) {
             p.appliquer(serde_json::from_value(serde_json::json!({"action": "ajouter_element", "debut": debut, "calque": {"forme": "feu", "duree": 90, "taille": 0.4, "x": 0.2}}))?)?;
         }
+    }
+    if *motion {
+        // Les scènes toutes prêtes l'une après l'autre, avec leur caméra, leurs ombres et leurs flous.
+        let mut debut = 0;
+        while debut < p.duree() {
+            for x in projet::pretes() {
+                let id = p.appliquer(x.creer(Format::Paysage))?.ok_or("une scène")?;
+                if debut < p.duree().max(1) {
+                    p.appliquer(Action::PoserScene { id, debut })?;
+                    debut += p.bornes(id).1;
+                }
+            }
+        }
+        return Ok(p);
     }
     let duree = p.duree();
     let fond = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Carre, scene: None, media: None })?.expect("un calque est créé");

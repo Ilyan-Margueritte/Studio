@@ -40,6 +40,10 @@ pub enum Forme {
     Coche,
     Croix,
     Etincelles,
+    /// Une tache de lumière douce, qui s'efface vers ses bords.
+    Lueur,
+    /// Ne se dessine pas : déplace les autres calques de sa scène. Voir [`Projet::vue`](crate::Projet::vue).
+    Camera,
 }
 
 impl Forme {
@@ -86,10 +90,12 @@ pub enum Propriete {
     Opacite,
     /// Étire le calque en largeur seulement : 1 garde sa forme.
     Largeur,
+    /// 0 : sur l'image. Plus : au loin. Moins : tout près. Se voit quand la caméra bouge.
+    Profondeur,
 }
 
 impl Propriete {
-    pub const TOUTES: [Self; 6] = [Self::X, Self::Y, Self::Taille, Self::Largeur, Self::Rotation, Self::Opacite];
+    pub const TOUTES: [Self; 7] = [Self::X, Self::Y, Self::Taille, Self::Largeur, Self::Rotation, Self::Opacite, Self::Profondeur];
 
     pub fn limites(self) -> std::ops::RangeInclusive<f64> {
         match self {
@@ -99,6 +105,7 @@ impl Propriete {
             Self::Rotation => -3600.0..=3600.0,
             Self::Opacite => 0.0..=1.0,
             Self::Largeur => 0.05..=10.0,
+            Self::Profondeur => -0.7..=5.0,
         }
     }
 }
@@ -128,6 +135,18 @@ pub struct CleCouleur {
 
 fn un() -> Valeur {
     Valeur::fixe(1.0)
+}
+
+fn zero() -> Valeur {
+    Valeur::fixe(0.0)
+}
+
+fn blanc() -> [u8; 3] {
+    [255; 3]
+}
+
+fn vers_le_bas() -> f64 {
+    90.0
 }
 
 fn jost() -> String {
@@ -182,6 +201,42 @@ pub struct Calque {
     /// 0, comme dans les anciens films : les lignes se coupent comme si le texte avait sa taille d'origine.
     #[serde(default)]
     pub colonne: f64,
+    #[serde(default = "zero")]
+    pub profondeur: Valeur,
+    /// De 0 à 1, comme les réglages suivants. Sur une caméra : le flou de ce qui est loin de l'endroit net.
+    #[serde(default)]
+    pub flou: f64,
+    /// Traînée laissée par un mouvement rapide. Sur une caméra : pour toute la scène.
+    #[serde(default)]
+    pub flou_mouvement: f64,
+    /// Grain de film, sur toute l'image tant que ce calque se voit.
+    #[serde(default)]
+    pub grain: f64,
+    /// Coins ronds d'une forme ou d'une photo. 1 : autant que possible.
+    #[serde(default)]
+    pub arrondi: f64,
+    /// Épaisseur du trait autour, en part de la hauteur. 0 : aucun.
+    #[serde(default)]
+    pub contour: f64,
+    #[serde(default = "blanc")]
+    pub contour_couleur: [u8; 3],
+    /// Seulement le contour : on voit à travers.
+    #[serde(default)]
+    pub vide: bool,
+    #[serde(default)]
+    pub ombre: f64,
+    /// Lumière de sa propre couleur, autour de lui.
+    #[serde(default)]
+    pub halo: f64,
+    /// Couleur d'arrivée d'un dégradé qui part de `couleur`.
+    #[serde(default)]
+    pub degrade: Option<[u8; 3]>,
+    /// En degrés : 0 vers la droite, 90 vers le bas.
+    #[serde(default = "vers_le_bas")]
+    pub degrade_angle: f64,
+    /// Le dégradé part du milieu.
+    #[serde(default)]
+    pub degrade_rond: bool,
 }
 
 impl Calque {
@@ -206,6 +261,8 @@ impl Calque {
             Forme::Soleil => ("", [255, 150, 30], 0.4),
             Forme::Coche => ("", [24, 168, 119], 0.4),
             Forme::Croix => ("", [224, 16, 47], 0.4),
+            Forme::Lueur => ("", [75, 123, 255], 1.0),
+            Forme::Camera => ("", [255, 255, 255], 1.0),
         };
         Self {
             id,
@@ -231,6 +288,19 @@ impl Calque {
             continu: None,
             epaisseur: 0.0,
             colonne: 0.0,
+            profondeur: zero(),
+            flou: 0.0,
+            flou_mouvement: 0.0,
+            grain: 0.0,
+            arrondi: 0.0,
+            contour: 0.0,
+            contour_couleur: blanc(),
+            vide: false,
+            ombre: 0.0,
+            halo: 0.0,
+            degrade: None,
+            degrade_angle: vers_le_bas(),
+            degrade_rond: false,
         }
     }
 
@@ -242,6 +312,7 @@ impl Calque {
             Propriete::Rotation => &self.rotation,
             Propriete::Opacite => &self.opacite,
             Propriete::Largeur => &self.largeur,
+            Propriete::Profondeur => &self.profondeur,
         }
     }
 
@@ -253,6 +324,7 @@ impl Calque {
             Propriete::Rotation => &mut self.rotation,
             Propriete::Opacite => &mut self.opacite,
             Propriete::Largeur => &mut self.largeur,
+            Propriete::Profondeur => &mut self.profondeur,
         }
     }
 
@@ -314,7 +386,7 @@ impl Calque {
     /// doivent pas se découvrir.
     pub fn effets(&self, moment: Moment, plein: bool) -> impl Iterator<Item = Effet> {
         use Effet::*;
-        let rond = matches!(self.forme, Forme::Rond | Forme::Anneau) && self.largeur.cles.is_empty() && self.largeur.base == 1.0;
+        let rond = matches!(self.forme, Forme::Rond | Forme::Anneau | Forme::Lueur) && self.largeur.cles.is_empty() && self.largeur.base == 1.0;
         let nombre = self.texte.contains(|c: char| c.is_ascii_digit());
         let texte = self.forme == Forme::Texte;
         moment.effets().iter().copied().filter(move |e| {
@@ -373,6 +445,10 @@ impl Calque {
         if !(0.0..=0.5).contains(&self.epaisseur) {
             return Err(Refus("Cette épaisseur est trop grande ou trop petite."));
         }
+        let parts = [self.flou, self.flou_mouvement, self.grain, self.arrondi, self.ombre, self.halo, 2.0 * self.contour];
+        if !parts.iter().all(|v| (0.0..=1.0).contains(v)) || !(-360.0..=360.0).contains(&self.degrade_angle) {
+            return Err(Refus("Cet effet est trop fort."));
+        }
         if self.couleurs.len() > CLES_MAX || self.couleurs.iter().any(|c| c.t > TEMPS_MAX) || !self.couleurs.is_sorted_by(|a, b| a.t < b.t) {
             return Err(Refus("Les couleurs de ce calque sont en désordre."));
         }
@@ -382,7 +458,6 @@ impl Calque {
                 return Err(Refus("Cette valeur est trop grande ou trop petite."));
             }
             let temps_bon = |t: f64| (0.0..=f64::from(TEMPS_MAX)).contains(&t) && t.fract() == 0.0;
-            let courbe_bonne = |c: Courbe| [c.0, c.2].iter().all(|x| (0.0..=1.0).contains(x)) && [c.1, c.3].iter().all(|y| (-3.0..=4.0).contains(y));
             if v.cles.len() > CLES_MAX
                 || !v.cles.iter().all(|c| temps_bon(c.t) && courbe_bonne(c.courbe))
                 || !v.cles.is_sorted_by(|a, b| a.t < b.t)
@@ -392,6 +467,10 @@ impl Calque {
         }
         Ok(())
     }
+}
+
+pub(crate) fn courbe_bonne(c: Courbe) -> bool {
+    [c.0, c.2].iter().all(|x| (0.0..=1.0).contains(x)) && [c.1, c.3].iter().all(|y| (-3.0..=4.0).contains(y))
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 
 mod autocollants;
 mod formes;
+mod matiere;
 mod passer;
 
 pub use passer::{filtrer, passer};
@@ -12,11 +13,11 @@ use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight, Layout, LayoutContext,
     PositionedLayoutItem, StyleProperty,
 };
-use projet::{Calque, Forme, IMAGES_PAR_SECONDE, Id, Images, Piste, Projet, Titre};
+use projet::{Calque, Forme, IMAGES_PAR_SECONDE, Id, Images, Piste, Projet, Titre, Vue};
 use std::collections::HashMap;
 use std::sync::Arc;
-use vello_cpu::kurbo::{Affine, BezPath, Point, Rect, Stroke};
-use vello_cpu::peniko::{Blob, ImageAlphaType, ImageSampler, color::AlphaColor, color::Srgb};
+use vello_cpu::kurbo::{Affine, BezPath, Join, Point, Rect, Shape, Stroke};
+use vello_cpu::peniko::{BlendMode, Blob, Compose, Gradient, ImageAlphaType, ImageSampler, Mix, color::AlphaColor, color::Srgb};
 use vello_cpu::{Glyph, Image, ImageSource, PixelMetadata, Pixmap, PixmapMut, RasterizerSettings, RenderContext, RenderMode, Resources, TargetInit};
 
 /// Police de l'interface, et des titres par défaut.
@@ -37,6 +38,13 @@ const LARGEUR_LIGNE: f32 = 0.9;
 /// Taille de mise en page des calques de texte, en part du petit côté de l'image.
 const TEXTE_BASE: f64 = 0.16;
 const MISES_GARDEES: usize = 24;
+/// Le flou le plus fort, en part du petit côté de l'image.
+const FLOU_MAX: f64 = 0.035;
+/// Plus court, un déplacement ou un flou ne se voit pas : même unité.
+const FLOU_MIN: f64 = 0.0012;
+/// Écart entre deux copies d'un calque qui file, dans la même unité, et leur nombre au plus.
+const PAS_COPIES: f64 = 0.004;
+const COPIES_MAX: f64 = 14.0;
 
 struct MiseEnPage {
     texte: String,
@@ -71,8 +79,31 @@ pub struct Moteur {
     /// Mises en page déjà faites, la plus ancienne en premier.
     cache: Vec<MiseEnPage>,
     photos: HashMap<Id, Photo>,
+    /// Petites images à part, une par réduction. Faites au premier besoin.
+    toiles: [Option<matiere::Toile>; matiere::REDUCTIONS],
+    grain: Option<matiere::Grain>,
     largeur: u16,
     hauteur: u16,
+}
+
+/// Un calque à un moment donné, prêt à dessiner.
+struct Pose {
+    place: Affine,
+    opacite: f64,
+    mouvement: Mouvement,
+    /// Ses moitiés, à la taille 1.
+    demi: (f64, f64),
+    /// Écart permis avec un vrai rond.
+    finesse: f64,
+}
+
+/// Ce qui change l'encre d'un texte.
+#[derive(Default)]
+struct Encre {
+    /// Dessine le tour des lettres, de cette épaisseur, au lieu de les remplir.
+    tour: Option<f64>,
+    /// Un seul dégradé pour tout le texte, posé à cette place.
+    degrade: Option<(Affine, Gradient)>,
 }
 
 fn couleur([r, v, b]: [u8; 3], opacite: f64) -> AlphaColor<Srgb> {
@@ -92,6 +123,8 @@ impl Moteur {
             mise_en_page: LayoutContext::new(),
             cache: vec![],
             photos: HashMap::new(),
+            toiles: [const { None }; matiere::REDUCTIONS],
+            grain: None,
             largeur,
             hauteur,
         }
@@ -115,7 +148,7 @@ impl Moteur {
             return;
         }
         self.contexte.reset();
-        for c in projet.calques_a(n) {
+        for c in projet.calques_a(n).filter(|c| c.forme != Forme::Camera) {
             self.calque(projet, c, n - c.debut);
         }
         for t in titres() {
@@ -134,6 +167,54 @@ impl Moteur {
                 ..Default::default()
             },
         );
+        let force = (projet.calques_a(n).map(|c| c.grain).fold(0.0, f64::max) * 255.0) as u8;
+        if force > 0 {
+            let point = (usize::from(self.cote()) + 270) / 540;
+            let grain = self.grain.take().filter(|g| g.va(force, point.max(1))).unwrap_or_else(|| matiere::Grain::nouveau(force, point.max(1)));
+            grain.poser(image, self.largeur.into(), n);
+            self.grain = Some(grain);
+        }
+    }
+
+    /// Le petit côté de l'image.
+    fn cote(&self) -> u16 {
+        self.largeur.min(self.hauteur)
+    }
+
+    /// Dessine sur une petite image à part. `dessin` place tout avec la transformation qu'on lui donne.
+    fn a_part(&mut self, reduction: usize, fin: bool, dessin: impl FnOnce(&mut Self, Affine)) -> Pixmap {
+        let mut toile = self.toiles[reduction - 1].take().unwrap_or_else(|| matiere::Toile::nouvelle((self.largeur, self.hauteur), reduction));
+        std::mem::swap(&mut self.contexte, &mut toile.contexte);
+        std::mem::swap(&mut self.ressources, &mut toile.ressources);
+        self.contexte.reset();
+        let m = f64::from(matiere::marge(self.cote()));
+        dessin(self, Affine::scale(1.0 / f64::from(1 << reduction)) * Affine::translate((m, m)));
+        std::mem::swap(&mut self.contexte, &mut toile.contexte);
+        std::mem::swap(&mut self.ressources, &mut toile.ressources);
+        let image = toile.peindre(fin);
+        self.toiles[reduction - 1] = Some(toile);
+        image
+    }
+
+    /// Floute une image faite à part, puis la pose à sa place, décalée de `(dx, dy)`. `appret` la
+    /// change entre les deux.
+    fn etaler(&mut self, mut image: Pixmap, reduction: usize, rayon: f64, (dx, dy): (f64, f64), opacite: f64, appret: impl FnOnce(&mut Pixmap)) {
+        let Some(zone) = matiere::occupe(&image) else { return };
+        let (e, m) = (f64::from(1 << reduction), f64::from(matiere::marge(self.cote())));
+        let zone = matiere::flouter(&mut image, zone, rayon / e);
+        appret(&mut image);
+        let [g, h, d, b] = zone.map(|v| v as f64 * e - m);
+        let cadre = Rect::new(0.0, 0.0, self.largeur.into(), self.hauteur.into());
+        let ici = Rect::new(g - e + dx, h - e + dy, d + e + dx, b + e + dy).intersect(cadre);
+        if ici.width() <= 0.0 || ici.height() <= 0.0 {
+            return;
+        }
+        self.contexte.reset_transform();
+        self.contexte.set_paint_transform(Affine::translate((dx - m, dy - m)) * Affine::scale(e));
+        let sampler = ImageSampler { alpha: opacite.clamp(0.0, 1.0) as f32, ..Default::default() };
+        self.contexte.set_paint(Image { image: ImageSource::Pixmap(Arc::new(image)), sampler });
+        self.contexte.fill_rect(&ici);
+        self.contexte.reset_paint_transform();
     }
 
     fn mise(&mut self, texte: &str, police: &str, taille: f32, ligne: f32) -> usize {
@@ -168,6 +249,16 @@ impl Moteur {
 
     /// `n` : images depuis le début du titre.
     fn titre(&mut self, t: &Titre, n: Images) {
+        let rayon = t.passages().mouvement(n).flou * FLOU_MAX * f64::from(self.cote());
+        if rayon <= FLOU_MIN * f64::from(self.cote()) {
+            return self.titre_net(t, n, Affine::IDENTITY);
+        }
+        let reduction = matiere::reduction(rayon);
+        let image = self.a_part(reduction, false, |s, base| s.titre_net(t, n, base));
+        self.etaler(image, reduction, rayon, (0.0, 0.0), 1.0, |_| {});
+    }
+
+    fn titre_net(&mut self, t: &Titre, n: Images, base: Affine) {
         let temps = f64::from(n) / f64::from(IMAGES_PAR_SECONDE);
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
         // Sur une image verticale, la hauteur donnerait un texte trop large : on suit le petit côté.
@@ -199,7 +290,7 @@ impl Moteur {
         let bords = [(centre.0 - demi) / l, (centre.1 - haut) / h, (centre.0 + demi) / l, (centre.1 + haut) / h];
         let (dx, dy) = pousser(m, bords);
         let place = |p: anim::Pose| {
-            Affine::translate((centre.0 + p.dx * taille + dx * l, centre.1 + p.dy * taille + dy * h))
+            base * Affine::translate((centre.0 + p.dx * taille + dx * l, centre.1 + p.dy * taille + dy * h))
                 * Affine::rotate(m.rotation.to_radians())
                 * Affine::scale_non_uniform(p.echelle.max(0.0) * m.large, p.echelle.max(0.0) * m.haut)
         };
@@ -212,7 +303,7 @@ impl Moteur {
         }
         let texte = Affine::translate((-ox, -oy));
         let curseur = passages.curseur(n, lettres).map(|c| (c, place(pose(0)) * texte, couleur(t.couleur, m.opacite)));
-        self.lettres(i, curseur, |rang, mot| {
+        self.lettres(i, curseur, &Encre::default(), |rang, mot| {
             let p = pose(rang);
             let lettre = passages.morceau(n, (rang, lettres), (mot, mots));
             (place(p) * texte, couleur(t.couleur, p.opacite * m.opacite * lettre.opacite), lettre)
@@ -245,7 +336,7 @@ impl Moteur {
 
     /// Dessine chaque lettre d'une mise en page. `pose` donne sa place, sa couleur et son propre
     /// mouvement d'après son rang et celui de son mot. `curseur` : un trait après tant de lettres.
-    fn lettres(&mut self, i: usize, curseur: Option<(usize, Affine, AlphaColor<Srgb>)>, pose: impl Fn(usize, usize) -> (Affine, AlphaColor<Srgb>, Mouvement)) {
+    fn lettres(&mut self, i: usize, curseur: Option<(usize, Affine, AlphaColor<Srgb>)>, encre: &Encre, pose: impl Fn(usize, usize) -> (Affine, AlphaColor<Srgb>, Mouvement)) {
         let corps = f64::from(self.cache[i].taille);
         let apres = curseur.map(|c| c.0);
         let mut bout = None;
@@ -276,14 +367,28 @@ impl Moteur {
                     continue;
                 }
                 self.contexte.set_transform(place);
-                self.contexte.set_paint(couleur);
-                // Un caractère absent de la police ne doit pas arrêter la lecture.
-                let _ = (self.contexte.glyph_run(&mut self.ressources, suite.run().font()))
+                match &encre.degrade {
+                    None => self.contexte.set_paint(couleur),
+                    // Chaque lettre a sa place : sans ce calcul, le dégradé recommencerait à chacune.
+                    Some((bloc, degrade)) => {
+                        self.contexte.set_paint(degrade.clone().multiply_alpha(couleur.components[3]));
+                        self.contexte.set_paint_transform(place.inverse() * *bloc);
+                    }
+                }
+                if let Some(tour) = encre.tour {
+                    self.contexte.set_stroke(Stroke::new(tour).with_join(Join::Round));
+                }
+                let lettre = (self.contexte.glyph_run(&mut self.ressources, suite.run().font()))
                     .font_size(suite.run().font_size())
                     .normalized_coords(&graisse)
-                    .hint(false)
-                    .fill_glyphs(std::iter::once(Glyph { id: g.id, x: 0.0, y: 0.0 }));
+                    .hint(false);
+                let une = std::iter::once(Glyph { id: g.id, x: 0.0, y: 0.0 });
+                // Un caractère absent de la police ne doit pas arrêter la lecture.
+                let _ = if encre.tour.is_some() { lettre.stroke_glyphs(une) } else { lettre.fill_glyphs(une) };
             }
+        }
+        if encre.degrade.is_some() {
+            self.contexte.reset_paint_transform();
         }
         if let (Some((_, place, couleur)), Some((x, y))) = (curseur, bout) {
             self.contexte.set_transform(place);
@@ -319,11 +424,13 @@ impl Moteur {
         }
     }
 
-    fn centre(&self, c: &Calque, t: Images) -> (f64, f64) {
-        (f64::from(self.largeur) * c.x.a(t), f64::from(self.hauteur) * c.y.a(t))
+    /// Le milieu d'un calque vu par la caméra, en pixels.
+    fn centre(&self, c: &Calque, t: Images, vue: Vue) -> (f64, f64) {
+        let (x, y) = vue.ecran((c.x.a(t), c.y.a(t)));
+        (f64::from(self.largeur) * x, f64::from(self.hauteur) * y)
     }
 
-    /// Les quatre coins d'un calque à sa place, sans ses effets, en part de la largeur et de la
+    /// Les quatre coins d'un calque à sa place, sans ses effets, vus par la caméra, en part de la largeur et de la
     /// hauteur de l'image.
     pub fn cadre(&mut self, projet: &Projet, c: &Calque, t: Images) -> [(f64, f64); 4] {
         self.coins(projet, c, t, Mouvement::POSE)
@@ -332,70 +439,156 @@ impl Moteur {
     /// Les mêmes coins, agrandis et tournés par `m`.
     fn coins(&mut self, projet: &Projet, c: &Calque, t: Images, m: Mouvement) -> [(f64, f64); 4] {
         let (a, b) = self.boite(projet, c);
-        let taille = c.taille.a(t).max(0.0) / 2.0;
-        let place = Affine::translate(self.centre(c, t)) * Affine::rotate((c.rotation.a(t) + m.rotation).to_radians());
+        let vue = projet.vue(c, c.debut + t);
+        let taille = c.taille.a(t).max(0.0) / 2.0 * vue.echelle;
+        let place = Affine::translate(self.centre(c, t, vue)) * Affine::rotate((c.rotation.a(t) + m.rotation).to_radians());
         [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
             let p = place * Point::new(x * a * taille * c.largeur.a(t) * m.large, y * b * taille * m.haut);
             (p.x / f64::from(self.largeur), p.y / f64::from(self.hauteur))
         })
     }
 
-    /// De combien agrandir un calque qui couvre toute l'image pour que son effet continu ne
-    /// découvre jamais un bord. Toujours la même valeur : l'image ne respire pas.
+    /// De combien agrandir un calque qui couvre toute l'image pour que son effet continu ou la
+    /// caméra ne découvre jamais un bord. Toujours la même valeur : l'image ne respire pas.
     fn couvrir(&mut self, projet: &Projet, c: &Calque, t: Images) -> f64 {
-        if c.continu.is_none() || !matches!(c.forme, Forme::Fond | Forme::Image) {
+        let camera = projet.camera(c.scene).filter(|_| c.forme == Forme::Image);
+        if c.continu.is_none() && camera.is_none() || !matches!(c.forme, Forme::Fond | Forme::Image) {
             return 1.0;
         }
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
         let (a, b) = self.boite(projet, c);
         let taille = c.taille.a(t).max(0.0) / 2.0;
-        let (a, b, (cx, cy), penche) = (a * taille * c.largeur.a(t), b * taille, self.centre(c, t), c.rotation.a(t));
+        let (a, b, penche) = (a * taille * c.largeur.a(t), b * taille, c.rotation.a(t));
         // Agrandissement qui fait entrer les quatre coins de l'image dans le calque.
-        let besoin = |m: Mouvement| {
+        let besoin = |m: Mouvement, vue: Vue| {
+            let (cx, cy) = self.centre(c, t, vue);
             let (sin, cos) = (penche + m.rotation).to_radians().sin_cos();
             [(0.0, 0.0), (l, 0.0), (0.0, h), (l, h)].into_iter().map(|(x, y)| {
                 let (x, y) = (x - cx - m.dx * l, y - cy - m.dy * h);
-                ((x * cos + y * sin).abs() / (a * m.large)).max((y * cos - x * sin).abs() / (b * m.haut))
+                ((x * cos + y * sin).abs() / (a * m.large * vue.echelle)).max((y * cos - x * sin).abs() / (b * m.haut * vue.echelle))
             }).fold(1.0, f64::max)
         };
-        if besoin(Mouvement::POSE) > 1.001 {
+        if besoin(Mouvement::POSE, Vue::NEUTRE) > 1.001 {
             return 1.0;
         }
         // Trois secondes font le tour de tous les effets.
-        let plus = (0..90).chain([t]).map(|i| besoin(c.continuer(i))).fold(1.0, f64::max);
+        let plus = (0..90).chain([t]).map(|i| besoin(c.continuer(i), Vue::NEUTRE)).fold(1.0, f64::max);
+        let trajet = camera.map_or(1.0, |k| (0..=12).map(|i| besoin(Mouvement::POSE, projet.vue(c, k.debut + k.duree * i / 12))).fold(1.0, f64::max));
         // Une photo qui tourne sur elle-même perdrait la moitié de son image.
-        if plus == 1.0 || plus > 1.3 && c.forme == Forme::Image { 1.0 } else { plus * 1.002 }
+        let plus = if plus > 1.3 && c.forme == Forme::Image { 1.0 } else { plus } * trajet.min(2.0);
+        if plus == 1.0 { 1.0 } else { plus * 1.002 }
     }
 
-    /// `t` : images depuis le début du calque.
-    fn calque(&mut self, projet: &Projet, c: &Calque, t: Images) {
+    /// `t` : images depuis le début du calque. `None` : rien à dessiner.
+    fn pose(&mut self, projet: &Projet, c: &Calque, t: Images) -> Option<Pose> {
         let mut m = c.mouvement(t);
         let opacite = c.opacite.a(t) * m.opacite;
         if m.absent() || opacite <= 0.0 {
-            return;
+            return None;
         }
         let plus = self.couvrir(projet, c, t);
         (m.large, m.haut) = (m.large * plus, m.haut * plus);
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
-        let taille = c.taille.a(t).max(0.0);
+        let vue = projet.vue(c, c.debut + t);
+        let taille = c.taille.a(t).max(0.0) * vue.echelle;
         let (large, haut) = (taille * c.largeur.a(t) * m.large, taille * m.haut);
         // Écrasé sur une ligne : rien à dessiner.
         if large.min(haut) < 1e-4 {
-            return;
+            return None;
         }
+        (m.dx, m.dy) = (m.dx * vue.echelle, m.dy * vue.echelle);
         if m.hors != (0.0, 0.0) {
             let q = self.coins(projet, c, t, m);
             let bord = |f: fn(f64, f64) -> f64, y: bool| q.iter().map(|p| if y { p.1 } else { p.0 }).reduce(f).unwrap_or(0.0);
             let bords = [bord(f64::min, false), bord(f64::min, true), bord(f64::max, false), bord(f64::max, true)];
             (m.dx, m.dy) = pousser(m, bords);
         }
-        let (cx, cy) = self.centre(c, t);
+        let (cx, cy) = self.centre(c, t, vue);
         let place = Affine::translate((cx + m.dx * l, cy + m.dy * h))
             * Affine::rotate((c.rotation.a(t) + m.rotation).to_radians())
             * Affine::scale_non_uniform(large, haut);
         let (a, b) = self.boite(projet, c);
-        let bande = self.decouper(m, place, a / 2.0, b / 2.0);
-        self.remplir(c, t, place, (a / 2.0, b / 2.0), opacite, 0.1 / large.max(haut));
+        Some(Pose { place, opacite, mouvement: m, demi: (a / 2.0, b / 2.0), finesse: 0.1 / large.max(haut) })
+    }
+
+    fn calque(&mut self, projet: &Projet, c: &Calque, t: Images) {
+        let Some(p) = self.pose(projet, c, t) else { return };
+        let cote = f64::from(self.cote());
+        // Un fond flou serait transparent sur ses bords, et une lueur n'a pas de détail à perdre.
+        let ambiance = matches!(c.forme, Forme::Fond | Forme::Lueur);
+        let rayon = if ambiance { 0.0 } else { (c.flou + p.mouvement.flou + projet.flou_de_distance(c, c.debut + t)).min(1.0) * FLOU_MAX * cote };
+        let places = self.trainee(projet, c, t, &p);
+        let (ombre, halo) = if ambiance { (0.0, 0.0) } else { (c.ombre, c.halo) };
+        // À moitié transparent, il s'efface d'un bloc : son ombre ne se voit pas à travers lui.
+        let voile = p.opacite < 1.0 && ombre + halo > 0.0;
+        if voile {
+            self.contexte.push_opacity_layer(p.opacite.max(0.0) as f32);
+        }
+        let opacite = if voile { 1.0 } else { p.opacite };
+        if ombre > 0.0 {
+            let r = (cote * (0.01 + 0.025 * ombre)).hypot(rayon);
+            let reduction = matiere::reduction(r);
+            let image = self.a_part(reduction, false, |s, base| s.corps(c, t, &p, base * p.place, 1.0));
+            self.etaler(image, reduction, r, (0.0, cote * (0.006 + 0.03 * ombre)), 0.8 * ombre.sqrt(), |i| matiere::teinter(i, [0, 0, 0]));
+        }
+        if halo > 0.0 {
+            let r = (cote * (0.012 + 0.028 * halo)).hypot(rayon);
+            let reduction = matiere::reduction(r);
+            let image = self.a_part(reduction, false, |s, base| s.corps(c, t, &p, base * p.place, 1.0));
+            self.etaler(image, reduction, r, (0.0, 0.0), (1.5 * halo).min(1.0), |i| matiere::renforcer(i, (16.0 * (1.0 + 2.0 * halo)) as u16));
+        }
+        if rayon <= FLOU_MIN * cote && places.len() == 1 {
+            self.corps(c, t, &p, p.place, opacite);
+        } else {
+            let reduction = matiere::reduction(rayon);
+            let image = self.a_part(reduction, places.len() > 1, |s, base| match places[..] {
+                [une] => s.corps(c, t, &p, base * une, 1.0),
+                // La moyenne de toutes ses places pendant que l'image est prise.
+                _ => for place in &places {
+                    s.contexte.push_layer(None, Some(BlendMode::new(Mix::Normal, Compose::Plus)), Some(1.0 / places.len() as f32), None, None);
+                    s.corps(c, t, &p, base * *place, 1.0);
+                    s.contexte.pop_layer();
+                }
+            });
+            self.etaler(image, reduction, rayon, (0.0, 0.0), opacite, |_| {});
+        }
+        if voile {
+            self.contexte.pop_layer();
+        }
+    }
+
+    /// Les places d'un calque pendant que l'image est prise. Une seule s'il ne file pas.
+    /// shortcut: les lettres qui bougent une à une ne laissent pas de traînée ; les poser ici
+    /// aussi si cela se voit un jour.
+    fn trainee(&mut self, projet: &Projet, c: &Calque, t: Images, p: &Pose) -> Vec<Affine> {
+        let force = projet.camera(c.scene).map_or(0.0, |k| k.flou_mouvement).max(c.flou_mouvement);
+        if force <= 0.0 {
+            return vec![p.place];
+        }
+        let voisines = [t.checked_sub(1), Some(t + 1).filter(|t| *t < c.duree)];
+        let voisines = voisines.map(|t| t.and_then(|t| self.pose(projet, c, t)).map(|v| v.place));
+        let (a, b) = p.demi;
+        let coin = |m: Affine, (x, y): (f64, f64)| m * Point::new(x * a, y * b);
+        let loin = |m: Affine| [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|q| coin(m, q).distance(coin(p.place, q))).into_iter().fold(0.0, f64::max);
+        let ecarts: Vec<_> = voisines.iter().flatten().map(|m| loin(*m)).collect();
+        let pas = PAS_COPIES * f64::from(self.cote());
+        let long = force * ecarts.iter().sum::<f64>() / ecarts.len().max(1) as f64;
+        if long < pas {
+            return vec![p.place];
+        }
+        let n = (long / pas).ceil().clamp(3.0, COPIES_MAX);
+        (0..n as usize).map(|i| {
+            let u = ((i as f64 + 0.5) / n - 0.5) * force;
+            let vers = voisines[usize::from(u > 0.0)].unwrap_or(p.place).as_coeffs();
+            let ici = p.place.as_coeffs();
+            Affine::new(std::array::from_fn(|i| ici[i] + (vers[i] - ici[i]) * u.abs()))
+        }).collect()
+    }
+
+    /// Le calque seul, sans ombre ni flou.
+    fn corps(&mut self, c: &Calque, t: Images, p: &Pose, place: Affine, opacite: f64) {
+        let bande = self.decouper(p.mouvement, place, p.demi.0, p.demi.1);
+        self.remplir(c, t, place, p.demi, opacite, p.finesse);
         if bande {
             self.contexte.pop_clip();
         }
@@ -415,32 +608,56 @@ impl Moteur {
             let place = place * Affine::scale(1.0 / TEXTE_BASE) * Affine::translate((-ox, -oy));
             let (lettres, mots) = (self.cache[i].mots.len(), c.texte.split_whitespace().count());
             let curseur = passages.curseur(t, lettres).map(|n| (n, place, couleur(teinte, opacite)));
-            self.lettres(i, curseur, |lettre, mot| {
+            let pose = |encre: [u8; 3]| move |lettre, mot| {
                 let m = c.morceau(t, (lettre, lettres), (mot, mots));
-                (place, couleur(teinte, opacite * m.opacite), m)
-            });
+                (place, couleur(encre, opacite * m.opacite), m)
+            };
+            // Le tour d'abord : les lettres gardent leur graisse par-dessus.
+            if let Some(tour) = tour(c) {
+                self.lettres(i, None, &Encre { tour: Some(tour * base), degrade: None }, pose(c.contour_couleur));
+            }
+            if !c.vide {
+                let demi = (f64::from(self.cache[i].blocs.width()) / 2.0, oy);
+                let degrade = c.degrade.map(|vers| (place * Affine::translate((ox, oy)), degrade(c, teinte, vers, 1.0, demi)));
+                self.lettres(i, curseur, &Encre { tour: None, degrade }, pose(teinte));
+            }
             return self.oublier(i, compte);
         }
         let boite = Rect::new(-a, -b, a, b);
+        if let Some(morceaux) = autocollants::morceaux(c.forme, f64::from(t) / f64::from(IMAGES_PAR_SECONDE)) {
+            return self.autocollant(&morceaux, teinte, place * Affine::scale_non_uniform(a / 50.0, b / 50.0), opacite);
+        }
         self.contexte.set_transform(place);
+        // L'épaisseur et les coins restent les mêmes partout quand la forme est étirée en largeur.
+        let etire = c.largeur.a(t);
+        let (bord, rayon) = (c.epaisseur() * 2.0 * b, c.arrondi * b.min(a * etire));
+        let trace = formes::trace(c.forme, a, b, (bord / etire, bord), finesse, (rayon / etire, rayon));
         if c.forme == Forme::Image {
             let Some(photo) = c.media.and_then(|m| self.photos.get(&m)).cloned() else { return };
             let echelle = (2.0 * a / f64::from(photo.width()), 2.0 * b / f64::from(photo.height()));
             self.contexte.set_paint_transform(Affine::translate((-a, -b)) * Affine::scale_non_uniform(echelle.0, echelle.1));
             let sampler = ImageSampler { alpha: opacite.min(1.0) as f32, ..Default::default() };
             self.contexte.set_paint(Image { image: ImageSource::Pixmap(photo), sampler });
-            self.contexte.fill_rect(&boite);
-            return self.contexte.reset_paint_transform();
+        } else if c.forme == Forme::Lueur {
+            self.contexte.set_paint(lueur(teinte, c.degrade.unwrap_or(teinte), opacite, a));
+        } else if let Some(vers) = c.degrade {
+            self.contexte.set_paint(degrade(c, teinte, vers, opacite, (a, b)));
+        } else {
+            self.contexte.set_paint(couleur(teinte, opacite));
         }
-        if let Some(morceaux) = autocollants::morceaux(c.forme, f64::from(t) / f64::from(IMAGES_PAR_SECONDE)) {
-            return self.autocollant(&morceaux, teinte, place * Affine::scale_non_uniform(a / 50.0, b / 50.0), opacite);
+        if !c.vide || c.forme == Forme::Lueur {
+            match &trace {
+                Some(trace) => self.contexte.fill_path(trace),
+                None => self.contexte.fill_rect(&boite),
+            }
         }
-        self.contexte.set_paint(couleur(teinte, opacite));
-        // L'épaisseur reste la même partout quand la forme est étirée en largeur.
-        let bord = c.epaisseur() * 2.0 * b;
-        match formes::trace(c.forme, a, b, (bord / c.largeur.a(t), bord), finesse) {
-            Some(trace) => self.contexte.fill_path(&trace),
-            None => self.contexte.fill_rect(&boite),
+        self.contexte.reset_paint_transform();
+        if let Some(tour) = tour(c).filter(|_| !matches!(c.forme, Forme::Lueur | Forme::Fond)) {
+            let droit = Affine::scale_non_uniform(etire, 1.0) * trace.unwrap_or_else(|| boite.to_path(0.1));
+            self.contexte.set_transform(place * Affine::scale_non_uniform(1.0 / etire, 1.0));
+            self.contexte.set_stroke(Stroke::new(tour * 2.0 * b));
+            self.contexte.set_paint(couleur(c.contour_couleur, opacite));
+            self.contexte.stroke_path(&droit);
         }
     }
 
@@ -475,6 +692,36 @@ impl Moteur {
             self.contexte.pop_layer();
         }
     }
+}
+
+/// Épaisseur du contour, en part de la hauteur. Une forme vide en a toujours un.
+fn tour(c: &Calque) -> Option<f64> {
+    let e = if c.vide && c.contour == 0.0 { 0.03 } else { c.contour };
+    (e > 0.0).then_some(e)
+}
+
+/// D'une couleur à l'autre, dans une boîte de moitiés `a` et `b` centrée sur zéro.
+fn degrade(c: &Calque, de: [u8; 3], vers: [u8; 3], opacite: f64, (a, b): (f64, f64)) -> Gradient {
+    let g = if c.degrade_rond {
+        Gradient::new_radial((0.0, 0.0), a.hypot(b) as f32)
+    } else {
+        let (sin, cos) = c.degrade_angle.to_radians().sin_cos();
+        let long = (a * cos).abs() + (b * sin).abs();
+        Gradient::new_linear((-cos * long, -sin * long), (cos * long, sin * long))
+    };
+    g.with_stops([couleur(de, opacite), couleur(vers, opacite)])
+}
+
+/// Une lumière pleine au milieu, éteinte à `rayon`, sans bord visible.
+fn lueur(de: [u8; 3], vers: [u8; 3], opacite: f64, rayon: f64) -> Gradient {
+    let points: [(f32, AlphaColor<Srgb>); 9] = std::array::from_fn(|i| {
+        let x = i as f64 / 8.0;
+        let teinte = std::array::from_fn(|k| (f64::from(de[k]) + (f64::from(vers[k]) - f64::from(de[k])) * x).round() as u8);
+        // Une cloche, ramenée à zéro au bord.
+        let force = ((-4.0 * x * x).exp() - (-4.0_f64).exp()) / (1.0 - (-4.0_f64).exp());
+        (x as f32, couleur(teinte, opacite * force))
+    });
+    Gradient::new_radial((0.0, 0.0), rayon as f32).with_stops(points)
 }
 
 /// Déplacement en part de l'image. `bords` : gauche, haut, droite et bas de l'élément à sa place ;
@@ -773,7 +1020,7 @@ mod tests {
                 let (mut p, mut c) = calque(forme);
                 (c.x.base, c.y.base, c.rotation.base, c.duree) = (x, y, tourne, 60);
                 let duree = 30;
-                (c.entree, c.sortie) = (Some(Passage { effet, duree }), Some(Passage { effet, duree: 12 }));
+                (c.entree, c.sortie) = (Some(Passage { effet, duree, courbe: None }), Some(Passage { effet, duree: 12, courbe: None }));
                 p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
                 assert_eq!((change(&p, 0), change(&p, 59)), (0, 0), "{effet:?} {forme:?}");
                 // Trois images avant la fin, il se voit encore : le trajet n'est pas plus long qu'il ne faut.
@@ -801,7 +1048,7 @@ mod tests {
         for forme in [Forme::Carre, Forme::Texte] {
             let (mut p, mut c) = calque(forme);
             let entier = change(&p, 0);
-            c.entree = Some(Passage { effet: Effet::Devoile, duree: 20 });
+            c.entree = Some(Passage { effet: Effet::Devoile, duree: 20, courbe: None });
             p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
             p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Trait, scene: None, media: None }).unwrap();
             let trait_seul = 100;
@@ -839,11 +1086,99 @@ mod tests {
     }
 
     #[test]
+    fn la_matiere_se_voit_et_reste_dans_les_limites() {
+        let somme = |i: &[u8], (x, y): (usize, usize)| i[(y * L + x) * 4..][..3].iter().map(|v| u32::from(*v)).sum::<u32>();
+        let avec = |forme, f: &dyn Fn(&mut Calque)| {
+            let (mut p, mut c) = calque(forme);
+            f(&mut c);
+            p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
+            dessine(&p, 40)
+        };
+        let nu = avec(Forme::Carre, &|_| {});
+        // Le carré va de 124 à 196 en large et de 54 à 126 en haut.
+        let ombre = avec(Forme::Carre, &|c| c.ombre = 0.8);
+        assert!(somme(&ombre, (160, 129)) < 40 && somme(&ombre, (160, 170)) == 60 && somme(&ombre, (160, 90)) == somme(&nu, (160, 90)));
+        let halo = avec(Forme::Carre, &|c| c.halo = 0.8);
+        assert!(somme(&halo, (160, 129)) > 100 && somme(&halo, (160, 90)) == somme(&nu, (160, 90)));
+        let flou = avec(Forme::Carre, &|c| c.flou = 0.5);
+        assert!(somme(&flou, (160, 90)).abs_diff(somme(&nu, (160, 90))) < 9 && somme(&flou, (160, 128)) > 90 && somme(&flou, (160, 52)) > 90);
+        let rond = avec(Forme::Carre, &|c| c.arrondi = 1.0);
+        assert!(somme(&rond, (127, 57)) == 60 && somme(&rond, (126, 90)) == somme(&nu, (160, 90)));
+        let vide = avec(Forme::Carre, &|c| (c.vide, c.contour_couleur) = (true, [255; 3]));
+        assert!(somme(&vide, (160, 90)) == 60 && blancs(&vide) > 200);
+        for forme in [Forme::Carre, Forme::Texte] {
+            let d = avec(forme, &|c| (c.texte, c.couleur, c.degrade, c.taille.base) = ("HHHH".into(), [255, 0, 0], Some([0, 0, 255]), 0.4));
+            let lignes = |rouge: bool| d.chunks_exact(L * 4).map(|l| l.chunks_exact(4).filter(|p| if rouge { p[0] > 170 && p[2] < 90 } else { p[2] > 170 && p[0] < 90 }).count()).collect::<Vec<_>>();
+            let (haut, bas) = (lignes(true), lignes(false));
+            assert!(haut[..H / 2].iter().sum::<usize>() > 100 && haut[H / 2..].iter().sum::<usize>() == 0, "{forme:?}");
+            assert!(bas[H / 2..].iter().sum::<usize>() > 100 && bas[..H / 2].iter().sum::<usize>() == 0, "{forme:?}");
+        }
+        let lueur = avec(Forme::Lueur, &|_| {});
+        assert!(somme(&lueur, (160, 90)) > 400 && somme(&lueur, (160, 4)) < 75);
+        assert_ne!(avec(Forme::Carre, &|c| c.grain = 0.5), nu);
+        for i in [ombre, halo, flou, rond, vide, lueur] {
+            assert!(i.chunks_exact(4).all(|p| p[3] == 255));
+        }
+    }
+
+    #[test]
+    fn un_calque_qui_file_laisse_une_trainee_sans_perdre_sa_couleur() {
+        let (mut p, mut c) = calque(Forme::Carre);
+        let plat = [75, 123, 255];
+        c.flou_mouvement = 1.0;
+        p.appliquer(Action::ModifierCalque { calque: c.clone() }).unwrap();
+        let mut net = c.clone();
+        net.flou_mouvement = 0.0;
+        let immobile = dessine(&p, 30);
+        p.appliquer(Action::ModifierCalque { calque: net }).unwrap();
+        assert_eq!(immobile, dessine(&p, 30), "au repos, rien ne change");
+        let droite = projet::Courbe::DROITE;
+        c.x.cles = [(0.0, 0.0), (30.0, 1.0)].map(|(t, valeur)| projet::Cle { t, valeur, courbe: droite }).to_vec();
+        p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
+        let i = dessine(&p, 15);
+        let point = |x: usize| &i[(90 * L + x) * 4..][..3];
+        assert!(point(160).iter().zip(plat).all(|(a, b)| a.abs_diff(b) < 3), "{:?}", point(160));
+        // Dix points par image : le bord droit s'étale autour de 196.
+        assert!((60..230).contains(&point(196)[2]) && point(210)[2] < 40, "{:?} {:?}", point(196), point(210));
+    }
+
+    #[test]
+    fn la_camera_passe_et_rien_ne_se_decouvre() {
+        use projet::Propriete;
+        let (mut p, c) = calque(Forme::Carre);
+        p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Camera, scene: None, media: None }).unwrap();
+        assert_eq!(dessine(&p, 10), { let q = calque(Forme::Carre).0; dessine(&q, 10) }, "au repos, rien ne change");
+        let camera = p.calques[1].id;
+        p.appliquer(Action::ReglerCalque { id: camera, propriete: Propriete::X, valeur: 0.6, image: None }).unwrap();
+        let mut m = Moteur::nouveau(L as u16, H as u16);
+        let x = |m: &mut Moteur, p: &Projet| m.cadre(p, &p.calques[0], 10)[0].0;
+        let pres = x(&mut m, &p);
+        assert!((pres - (0.3875 - 0.1)).abs() < 1e-6, "{pres}");
+        p.appliquer(Action::ReglerCalque { id: c.id, propriete: Propriete::Profondeur, valeur: 1.0, image: None }).unwrap();
+        assert!((x(&mut m, &p) - (0.3875 - 0.05)).abs() < 1e-6);
+        // Une photo plein cadre au loin s'agrandit juste ce qu'il faut.
+        let mut p = Projet::nouveau(Format::Paysage);
+        p.appliquer(Action::Importer { chemin: "p.png".into(), genre: Genre::Image, duree: 0, a_du_son: false, bruitage: None, proportion: 16.0 / 9.0, calque: Some(0) }).unwrap();
+        p.calques[0].taille.base = 1.0;
+        p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Camera, scene: None, media: None }).unwrap();
+        let camera = p.calques[1].id;
+        for (image, valeur) in [(0, 0.42), (149, 0.58)] {
+            p.appliquer(Action::ReglerCalque { id: camera, propriete: Propriete::X, valeur, image: Some(image) }).unwrap();
+        }
+        m.donner(p.medias[0].id, photo(2, 1, [255, 0, 0, 255].repeat(2)).unwrap());
+        for n in [0, 70, 149] {
+            let mut image = [10, 20, 30, 255].repeat(L * H);
+            m.dessiner(&p, n, &mut image);
+            assert!(image.chunks_exact(4).all(|p| p[0] > 250), "{n}");
+        }
+    }
+
+    #[test]
     fn un_compteur_monte_et_ne_remplit_pas_la_reserve() {
         use projet::{Effet, Passage};
         let (mut p, mut c) = calque(Forme::Texte);
         c.texte = "250".into();
-        c.entree = Some(Passage { effet: Effet::Compteur, duree: 40 });
+        c.entree = Some(Passage { effet: Effet::Compteur, duree: 40, courbe: None });
         p.appliquer(Action::ModifierCalque { calque: c }).unwrap();
         let mut m = Moteur::nouveau(L as u16, H as u16);
         let mut vues = vec![];

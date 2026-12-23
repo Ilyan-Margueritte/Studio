@@ -2,7 +2,7 @@
 
 use crate::action::{Refus, TEMPS_MAX};
 use crate::{Images, Moment, Titre};
-use anim::{Animation, Effet, Mouvement};
+use anim::{Animation, Courbe, Effet, Mouvement};
 use serde::{Deserialize, Serialize};
 
 /// Une arrivée ou un départ.
@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 pub struct Passage {
     pub effet: Effet,
     pub duree: Images,
+    /// Sa vitesse, du départ à l'arrivée. Absente : celle de l'effet.
+    #[serde(default)]
+    pub courbe: Option<Courbe>,
 }
 
 impl Passage {
@@ -22,7 +25,7 @@ impl Passage {
             e if e.decoupe() => (12 + texte.chars().count() as Images).clamp(27, 75),
             _ => normale,
         };
-        Self { effet, duree: duree.or(gardee).unwrap_or(neuve) }
+        Self { effet, duree: duree.or(gardee).unwrap_or(neuve), courbe: ancien.and_then(|p| p.courbe) }
     }
 }
 
@@ -49,11 +52,11 @@ impl Passages<'_> {
         p.duree.min(self.duree.saturating_sub(depart.into()) / 2).max(1)
     }
 
-    /// Ce qui joue `t` images après le début : effet, avancée de 0 (absent) à 1 (en place), et si c'est un départ.
-    fn en_cours(self, t: Images) -> impl Iterator<Item = (Effet, f64, bool)> {
+    /// Ce qui joue `t` images après le début : effet, avancée de 0 (absent) à 1 (en place), si c'est un départ, et sa vitesse.
+    fn en_cours(self, t: Images) -> impl Iterator<Item = (Effet, f64, bool, Option<Courbe>)> {
         let part = move |p: Passage, reste: Images, depart: bool| {
             let effet = if p.effet.decoupe() && self.texte.is_none() { Effet::Fondu } else { p.effet };
-            (effet, f64::from(reste) / f64::from(self.long(p, depart)), depart)
+            (effet, f64::from(reste) / f64::from(self.long(p, depart)), depart, p.courbe)
         };
         let entree = self.entree.map(|p| part(p, t, false));
         // Compté depuis la dernière image : c'est elle qui doit être vide.
@@ -63,31 +66,31 @@ impl Passages<'_> {
     }
 
     pub fn mouvement(self, t: Images) -> Mouvement {
-        self.en_cours(t).fold(Mouvement::POSE, |m, (e, p, depart)| m.avec(e.passage(p, depart)))
+        self.en_cours(t).fold(Mouvement::POSE, |m, (e, p, depart, c)| m.avec(e.passage_a(p, depart, c)))
     }
 
     /// Ce qui arrive à une lettre : (son rang, le nombre de lettres), et pareil pour son mot.
     pub fn morceau(self, t: Images, lettre: (usize, usize), mot: (usize, usize)) -> Mouvement {
-        self.en_cours(t).fold(Mouvement::POSE, |m, (e, p, depart)| {
+        self.en_cours(t).fold(Mouvement::POSE, |m, (e, p, depart, c)| {
             let (rang, total) = if e == Effet::Mots { mot } else { lettre };
-            m.avec(e.morceau(p, depart, rang, total))
+            m.avec(e.morceau_a(p, depart, rang, total, c))
         })
     }
 
     /// Opacité de ce qui est derrière un texte pendant que ses lettres arrivent ou partent.
     pub fn fond(self, t: Images) -> f64 {
-        self.en_cours(t).filter(|(e, ..)| e.decoupe()).map(|(_, p, _)| (p / 0.35).clamp(0.0, 1.0)).product()
+        self.en_cours(t).filter(|(e, ..)| e.decoupe()).map(|(_, p, ..)| (p / 0.35).clamp(0.0, 1.0)).product()
     }
 
     /// Le texte à montrer, quand un compteur le change.
     pub fn compte(self, t: Images) -> Option<String> {
-        let (_, p, _) = self.en_cours(t).find(|(e, p, _)| *e == Effet::Compteur && *p < 1.0)?;
-        compter(self.texte?, anim::Courbe::SORTIE.valeur(p))
+        let (_, p, _, c) = self.en_cours(t).find(|(e, p, ..)| *e == Effet::Compteur && *p < 1.0)?;
+        compter(self.texte?, c.unwrap_or(Courbe::SORTIE).valeur(p).max(0.0))
     }
 
     /// Où se tient le curseur de la machine à écrire : après combien de lettres.
     pub fn curseur(self, t: Images, lettres: usize) -> Option<usize> {
-        if let Some((_, p, _)) = self.en_cours(t).find(|(e, p, depart)| *e == Effet::Curseur && *p < 1.0 && (*p > 0.0 || !depart)) {
+        if let Some((_, p, ..)) = self.en_cours(t).find(|(e, p, depart, _)| *e == Effet::Curseur && *p < 1.0 && (*p > 0.0 || !depart)) {
             return Some((p * lettres as f64).ceil() as usize);
         }
         let p = self.entree.filter(|p| p.effet == Effet::Curseur && self.texte.is_some())?;
@@ -132,7 +135,7 @@ fn compter(texte: &str, part: f64) -> Option<String> {
 }
 
 pub(crate) fn verifier([entree, sortie]: [Option<Passage>; 2]) -> Result<(), Refus> {
-    let bon = |p: Option<Passage>, min: Images| p.is_none_or(|p| (min..=TEMPS_MAX).contains(&p.duree) && Effet::PASSAGES.contains(&p.effet));
+    let bon = |p: Option<Passage>, min: Images| p.is_none_or(|p| (min..=TEMPS_MAX).contains(&p.duree) && Effet::PASSAGES.contains(&p.effet) && p.courbe.is_none_or(crate::calque::courbe_bonne));
     // Une sortie de durée nulle : l'élément disparaît d'un coup.
     if bon(entree, 1) && bon(sortie, 0) { Ok(()) } else { Err(MAUVAIS_MOMENT) }
 }
@@ -165,12 +168,12 @@ impl Titre {
         // Ce que faisait l'ancienne animation à l'autre bout reste.
         if moment == Moment::Entree {
             if self.animation != Animation::Aucune {
-                self.sortie = self.sortie.or(Some(Passage { effet: Effet::Fondu, duree: 9 }));
+                self.sortie = self.sortie.or(Some(Passage { effet: Effet::Fondu, duree: 9, courbe: None }));
             }
             self.animation = Animation::Aucune;
             self.entree = effet.map(|e| Passage::choisir(e, self.entree, duree, ENTREE, &self.texte));
         } else {
-            let rien = (self.animation != Animation::Aucune).then_some(Passage { effet: Effet::Fondu, duree: 0 });
+            let rien = (self.animation != Animation::Aucune).then_some(Passage { effet: Effet::Fondu, duree: 0, courbe: None });
             self.sortie = effet.map(|e| Passage::choisir(e, self.sortie, duree, SORTIE, &self.texte)).or(rien);
         }
         Ok(())
@@ -204,7 +207,7 @@ mod tests {
     fn la_derniere_image_est_vide_et_l_avant_derniere_ne_saute_pas() {
         for effet in Effet::PASSAGES {
             for duree in [3, 4, 5, 90] {
-                let p = Passages { entree: Some(Passage { effet, duree: 18 }), sortie: Some(Passage { effet, duree: 12 }), duree, texte: Some("Un 20") };
+                let p = Passages { entree: Some(Passage { effet, duree: 18, courbe: None }), sortie: Some(Passage { effet, duree: 12, courbe: None }), duree, texte: Some("Un 20") };
                 let absent = |t| (0..5).all(|l| p.mouvement(t).avec(p.morceau(t, (l, 5), (l / 3, 2))).absent());
                 assert!(absent(0) && absent(duree - 1), "{effet:?} {duree}");
                 assert!((0..duree).any(|t| p.mouvement(t) == Mouvement::POSE && (0..5).all(|l| p.morceau(t, (l, 5), (l / 3, 2)) == Mouvement::POSE)), "{effet:?} {duree} : jamais en place");
@@ -215,7 +218,7 @@ mod tests {
 
     #[test]
     fn le_curseur_suit_les_lettres_puis_clignote_et_s_en_va() {
-        let p = Passages { entree: Some(Passage { effet: Effet::Curseur, duree: 20 }), sortie: None, duree: 150, texte: Some("Bonjour") };
+        let p = Passages { entree: Some(Passage { effet: Effet::Curseur, duree: 20, courbe: None }), sortie: None, duree: 150, texte: Some("Bonjour") };
         assert_eq!([0, 10, 20, 31, 41, 90].map(|t| p.curseur(t, 10)), [Some(0), Some(5), Some(10), None, Some(10), None]);
         // La dernière lettre écrite est celle qui est juste avant le curseur.
         for t in 0..20 {
@@ -236,7 +239,7 @@ mod tests {
         p.appliquer(animer(Moment::Sortie, Some(Effet::Bas))).unwrap();
         p.appliquer(animer(Moment::Entree, Some(Effet::Mots))).unwrap();
         let t = &p.titres[0];
-        assert_eq!((t.animation, t.entree.unwrap().duree, t.sortie), (Animation::Aucune, 27, Some(Passage { effet: Effet::Bas, duree: 12 })));
+        assert_eq!((t.animation, t.entree.unwrap().duree, t.sortie), (Animation::Aucune, 27, Some(Passage { effet: Effet::Bas, duree: 12, courbe: None })));
         assert!(p.appliquer(animer(Moment::Continu, Some(Effet::Flotte))).is_err());
         assert!(p.appliquer(animer(Moment::Entree, Some(Effet::Flotte))).is_err());
         assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
@@ -250,7 +253,7 @@ mod tests {
 
     #[test]
     fn changer_d_effet_reprend_une_duree_qui_lui_va() {
-        let essai = |de: Effet, vers: Effet, texte: &str| Passage::choisir(vers, Some(Passage { effet: de, duree: 10 }), None, 18, texte).duree;
+        let essai = |de: Effet, vers: Effet, texte: &str| Passage::choisir(vers, Some(Passage { effet: de, duree: 10, courbe: None }), None, 18, texte).duree;
         assert_eq!(essai(Effet::Fondu, Effet::Zoom, "abc"), 10, "la durée réglée reste");
         assert_eq!(essai(Effet::Fondu, Effet::Machine, "abc"), 27);
         assert_eq!(essai(Effet::Fondu, Effet::Machine, &"a".repeat(40)), 52);

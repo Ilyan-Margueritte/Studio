@@ -29,6 +29,8 @@ pub enum Effet {
     Gelatine,
     /// Un bord droit passe et découvre le calque.
     Devoile,
+    /// Sort du flou en se posant.
+    Flou,
     Lettres,
     Mots,
     Machine,
@@ -73,11 +75,13 @@ pub struct Mouvement {
     pub opacite: f64,
     /// Bande visible, de gauche à droite, en part de la largeur du calque.
     pub bande: (f64, f64),
+    /// 0 : net. 1 : le plus flou.
+    pub flou: f64,
 }
 
 impl Mouvement {
     pub const POSE: Self =
-        Self { dx: 0.0, dy: 0.0, hors: (0.0, 0.0), large: 1.0, haut: 1.0, rotation: 0.0, opacite: 1.0, bande: (0.0, 1.0) };
+        Self { dx: 0.0, dy: 0.0, hors: (0.0, 0.0), large: 1.0, haut: 1.0, rotation: 0.0, opacite: 1.0, bande: (0.0, 1.0), flou: 0.0 };
 
     pub fn avec(self, b: Self) -> Self {
         Self {
@@ -89,6 +93,7 @@ impl Mouvement {
             rotation: self.rotation + b.rotation,
             opacite: self.opacite * b.opacite,
             bande: (self.bande.0.max(b.bande.0), self.bande.1.min(b.bande.1)),
+            flou: self.flou.max(b.flou),
         }
     }
 
@@ -117,6 +122,12 @@ fn chute(p: f64) -> f64 {
     }
 }
 
+/// Où en est le mouvement quand `p` du temps est là. Jouée à l'envers, une courbe d'arrivée finit
+/// très vite : un départ lit la sienne depuis son début.
+fn avancee(p: f64, depart: bool, choisie: Option<Courbe>, arriver: Courbe, partir: Courbe) -> f64 {
+    if depart { 1.0 - choisie.unwrap_or(partir).valeur(1.0 - p) } else { choisie.unwrap_or(arriver).valeur(p) }
+}
+
 /// Un nombre entre -1 et 1, toujours le même pour la même lettre.
 fn hasard(rang: usize, sorte: f64) -> f64 {
     let v = (rang as f64 * 12.9898 + sorte * 78.233).sin() * 43758.5453;
@@ -125,9 +136,9 @@ fn hasard(rang: usize, sorte: f64) -> f64 {
 
 impl Effet {
     /// Pour arriver ou partir. À partir de `Lettres`, ils découpent un texte.
-    pub const PASSAGES: [Self; 25] = [
+    pub const PASSAGES: [Self; 26] = [
         Self::Fondu, Self::Gauche, Self::Droite, Self::Haut, Self::Bas, Self::Rebondit, Self::Monte, Self::Grandit, Self::Zoom,
-        Self::Tourne, Self::Tombe, Self::Balance, Self::Etire, Self::Deroule, Self::Pivote, Self::Gelatine, Self::Devoile,
+        Self::Tourne, Self::Tombe, Self::Balance, Self::Etire, Self::Deroule, Self::Pivote, Self::Gelatine, Self::Devoile, Self::Flou,
         Self::Lettres, Self::Mots, Self::Machine, Self::Curseur, Self::LettresGrandissent, Self::LettresTournent, Self::Eparpille,
         Self::Compteur,
     ];
@@ -144,16 +155,26 @@ impl Effet {
 
     /// Le calque entier. `p` va de 0 (absent) à 1 (posé). Au départ, `p` redescend.
     pub fn passage(self, p: f64, depart: bool) -> Mouvement {
+        self.passage_a(p, depart, None)
+    }
+
+    /// Le même, à une vitesse choisie : `courbe` mène du départ à l'arrivée du mouvement.
+    pub fn passage_a(self, p: f64, depart: bool, courbe: Option<Courbe>) -> Mouvement {
         let m = Mouvement::POSE;
         if p >= 1.0 {
             return m;
         }
         let p = p.max(0.0);
         // Jouée à l'envers, une courbe d'arrivée finit très vite : le départ a les siennes.
-        let s = if depart { 1.0 - Courbe::DEPART.valeur(1.0 - p) } else { Courbe::SORTIE.valeur(p) };
+        let s = avancee(p, depart, courbe, Courbe::SORTIE, Courbe::DEPART);
+        // Ces effets ont leur propre rythme : la vitesse choisie le presse ou le retient.
+        let p = match courbe {
+            Some(_) if matches!(self, Self::Rebondit | Self::Tombe | Self::Pivote | Self::Gelatine) => s.clamp(0.0, 1.0),
+            _ => p,
+        };
         let clair = (p / if depart { 0.6 } else { 0.35 }).min(1.0);
         match self {
-            Self::Fondu => Mouvement { opacite: Courbe::DOUCE.valeur(p), ..m },
+            Self::Fondu => Mouvement { opacite: avancee(p, depart, courbe, Courbe::DOUCE, Courbe::DOUCE).clamp(0.0, 1.0), ..m },
             Self::Gauche => Mouvement { hors: (s - 1.0, 0.0), ..m },
             Self::Droite => Mouvement { hors: (1.0 - s, 0.0), ..m },
             Self::Haut => Mouvement { hors: (0.0, s - 1.0), ..m },
@@ -197,14 +218,23 @@ impl Effet {
                 };
                 Mouvement { large: (e * (1.0 + plie)).max(0.0), haut: (e * (1.0 - plie)).max(0.0), ..m }
             }
-            Self::Devoile if depart => Mouvement { bande: (Courbe::DOUCE.valeur(1.0 - p), 1.0), ..m },
-            Self::Devoile => Mouvement { bande: (0.0, Courbe::DOUCE.valeur(p)), ..m },
+            Self::Devoile if depart => Mouvement { bande: (courbe.unwrap_or(Courbe::DOUCE).valeur(1.0 - p).max(0.0), 1.0), ..m },
+            Self::Devoile => Mouvement { bande: (0.0, courbe.unwrap_or(Courbe::DOUCE).valeur(p).min(1.0)), ..m },
+            Self::Flou => {
+                let e = 1.0 + 0.08 * (1.0 - s);
+                Mouvement { large: e, haut: e, opacite: (p / 0.6).min(1.0), flou: (1.0 - s).clamp(0.0, 1.0), ..m }
+            }
             _ => m,
         }
     }
 
     /// Un morceau du texte : lettre ou mot numéro `rang` parmi `total`.
     pub fn morceau(self, p: f64, depart: bool, rang: usize, total: usize) -> Mouvement {
+        self.morceau_a(p, depart, rang, total, None)
+    }
+
+    /// Le même, à une vitesse choisie.
+    pub fn morceau_a(self, p: f64, depart: bool, rang: usize, total: usize, courbe: Option<Courbe>) -> Mouvement {
         let m = Mouvement::POSE;
         if p >= 1.0 {
             return m;
@@ -215,11 +245,8 @@ impl Effet {
         let part = tour as f64 / total.max(1) as f64;
         // Chaque morceau part à son tour et prend la moitié du temps.
         let l = ((p - part * 0.5) / 0.5).clamp(0.0, 1.0);
-        let (s, r) = if depart {
-            (1.0 - Courbe::DEPART.valeur(1.0 - l), 1.0 - Courbe::RECUL.valeur(1.0 - l))
-        } else {
-            (Courbe::SORTIE.valeur(l), Courbe::REBOND.valeur(l))
-        };
+        let s = avancee(l, depart, courbe, Courbe::SORTIE, Courbe::DEPART);
+        let r = avancee(l, depart, courbe, Courbe::REBOND, Courbe::RECUL);
         let opacite = (l / if depart { 0.7 } else { 0.35 }).min(1.0);
         match self {
             Self::Machine | Self::Curseur => Mouvement { opacite: if p > part { 1.0 } else { 0.0 }, ..m },
@@ -328,6 +355,21 @@ mod tests {
                 assert!(saut < 0.26, "{e:?}, image {i} : {saut}");
             }
         }
+    }
+
+    #[test]
+    fn une_vitesse_choisie_garde_le_depart_et_l_arrivee() {
+        for e in Effet::PASSAGES {
+            for c in [Courbe::DROITE, Courbe::ENTREE, Courbe::REBOND, Courbe::ELAN] {
+                for depart in [false, true] {
+                    assert_eq!(e.passage_a(1.0, depart, Some(c)), Mouvement::POSE);
+                    assert!((0..4).all(|i| e.passage_a(0.0, depart, Some(c)).absent() || e.morceau_a(0.0, depart, i, 4, Some(c)).absent()), "{e:?} {depart}");
+                }
+            }
+        }
+        let a = |c| Effet::Gauche.passage_a(0.5, false, c).hors.0;
+        assert!((a(Some(Courbe::DROITE)) + 0.5).abs() < 1e-6 && a(None) > -0.1 && a(Some(Courbe::ENTREE)) < -0.8);
+        assert!(Effet::Gauche.passage_a(0.8, false, Some(Courbe::REBOND)).hors.0 > 0.0, "il dépasse, puis revient");
     }
 
     #[test]

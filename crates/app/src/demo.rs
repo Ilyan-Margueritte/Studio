@@ -444,9 +444,23 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         motion(s);
         s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Cadre, scene: None, media: None });
         s.choisir(s.projet().calques.last().map(|c| c.id));
-        s.motion.formes = true;
         peindre(s);
     }),
+    ("motion-camera", camera),
+    ("motion-distance", |s| {
+        camera(s);
+        s.choisir(s.projet().calques.iter().find(|c| c.forme == Forme::Rond).map(|c| c.id));
+        s.motion.cible = Default::default();
+    }),
+    ("motion-vitesse", |s| {
+        camera(s);
+        let rond = s.projet().calques.iter().find(|c| c.forme == Forme::Rond).map(|c| c.id);
+        s.choisir(rond);
+        s.modifier_calque("démo", |c| c.entree = Some(projet::Passage { effet: Effet::Gauche, duree: 20, courbe: Some(projet::Courbe::REBOND) }));
+        (s.motion.animation, s.motion.moment) = (true, Moment::Entree);
+        s.figer();
+    }),
+    ("matiere", planches::matiere),
     ("motion-continu", |s| {
         motion(s);
         s.choisir(s.projet().calques.last().map(|c| c.id));
@@ -577,6 +591,21 @@ fn motion(s: &mut Etat) {
     s.choisir(Some(maison));
     s.motion.cle = Some((Propriete::Y, 15));
     s.position = 36;
+    s.voir_tout();
+    peindre(s);
+}
+
+/// Une scène avec sa caméra, choisie.
+fn camera(s: &mut Etat) {
+    s.page = Page::Motion;
+    s.motion.calme.set(true);
+    for f in [Forme::Fond, Forme::Lueur, Forme::Rond, Forme::Carre, Forme::Texte] {
+        s.ajouter_calque(f);
+    }
+    s.modifier_calque("démo", |c| (c.texte, c.couleur) = ("Profondeur".into(), [255; 3]));
+    s.film.finir();
+    s.ajouter_calque(Forme::Camera);
+    s.position = 60;
     s.voir_tout();
     peindre(s);
 }

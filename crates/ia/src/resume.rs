@@ -54,6 +54,8 @@ fn nom_forme(c: &Calque) -> String {
         Forme::Coche => "une coche".into(),
         Forme::Croix => "une croix".into(),
         Forme::Etincelles => "des étincelles".into(),
+        Forme::Lueur => "une lueur".into(),
+        Forme::Camera => "la caméra".into(),
     }
 }
 

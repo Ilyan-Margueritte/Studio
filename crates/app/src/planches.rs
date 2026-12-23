@@ -47,7 +47,7 @@ fn montrer_en(s: &mut Etat, (l, h): (u32, u32), n: usize, rangees: &[(Projet, [I
 fn passages(s: &mut Etat, effets: &[Effet], titre: bool) {
     let instants = [0, 3, 6, 10, 20, 78, 81, 84, 87, 89];
     let rangees: Vec<_> = effets.iter().map(|&effet| {
-        let (entree, sortie) = (Some(Passage { effet, duree: 18 }), Some(Passage { effet, duree: 12 }));
+        let (entree, sortie) = (Some(Passage { effet, duree: 18, courbe: None }), Some(Passage { effet, duree: 12, courbe: None }));
         let p = if titre {
             let mut p = Projet::nouveau(Format::Paysage);
             p.appliquer(Action::AjouterTitre { debut: 0, texte: "Les 250 films".into(), style: StyleTitre::Bandeau }).expect("toujours possible");
@@ -69,11 +69,11 @@ pub fn effets_1(s: &mut Etat) {
 }
 
 pub fn effets_2(s: &mut Etat) {
-    passages(s, &Effet::PASSAGES[10..17], false);
+    passages(s, &Effet::PASSAGES[10..18], false);
 }
 
 pub fn effets_texte(s: &mut Etat) {
-    passages(s, &Effet::PASSAGES[17..], false);
+    passages(s, &Effet::PASSAGES[18..], false);
 }
 
 pub fn effets_titres(s: &mut Etat) {
@@ -105,6 +105,36 @@ pub fn formes(s: &mut Etat) {
                 2 => c.rotation.base = 30.0,
                 3 => c.epaisseur = 0.02,
                 4 => c.epaisseur = 0.3,
+                _ => {}
+            }
+            p.appliquer(Action::ModifierCalque { calque: c }).expect("des réglages permis");
+        }
+        (p, std::array::from_fn(|i| i as Images * 3))
+    }).collect();
+    montrer(s, &rangees);
+}
+
+/// La lumière et la matière : une ligne par sorte de calque, une colonne par réglage.
+pub fn matiere(s: &mut Etat) {
+    use Forme::*;
+    let rangees: Vec<_> = [Carre, Etoile, Cadre, Rond, Trait, Texte, Coeur, Soleil].into_iter().map(|forme| {
+        let mut p = Projet::nouveau(Format::Paysage);
+        p.appliquer(Action::AjouterCalque { debut: 0, forme: Fond, scene: None, media: None }).expect("toujours possible");
+        p.calques[0].couleur = [214, 220, 232];
+        for i in 0..COLONNES {
+            p.appliquer(Action::AjouterCalque { debut: i as Images * 3, forme, scene: None, media: None }).expect("toujours possible");
+            let mut c = p.calques.last().expect("ajouté juste avant").clone();
+            (c.duree, c.taille.base, c.texte) = (3, 0.5, "Studio".into());
+            match i {
+                1 => c.arrondi = 0.35,
+                2 => c.arrondi = 1.0,
+                3 => c.ombre = 0.4,
+                4 => c.ombre = 1.0,
+                5 => c.halo = 0.7,
+                6 => c.degrade = Some([242, 84, 45]),
+                7 => (c.contour, c.contour_couleur) = (0.05, [23, 24, 28]),
+                8 => (c.vide, c.contour_couleur) = (true, [23, 24, 28]),
+                9 => c.flou = 0.5,
                 _ => {}
             }
             p.appliquer(Action::ModifierCalque { calque: c }).expect("des réglages permis");

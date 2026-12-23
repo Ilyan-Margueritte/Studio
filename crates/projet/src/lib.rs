@@ -6,6 +6,7 @@
 mod action;
 mod calque;
 mod cadrer;
+mod camera;
 mod coller;
 mod elements;
 mod enchainer;
@@ -20,9 +21,10 @@ mod rogner;
 mod scenes;
 
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
-pub use anim::Effet;
+pub use anim::{Cle, Courbe, Effet};
 pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
 pub use cadrer::ZOOMS_LENTS;
+pub use camera::Vue;
 pub use coller::Morceaux;
 pub use enchainer::{Place, Transition};
 pub use filtre::{Filtre, StyleFiltre};
@@ -40,7 +42,8 @@ pub const IMAGES_PAR_SECONDE: u32 = 30;
 /// À augmenter quand le fichier change de forme, avec une conversion dans [`Projet::lire`].
 /// 2 : les calques de la page Motion. 3 : les calques rangés en scènes, leurs effets, les photos.
 /// 5 : les éléments, les transitions et les filtres.
-pub const VERSION: u32 = 5;
+/// 6 : la caméra, la profondeur, la lumière et la matière des calques.
+pub const VERSION: u32 = 6;
 
 /// Un temps ou une durée, en images.
 pub type Images = u32;
