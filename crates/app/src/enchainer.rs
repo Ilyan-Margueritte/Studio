@@ -36,7 +36,7 @@ pub fn jointure(s: &Etat, p: &Place, y: f32, h: f32) -> Vec<El> {
         // Le premier clip s'en va pendant que le second arrive.
         let h = h - 2.0;
         let blanc = crate::vue::rgb([255; 3]);
-        let croix = Shape::new().rect([0.0, 0.0, l, h], th.noir.alpha(0.45))
+        let croix = Shape::new().rect([0.0, 0.0, l, h], th.noir.alpha(0.3))
             .stroke([[0.0, h], [l, 0.0]], 2.0, blanc).stroke([[0.0, 0.0], [l, h]], 2.0, blanc);
         v.push(el().absolute(x, y + 1.0).size(l, h).shape(croix));
     }
@@ -59,11 +59,15 @@ pub fn reglage(s: &Etat, p: &Place) -> Option<El> {
         return None;
     }
     let duree = p.entree as f32 / 30.0;
-    let curseur = Curseur { cle: "reglage/enchaine", nom: "Mélange avec le clip d'avant", valeur: duree, min: 0.0, max: max as f32 / 30.0, unite: Unite::Secondes, repos: Some(0.0) }
+    let curseur = Curseur { cle: "reglage/enchaine", nom: "Fondu enchaîné", valeur: duree, min: 0.0, max: max as f32 / 30.0, unite: Unite::Secondes, repos: Some(0.0) }
         .el(th, s.dedans(), move |s: &mut Etat, v: f32, fini| s.regler(id, "enchaine", Action::Enchainer { id, duree: ((v * 30.0).round() as Images).min(max) }, fini));
     let secondes = format!("{duree:.1}").replace('.', ",");
-    let dit = (p.entree > 0).then(|| format!("Les deux clips se chevauchent : le film dure {secondes} s de moins."));
-    Some(col().w_full().gap(4.0).child(curseur).children(dit.map(|d| mot(d, 14.0, 500.0, th.attenue).wrap())))
+    let dit = if p.entree > 0 {
+        format!("Les deux clips se chevauchent : le film dure {secondes} s de moins.")
+    } else {
+        "Mélange ce clip avec celui d'avant.".into()
+    };
+    Some(col().w_full().gap(4.0).child(curseur).child(mot(dit, 14.0, 500.0, th.attenue).wrap()))
 }
 
 #[cfg(test)]
