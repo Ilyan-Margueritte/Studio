@@ -88,11 +88,11 @@ pub fn bouton_ici(s: &Etat, media: Id, large: f32) -> El {
         .el(&s.theme, move |s: &mut Etat| s.poser_a(media, s.position)).w(large)
 }
 
-/// La vignette qui suit la souris.
+/// La vignette qui suit la souris, à côté : le trait d'insertion reste visible.
 pub fn fantome(s: &Etat) -> Option<El> {
     let (th, a) = (&s.theme, s.apporte?);
     let m = s.projet().media(a.media)?;
-    let mut e = el().absolute(a.souris[0] - 40.0, a.souris[1] - 22.0).size(80.0, 45.0)
+    let mut e = el().absolute(a.souris[0] + 10.0, a.souris[1] + 10.0).size(80.0, 45.0)
         .fill(if m.genre == Genre::Son { th.son } else { th.bouton });
     if let Some(v) = s.fichiers.get(&m.chemin).and_then(|f| f.vignettes.first()) {
         e = e.pixels_fit(v, SurfaceFit::Fill);

@@ -169,6 +169,25 @@ touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
 attendre("Annuler recolle les morceaux", lambda: len(film()["clips"]) == 2)
 cliquer(L - 70, H - 301)  # Tout voir
 
+# Depuis Médias : « Poser ici » à la barre de lecture, puis le fichier glissé au début du film.
+cliquer(round(188 + (L - 200) * 0.2), H - 262); cliquer(71, 295)
+attendre("le fichier est posé à la barre de lecture", lambda: [c["duree"] == 360 for c in film()["clips"]] == [False, True, False, False])
+capture("5a-pose-ici")
+touche(CTRL, ord("Z"))
+attendre("un seul Annuler l'enlève et recolle le morceau", lambda: len(film()["clips"]) == 2)
+cliquer(L - 70, H - 301)
+cliquer(71, 195, vers=(200, H - 130))
+attendre("le fichier glissé est au début", lambda: [c["duree"] == 360 for c in film()["clips"]] == [True, False, False])
+touche(CTRL, ord("Z"))
+attendre("Annuler l'enlève", lambda: len(film()["clips"]) == 2)
+cliquer(L - 70, H - 301)
+# Le petit bouton entre les deux morceaux les mélange.
+cliquer(L // 2, H - 118)
+attendre("le fondu enchaîné est posé", lambda: film()["clips"][1]["enchaine"] == 30)
+time.sleep(0.5); capture("5a-enchaine")
+touche(CTRL, ord("Z"))
+attendre("Annuler l'enlève aussi", lambda: film()["clips"][1]["enchaine"] == 0)
+
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
 cliquer(587, 27)
 cliquer(229, 131)
