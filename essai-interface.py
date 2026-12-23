@@ -224,7 +224,8 @@ attendre("Annuler rend « Tout suit »", lambda: film()["tout_suit"])
 
 # Onglet Éléments : une flèche posée d'un clic, tirée sur l'image, puis glissée dans la timeline ; un filtre et une transition.
 cliquer(177, 79)
-time.sleep(0.5); cliquer(51, 239)
+time.sleep(0.5); cliquer(71, 131)  # Formes : le bouton entre deux clips avait ouvert Transitions
+cliquer(51, 239)
 f = attendre("la flèche est posée", lambda: film()["scenes"] and film())
 assert f["scenes"][0]["element"] and f["calques"][0]["forme"] == "fleche", f["scenes"]
 time.sleep(1); capture("5b-element")
