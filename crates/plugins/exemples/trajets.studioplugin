@@ -1,0 +1,89 @@
+{
+  "studio": 1,
+  "id": "trajets",
+  "nom": "Trajets",
+  "version": "1.0",
+  "auteur": "Studio",
+  "description": "Fait bouger le calque choisi : en rond, en vague ou en rebonds. Chaque trajet reste modifiable.",
+  "boutons": [
+    {
+      "id": "rond",
+      "nom": "Tourner en rond",
+      "ou": [
+        "motion"
+      ]
+    },
+    {
+      "id": "vague",
+      "nom": "Avancer en vague",
+      "ou": [
+        "motion"
+      ]
+    },
+    {
+      "id": "rebonds",
+      "nom": "Tomber et rebondir",
+      "ou": [
+        "motion"
+      ]
+    }
+  ],
+  "script": [
+    "// Le script calcule le trajet une fois et pose des losanges : le film n'a plus besoin du plugin ensuite.",
+    "fn cle(t, valeur) {",
+    "    #{ t: t, valeur: valeur, courbe: [0.0, 0.0, 1.0, 1.0] }",
+    "}",
+    "",
+    "fn clic(id, film, valeurs) {",
+    "    let calque = ();",
+    "    for c in film.calques {",
+    "        if c.id == film.choisi { calque = c; }",
+    "    }",
+    "    if calque == () { return #{ dire: \"choisissez d'abord un calque.\" }; }",
+    "    let largeur = if film.format == \"portrait\" { 16.0 / 9.0 } else { 9.0 / 16.0 };",
+    "    let x = calque.x.base;",
+    "    let y = calque.y.base;",
+    "    let en_x = [];",
+    "    let en_y = [];",
+    "    // Un losange toutes les 4 images, et moins souvent sur un long calque.",
+    "    let pas = max(4, calque.duree / 60);",
+    "    let t = 0;",
+    "    while t < calque.duree {",
+    "        let tour = t * 2.0 * PI() / 72.0;",
+    "        if id == \"rond\" {",
+    "            en_x.push(cle(t, x + sin(tour) * 0.15 * largeur));",
+    "            en_y.push(cle(t, y - cos(tour) * 0.15));",
+    "        } else if id == \"vague\" {",
+    "            en_x.push(cle(t, 0.15 + 0.7 * t / calque.duree.to_float()));",
+    "            en_y.push(cle(t, y + sin(tour) * 0.08));",
+    "        } else {",
+    "            // Une balle qui tombe de 60 % de la hauteur, et garde la moitié de son élan.",
+    "            let reste = t / 30.0;",
+    "            let saut = 0.6;",
+    "            let vol = 0.45;",
+    "            let hauteur = 0.0;",
+    "            if reste < vol {",
+    "                hauteur = saut * (1.0 - (reste / vol) ** 2.0);",
+    "            } else {",
+    "                reste -= vol;",
+    "                while saut > 0.01 {",
+    "                    saut /= 4.0;",
+    "                    if reste < vol {",
+    "                        let part = reste / vol * 2.0 - 1.0;",
+    "                        hauteur = saut * (1.0 - part * part);",
+    "                        break;",
+    "                    }",
+    "                    reste -= vol;",
+    "                    vol /= 2.0;",
+    "                }",
+    "            }",
+    "            en_y.push(cle(t, y - hauteur));",
+    "        }",
+    "        t += pas;",
+    "    }",
+    "    let neuf = #{ id: calque.id, y: #{ base: y, cles: en_y } };",
+    "    if !en_x.is_empty() { neuf.x = #{ base: x, cles: en_x }; }",
+    "    #{ actions: [#{ action: \"modifier_calque\", calque: neuf }] }",
+    "}"
+  ]
+}

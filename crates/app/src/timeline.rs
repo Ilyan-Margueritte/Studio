@@ -24,7 +24,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let titres = lignes(p.titres.iter().map(|t| (t.id, t.debut, t.duree)));
     let son = |piste| lignes(p.musiques.iter().filter(|m| m.piste == piste).map(|m| (m.id, m.debut, m.duree)));
     let (sons, musique) = (son(Piste::Sons), son(Piste::Musique));
-    let scenes = lignes(p.scenes.iter().map(|x| {
+    let scenes = lignes(p.scenes_posees().map(|x| {
         let (d, l) = p.bornes(x.id);
         (x.id, d, l)
     }));
@@ -189,7 +189,7 @@ fn cle(id: Id) -> String {
 /// « Scène 2 : Bonjour » : son rang et son premier texte.
 pub fn nom_scene(s: &Etat, id: Id) -> String {
     let p = s.projet();
-    let rang = p.scenes.iter().position(|x| x.id == id).map_or(0, |i| i + 1);
+    let rang = p.scenes_de_medias().iter().position(|x| p.copies(id).any(|c| c.id == x.id)).map_or(0, |i| i + 1);
     if let Some(x) = p.scenes.iter().find(|x| x.id == id && !x.nom.is_empty()) {
         return x.nom.clone();
     }
@@ -249,7 +249,7 @@ fn outils(s: &Etat, large: bool) -> El {
                 .fort_si(oui)
                 .el(th, move |s: &mut Etat| {
                     s.agir(Action::Suivre { oui: !oui });
-                    s.dire(if oui {
+                    s.annoncer(if oui {
                         "Quand un clip bouge, les titres, les sons et les scènes restent où ils sont."
                     } else {
                         "Quand un clip bouge, ses titres, ses sons et ses scènes le suivent. La musique reste en place."

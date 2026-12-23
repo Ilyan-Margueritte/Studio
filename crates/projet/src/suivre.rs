@@ -56,7 +56,7 @@ impl Projet {
             return;
         }
         let sons = avant.musiques.iter().filter(|m| m.piste == Piste::Sons).map(|m| (m.id, m.debut, m.duree));
-        let scenes = avant.scenes.iter().map(|s| { let (d, l) = avant.bornes(s.id); (s.id, d, l) });
+        let scenes = avant.scenes_posees().map(|s| { let (d, l) = avant.bornes(s.id); (s.id, d, l) });
         let titres = avant.titres.iter().filter(|t| !t.sous_titre).map(|t| (t.id, t.debut, t.duree));
         for (id, debut, duree) in titres.chain(sons).chain(scenes) {
             let ici = nouvelle_place(&o, &n, debut, duree).min(TEMPS_MAX);
@@ -143,6 +143,24 @@ mod tests {
         // Le fondu qu'on enlève rend chaque titre à sa place.
         let q = faire(&p, Action::Enchainer { id: b, duree: 30 });
         assert_eq!(tout(&faire(&q, Action::Enchainer { id: b, duree: 0 })), tout(&p));
+    }
+
+    #[test]
+    fn chaque_copie_liee_suit_son_clip() {
+        let mut p = film();
+        let s = p.scenes[0].id;
+        let b = p.appliquer(Action::PoserScene { id: s, debut: 220 }).unwrap().unwrap();
+        let range = p.appliquer(Action::CreerScene { nom: "Rangée".into(), calques: vec![Calque::nouveau(0, 0, 0, Forme::Rond, None)], debut: None }).unwrap().unwrap();
+        let debuts = |p: &Projet| [s, b, range].map(|id| (p.bornes(id).0, p.scenes.iter().find(|x| x.id == id).unwrap().debut));
+        assert_eq!(debuts(&p), [(120, 120), (220, 220), (0, 0)]);
+        let q = faire(&p, Action::Rogner { id: p.clips[0].id, depuis: 20, duree: 80 });
+        assert_eq!(debuts(&q), [(100, 100), (200, 200), (0, 0)], "celle de Médias ne bouge pas");
+        assert_eq!((q.contenu(s), q.contenu(b), q.copies(s).count()), (p.contenu(s), p.contenu(b), 2));
+        // Déplacer le clip qui porte une seule copie ne déplace que celle-là.
+        let q = faire(&p, Action::DeplacerClip { id: p.clips[2].id, rang: 1 });
+        assert_eq!(debuts(&q), [(220, 220), (120, 120), (0, 0)]);
+        let q = faire(&p, Action::Inserer { media: 1, image: 200 });
+        assert_eq!(debuts(&q), [(120, 120), (320, 320), (0, 0)]);
     }
 
     #[test]

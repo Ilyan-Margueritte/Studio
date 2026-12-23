@@ -20,7 +20,18 @@ pub fn decrire(p: &Projet, curseur: Images, choisi: Option<Id>) -> Value {
     });
     let scenes = p.scenes.iter().map(|s| {
         let (debut, duree) = p.bornes(s.id);
-        json!({ "id": s.id, "debut": debut, "duree": duree })
+        let mut v = json!({ "id": s.id, "debut": debut, "duree": duree });
+        if !s.nom.is_empty() {
+            v["nom"] = s.nom.as_str().into();
+        }
+        if s.rangee {
+            v["seulement_dans_medias"] = true.into();
+        }
+        if p.copies(s.id).count() > 1 {
+            // Le même nombre pour toutes les copies liées.
+            v["copies"] = s.cle().into();
+        }
+        v
     });
     json!({
         "format": p.format,

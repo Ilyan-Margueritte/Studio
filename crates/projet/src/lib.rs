@@ -13,7 +13,9 @@ mod inserer;
 mod suivre;
 mod vitesse;
 mod passages;
+mod pretes;
 mod rogner;
+mod scenes;
 
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
 pub use anim::Effet;
@@ -24,6 +26,8 @@ pub use enchainer::Place;
 pub use vitesse::VITESSES;
 pub use historique::Historique;
 pub use passages::{Passage, Passages};
+pub use pretes::{ScenePrete, pretes};
+pub use scenes::{CALQUES_MAX, completer};
 
 use anim::Animation;
 use serde::{Deserialize, Serialize};
@@ -200,6 +204,12 @@ pub struct Scene {
     pub nom: String,
     /// Un calque placé avant la fait commencer plus tôt. Le dernier calque donne sa fin.
     pub debut: Images,
+    /// Clé commune à des copies liées. Sans elle, son propre numéro.
+    #[serde(default)]
+    pub lien: Option<Id>,
+    /// Seulement dans Médias : elle ne se voit pas dans le film.
+    #[serde(default)]
+    pub rangee: bool,
 }
 
 /// Longueur montrée pour une scène encore vide.
@@ -260,7 +270,7 @@ impl Projet {
         if v < 3 && !p.calques.is_empty() {
             let id = p.prochain_id;
             p.prochain_id = id.saturating_add(1);
-            p.scenes = vec![Scene { id, nom: String::new(), debut: p.calques.iter().map(|c| c.debut).min().unwrap_or(0) }];
+            p.scenes = vec![Scene::neuve(id, p.calques.iter().map(|c| c.debut).min().unwrap_or(0))];
             p.calques.iter_mut().for_each(|c| c.scene = id);
         }
         p.verifier().map_err(|e| format!("Ce fichier de projet est abîmé ({e})."))?;
@@ -279,6 +289,9 @@ impl Projet {
             .chain(self.calques.iter().map(|x| x.id))
             .chain(self.scenes.iter().map(|x| x.id))
             .collect();
+        if self.scenes.iter().any(|s| s.lien.is_some_and(|l| l >= self.prochain_id)) {
+            return Err("lien inconnu entre deux scènes".into());
+        }
         let total = ids.len();
         ids.sort_unstable();
         ids.dedup();
@@ -326,8 +339,13 @@ impl Projet {
         self.medias.iter().filter(|m| {
             self.clips.iter().any(|c| c.media == m.id)
                 || self.musiques.iter().any(|s| s.media == m.id)
-                || self.calques.iter().any(|c| c.media == Some(m.id))
+                || self.calques_poses().any(|c| c.media == Some(m.id))
         })
+    }
+
+    /// Ce fichier sert dans le film, ou dans une scène qui attend dans Médias.
+    pub fn sert(&self, media: Id) -> bool {
+        self.medias_utiles().any(|m| m.id == media) || self.calques.iter().any(|c| c.media == Some(media))
     }
 
     /// La piste d'un son : celle de son import, sinon celle où il sert déjà.
@@ -351,7 +369,7 @@ impl Projet {
 
     /// La scène visible à `image`. La dernière créée passe devant.
     pub fn scene_a(&self, image: Images) -> Option<Id> {
-        self.scenes.iter().rev().map(|s| s.id).find(|s| {
+        self.scenes.iter().rev().filter(|s| !s.rangee).map(|s| s.id).find(|s| {
             let (d, l) = self.bornes(*s);
             (d..d + l).contains(&image)
         })
@@ -370,7 +388,7 @@ impl Projet {
     pub fn duree(&self) -> Images {
         let clips = self.fin_des_clips();
         let titres = self.titres.iter().map(|t| t.debut + t.duree);
-        titres.chain(self.calques.iter().map(|c| c.debut + c.duree)).fold(clips, Images::max)
+        titres.chain(self.calques_poses().map(|c| c.debut + c.duree)).fold(clips, Images::max)
     }
 
     /// Là où finit la suite des clips.
@@ -395,6 +413,6 @@ impl Projet {
 
     /// Les calques visibles à `image`, du dessous au dessus.
     pub fn calques_a(&self, image: Images) -> impl Iterator<Item = &Calque> {
-        self.calques.iter().filter(move |c| self.active(Piste::Motion) && c.visible && (c.debut..c.debut + c.duree).contains(&image))
+        self.calques.iter().filter(move |c| self.active(Piste::Motion) && c.visible && (c.debut..c.debut + c.duree).contains(&image) && !self.est_rangee(c.scene))
     }
 }

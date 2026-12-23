@@ -9,6 +9,7 @@ mod processus;
 mod resume;
 
 pub use actions::resoudre;
+pub use film::decrire;
 pub use installation::{Recette, connecter, installer};
 pub use outils::{Outil, Trouve, chercher, chercher_dans};
 pub use processus::Arret;

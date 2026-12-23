@@ -33,23 +33,32 @@ pub struct Theme {
 }
 
 impl Theme {
+    /// Les couleurs d'un plugin. Celles des pistes et du focus restent : elles ont un sens.
+    pub fn du_plugin(t: &plugins::ThemePlugin) -> Self {
+        let c = crate::vue::rgb;
+        let (panneau, encre, choix) = (c(t.panneau), c(t.encre), c(t.choix));
+        Self {
+            fond: c(t.fond),
+            panneau,
+            champ: c(t.champ),
+            bouton: c(t.bouton),
+            timeline: panneau,
+            piste: c(t.piste),
+            ligne: c(t.ligne),
+            encre,
+            attenue: c(t.attenue),
+            choix,
+            sur_choix: c(t.sur_choix),
+            kit: kit(panneau, encre, choix),
+            ..Self::nouveau(t.sombre)
+        }
+    }
+
     pub fn nouveau(sombre: bool) -> Self {
         let c = Color::srgb;
         let v = |s: u32, l: u32| c(if sombre { s } else { l });
         let (champ, encre, choix) = (v(0x2c2f37, 0xffffff), v(0xf3f4f6, 0x17181c), v(0xf9c80e, 0x17181c));
-        let mut kit = Kit::from_palette(PaletteSeed { bg: v(0x1f2127, 0xdfe4ea), fg: encre, accent: choix });
-        kit.radius = Radius::square();
-        kit.elevation.overlay.clear();
-        // La croix des fenêtres : assez grande pour être touchée du premier coup.
-        kit.metrics.dialog = Some(DialogMetrics {
-            close_button_size: Some(ControlSize::ExtraLarge),
-            title: Some(TextStyle::new(19.0, 800.0)),
-            padding: 20.0,
-            ..DialogMetrics::kit(&kit)
-        });
-        for s in [&mut kit.ty.ui, &mut kit.ty.ui_medium, &mut kit.ty.ui_compact, &mut kit.ty.body] {
-            (s.size, s.weight, s.line_height) = (15.0, 600.0, 0.0);
-        }
+        let kit = kit(v(0x1f2127, 0xdfe4ea), encre, choix);
         Self {
             sombre,
             fond: v(0x0d0e11, 0xaeb6c1),
@@ -78,6 +87,23 @@ impl Theme {
             kit,
         }
     }
+}
+
+fn kit(bg: Color, fg: Color, accent: Color) -> Kit {
+    let mut kit = Kit::from_palette(PaletteSeed { bg, fg, accent });
+    kit.radius = Radius::square();
+    kit.elevation.overlay.clear();
+    // La croix des fenêtres : assez grande pour être touchée du premier coup.
+    kit.metrics.dialog = Some(DialogMetrics {
+        close_button_size: Some(ControlSize::ExtraLarge),
+        title: Some(TextStyle::new(19.0, 800.0)),
+        padding: 20.0,
+        ..DialogMetrics::kit(&kit)
+    });
+    for s in [&mut kit.ty.ui, &mut kit.ty.ui_medium, &mut kit.ty.ui_compact, &mut kit.ty.body] {
+        (s.size, s.weight, s.line_height) = (15.0, 600.0, 0.0);
+    }
+    kit
 }
 
 pub fn mot(s: impl Into<String>, taille: f32, graisse: f32, couleur: Color) -> El {
@@ -182,6 +208,8 @@ pub enum Unite {
     /// S'arrête tout seul sur 0, 45, 90…
     Degres,
     Secondes,
+    /// Un nombre rond.
+    Nombre,
 }
 
 /// Colle à un angle droit ou à sa moitié quand on en est tout près.
@@ -215,6 +243,7 @@ impl Curseur<'_> {
         let (pas, texte) = match self.unite {
             Unite::Pourcent => (0.01, format!("{:.0} %", self.valeur * 100.0)),
             Unite::Degres => (1.0, format!("{:.0}°", self.valeur)),
+            Unite::Nombre => (1.0, format!("{:.0}", self.valeur)),
             Unite::Secondes => (0.1, format!("{:.1} s", self.valeur)),
         };
         let revenir = self.repos.filter(|r| (r - self.valeur).abs() > pas / 2.0);

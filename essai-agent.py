@@ -78,6 +78,20 @@ assert [c["texte"] for c in annonce["calques"] if c["texte"]] == ["Nouveau", "To
 assert annonce["scenes"][0]["nom"] == "Accroche" and [c["nom"] for c in annonce["calques"] if c["nom"]] == ["Mot fort"]
 assert len(list((ici / "images-annonce").glob("*.png"))) == 5 and (ici / "annonce.mp4").stat().st_size > 10_000
 
+# Une scène de Médias, posée deux fois, puis l'une détachée et l'autre rangée.
+citees = {json.loads(a)["action"]: json.loads(a) for a in re.findall(r'`(\{"action":"(?:creer|poser|detacher|ranger)_scene".*?\})`', lire("animer-un-film")[0])}
+scene = int(cli("faire", "Annonce", json.dumps(citees["creer_scene"])))
+annonce = lambda: json.loads(cli("lire", "Annonce"))
+avant = len(annonce()["scenes"])
+poser = lambda debut: int(cli("faire", "Annonce", json.dumps({**citees["poser_scene"], "id": scene, "debut": debut})))
+assert poser(300) == scene
+copie = poser(600)
+assert copie != scene and len(annonce()["scenes"]) == avant + 1
+for action in ["detacher_scene", "ranger_scene"]:
+    cli("faire", "Annonce", json.dumps({**citees[action], "id": copie}))
+assert [s["rangee"] for s in annonce()["scenes"]][-2:] == [False, True]
+cli("faire", "Annonce", json.dumps({"action": "supprimer", "id": copie}), json.dumps({"action": "supprimer", "id": scene}))
+
 # Chaque effet et chaque forme cités existent vraiment.
 texte = lire("animer-un-film")[0]
 def noms(ligne):
@@ -96,4 +110,10 @@ for ligne in texte.splitlines():
                 cli("faire", "Annonce", json.dumps({"action": "animer_calque", "id": 4, "moment": m, "effet": e}))
                 essais += 1
 assert essais == 25 * 2 + 12, essais
+# Le modèle de plugin du mode d'emploi, et ceux livrés, passent la vérification.
+texte = (studio / "agent" / "creer-un-plugin" / "SKILL.md").read_text(encoding="utf-8")
+(ici / "mon-plugin.studioplugin").write_text(re.findall(r"```json\n(\{.*?)```", texte, re.S)[0], encoding="utf-8")
+for ligne in re.search(r"```\n(studio-cli plugin.*?)```", texte, re.S)[1].splitlines():
+    assert "Ce plugin est correct." in cli(*shlex.split(ligne)[1:])
+    print("ok", ligne)
 print("mode d'emploi de l'agent : tout marche")

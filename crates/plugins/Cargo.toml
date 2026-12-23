@@ -1,0 +1,15 @@
+[package]
+name = "plugins"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ia.workspace = true
+partage.workspace = true
+projet.workspace = true
+rune-sha.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Sans modules, sans horloge, sans valeurs partagées : un script n'a que des nombres, des textes et des listes.
+rhai = { version = "1.27", default-features = false, features = ["std", "serde", "no_module", "no_time", "no_closure", "no_custom_syntax"] }

@@ -18,6 +18,7 @@ maj.workspace = true
 media.workspace = true
 parole.workspace = true
 partage.workspace = true
+plugins.workspace = true
 projet.workspace = true
 rendu.workspace = true
 rune.workspace = true

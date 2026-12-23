@@ -11,3 +11,6 @@ h.annuler();
 ```
 
 Les temps sont en images (30 par seconde). Les clips se suivent sans trou. Une `Scene` groupe des calques : sa durée vient d'eux.
+
+Une scène `rangee` attend dans Médias, hors du film. Chaque copie posée est une vraie scène avec ses calques ; celles qui portent le même `lien` restent pareilles : `accorder` recopie la scène modifiée sur les autres après chaque action. `DetacherScene` la sort du groupe. Un ancien film n'a ni l'un ni l'autre et s'ouvre à l'identique.
+`pretes.json` contient les scènes toutes prêtes.

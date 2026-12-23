@@ -49,13 +49,15 @@ pub struct Motion {
     pub tous: bool,
     /// Poignée de la courbe tenue à la souris : la première ou la seconde.
     seconde: Option<bool>,
+    /// Où était la tête de lecture du montage en le quittant.
+    pub montage: Images,
     /// Mesure les textes, pour le cadre de sélection. Créé au premier besoin.
     moteur: RefCell<Option<(Format, Moteur)>>,
 }
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, animation: false, apercu: Default::default(), calme: Cell::new(false), nom: Default::default(), formes: false, tous: false, seconde: None, moteur: RefCell::default() }
+        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, animation: false, apercu: Default::default(), calme: Cell::new(false), nom: Default::default(), formes: false, tous: false, seconde: None, montage: 0, moteur: RefCell::default() }
     }
 }
 
@@ -168,6 +170,10 @@ impl Etat {
             self.jouer(false);
             // Rien ne reste choisi sur la page qu'on ne voit plus.
             self.choisir(None);
+            self.noter_le_montage();
+            if self.page == Page::Motion && self.scene.is_some_and(|s| self.projet().est_rangee(s)) {
+                self.position = self.motion.montage;
+            }
             self.page = p;
             if p == Page::Motion {
                 // La scène sous la tête de lecture, sinon la dernière ouverte.
@@ -178,15 +184,25 @@ impl Etat {
             }
             self.voir_tout();
             self.aller(self.position);
+            self.preparer_vignettes();
+        }
+    }
+
+    fn noter_le_montage(&mut self) {
+        if self.page != Page::Motion {
+            self.motion.montage = self.position;
         }
     }
 
     pub fn ouvrir_scene(&mut self, id: Id) {
         self.jouer(false);
         self.choisir(None);
+        self.noter_le_montage();
         (self.page, self.scene) = (Page::Motion, Some(id));
         self.voir_tout();
-        self.aller(self.position);
+        // Une scène qui n'est pas dans le montage : au milieu, tout est en place.
+        let (debut, fin) = self.limites();
+        self.aller(if self.projet().est_rangee(id) { (debut + fin) / 2 } else { self.position });
     }
 
     /// Une scène porte tous ses calques : on demande avant.
@@ -199,10 +215,12 @@ impl Etat {
         self.jouer(false);
         self.choisir(None);
         // Celle d'à côté prend sa place.
-        let toutes: Vec<_> = self.projet().scenes.iter().map(|s| s.id).collect();
-        let i = toutes.iter().position(|s| *s == id).unwrap_or(0);
+        let p = self.projet();
+        let copies: Vec<_> = p.copies(id).map(|s| s.id).collect();
+        let toutes: Vec<_> = p.scenes_de_medias().iter().map(|s| s.id).collect();
+        let i = toutes.iter().position(|s| copies.contains(s)).unwrap_or(0);
         let voisine = toutes.get(i + 1).or(i.checked_sub(1).and_then(|i| toutes.get(i))).copied();
-        self.agir(Action::Supprimer { id });
+        self.agir_tous(copies.into_iter().map(|id| Action::Supprimer { id }).collect());
         match voisine {
             _ if self.page != Page::Motion => {}
             Some(v) => self.ouvrir_scene(v),
@@ -212,17 +230,21 @@ impl Etat {
     }
 
     pub fn dupliquer_scene(&mut self) {
-        if let Some(id) = self.scene
-            && let Some(neuve) = self.agir(Action::Dupliquer { id })
-        {
+        let Some(id) = self.scene else { return };
+        let r = self.film.ajuster(id, "copie", Action::Dupliquer { id });
+        if let Some(neuve) = self.apres(r, false) {
+            // Sa copie arrive dans Médias, pas dans le montage.
+            if !self.projet().est_rangee(neuve) {
+                self.ajuster(id, "copie", Action::RangerScene { id: neuve });
+            }
+            self.film.finir();
             self.ouvrir_scene(neuve);
         }
     }
 
     pub fn nouvelle_scene(&mut self) {
-        // À la suite de la scène ouverte, sinon à la tête de lecture.
-        let debut = self.scene.map_or(self.position, |_| self.limites().1);
-        if let Some(id) = self.agir(Action::AjouterScene { debut }) {
+        // Elle va dans Médias ; on la pose dans le montage quand elle est prête.
+        if let Some(id) = self.agir(Action::CreerScene { nom: String::new(), calques: vec![], debut: None }) {
             self.ouvrir_scene(id);
         }
     }
@@ -248,7 +270,15 @@ impl Etat {
     }
 
     fn ajouter_calque(&mut self, forme: Forme) {
-        let id = self.agir(Action::AjouterCalque { debut: self.position, forme, scene: self.scene, media: None });
+        if self.scene.is_none() {
+            // La scène et son premier calque s'annulent ensemble.
+            let r = self.film.ajuster(0, "première scène", Action::CreerScene { nom: String::new(), calques: vec![], debut: None });
+            (self.scene, self.position) = (self.apres(r, false), 0);
+        }
+        let ajout = Action::AjouterCalque { debut: self.position, forme, scene: self.scene, media: None };
+        let r = self.film.ajuster(0, "première scène", ajout);
+        self.film.finir();
+        let id = self.apres(r, false);
         self.choisir(id);
         self.texte.focused = forme == Forme::Texte;
         self.motion.animation = false;
@@ -907,7 +937,7 @@ mod tests {
         s.supprimer_scene(s.scene.unwrap());
         assert_eq!((s.scene, s.projet().scenes.len(), s.projet().calques.len()), (premiere, 1, 1));
         s.supprimer_scene(s.scene.unwrap());
-        assert!(s.scene.is_none() && s.projet().calques.is_empty());
+        assert!(s.scene.is_none() && s.projet().calques.is_empty() && s.projet().scenes.is_empty());
         s.annuler();
         assert_eq!((s.scene, s.projet().calques.len()), (premiere, 1), "elle revient");
     }

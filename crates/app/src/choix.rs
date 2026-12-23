@@ -34,7 +34,7 @@ impl Etat {
     /// Ne garde du groupe que ce qui est encore dans le film.
     pub fn oublier_les_disparus(&mut self) {
         let mut aussi = std::mem::take(&mut self.aussi);
-        aussi.retain(|id| self.choix.is_some() && self.existe(*id));
+        aussi.retain(|id| self.choix.is_some() && self.existe(*id) && !self.hors_du_montage(*id));
         self.aussi = aussi;
     }
 
@@ -163,17 +163,16 @@ impl Etat {
         if motion && !(morceaux.clips.is_empty() && morceaux.titres.is_empty() && morceaux.musiques.is_empty() && morceaux.scenes.is_empty()) {
             return self.dire("Ces éléments se collent dans le montage.");
         }
+        if motion && self.scene.is_none() {
+            self.nouvelle_scene();
+        }
         let scene = self.scene.filter(|_| motion);
         let Some(premier) = self.agir(Action::Coller { morceaux, image, scene }) else { return };
-        if motion && self.scene.is_none() {
-            self.scene = self.projet().scenes.last().map(|s| s.id);
-            self.voir_tout();
-        }
         let p = self.projet();
         let mut neufs: Vec<_> = if motion {
-            p.calques.iter().map(|c| c.id).collect()
+            p.calques.iter().filter(|c| Some(c.scene) == scene).map(|c| c.id).collect()
         } else {
-            (p.clips.iter().map(|c| c.id)).chain(p.titres.iter().map(|t| t.id)).chain(p.musiques.iter().map(|m| m.id)).chain(p.scenes.iter().map(|s| s.id)).collect()
+            (p.clips.iter().map(|c| c.id)).chain(p.titres.iter().map(|t| t.id)).chain(p.musiques.iter().map(|m| m.id)).chain(p.scenes_posees().map(|s| s.id)).collect()
         };
         neufs.retain(|id| *id >= premier);
         if neufs.is_empty() {

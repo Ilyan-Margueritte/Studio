@@ -19,7 +19,10 @@ fn film(forme: Forme, regler: impl FnOnce(&mut Calque)) -> Projet {
 
 /// Montre dix images par rangée, à la place de l'image du film.
 fn montrer(s: &mut Etat, rangees: &[(Projet, [Images; COLONNES])]) {
-    let ((l, h), n) = (CASE, rangees.len().max(10));
+    montrer_en(s, CASE, rangees.len().max(10), rangees);
+}
+
+fn montrer_en(s: &mut Etat, (l, h): (u32, u32), n: usize, rangees: &[(Projet, [Images; COLONNES])]) {
     let (large, haut) = (l as usize * COLONNES, h as usize * n);
     let mut planche = [70, 74, 84, 255].repeat(large * haut);
     let mut moteur = Moteur::nouveau(l as u16, h as u16);
@@ -109,4 +112,28 @@ pub fn formes(s: &mut Etat) {
         (p, std::array::from_fn(|i| i as Images * 3))
     }).collect();
     montrer(s, &rangees);
+}
+
+/// Les scènes toutes prêtes, du début à la fin.
+fn pretes(s: &mut Etat, format: Format, scenes: &[projet::ScenePrete], case: (u32, u32)) {
+    let rangees: Vec<_> = scenes.iter().map(|x| {
+        let mut p = Projet::nouveau(format);
+        let id = p.appliquer(x.creer(format)).expect("vérifié par un essai").expect("une scène");
+        p.appliquer(Action::PoserScene { id, debut: 0 }).expect("vérifié par un essai");
+        let fin = p.duree() - 1;
+        (p, std::array::from_fn(|i| if i == 9 { fin - 4 } else { fin * i as Images / 9 }))
+    }).collect();
+    montrer_en(s, case, rangees.len(), &rangees);
+}
+
+pub fn pretes_large(s: &mut Etat) {
+    pretes(s, Format::Paysage, &crate::scenes::PRETES, (240, 135));
+}
+
+pub fn pretes_haut(s: &mut Etat) {
+    pretes(s, Format::Portrait, &crate::scenes::PRETES[..4], (180, 320));
+}
+
+pub fn pretes_haut_2(s: &mut Etat) {
+    pretes(s, Format::Portrait, &crate::scenes::PRETES[4..], (180, 320));
 }

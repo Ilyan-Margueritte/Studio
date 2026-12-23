@@ -9,6 +9,10 @@ Lis d'abord les règles de `monter-un-film` : mêmes commandes, 30 images = 1 se
 Un film Motion est une suite de **scènes**. Une scène contient des **calques** : `texte`, `image`, `fond`, `rond`, `carre`, `triangle`, `etoile`, `fleche`, `trait`, `anneau`, `cadre`, `coeur`, `bulle` (de dialogue), `hexagone`. Le dernier ajouté est au-dessus.
 Dans le montage, chaque scène est un bloc de la piste Motion : la déplacer déplace tous ses calques. Pas de vidéo dans un calque : elle va dans le montage, sous les scènes.
 
+Une scène peut aussi attendre dans Médias et se poser plusieurs fois. `creer_scene` la fait d'un coup ; un calque y dit seulement ce qui change d'un calque neuf, et son `debut` compte depuis le début de la scène :
+`{"action":"creer_scene","nom":"Bandeau","calques":[{"forme":"carre","duree":90,"couleur":[23,24,28],"y":0.8,"taille":0.2,"largeur":5},{"forme":"texte","texte":"Bonjour","debut":8,"duree":82,"y":0.8,"taille":0.08}]}`
+Elle rend le numéro de la scène. `{"action":"poser_scene","id":9,"debut":60}` la met dans le montage ; recommence pour une copie. Modifier une copie change toutes les autres, sauf après `{"action":"detacher_scene","id":9}`. `{"action":"ranger_scene","id":9}` l'enlève du montage et la garde dans Médias. Avec `"debut":60` dans `creer_scene`, elle va directement dans le montage.
+
 ## 1. Écrire le plan avant d'animer
 Une idée par scène, 2 à 4 secondes chacune. Montre le plan à la personne si le film dépasse 15 secondes.
 
@@ -32,6 +36,7 @@ Sans `duree`, chaque effet prend celle qui lui va. Une sortie est entièrement f
 `animer_calque` marche aussi sur un titre du montage, avec son numéro, pour `entree` et `sortie`.
 Sur un rond ou un anneau, tout ce qui tourne ne se voit pas. Sur un `fond`, reste aux effets sobres : `fondu`, `devoile`, un glissement, `zoom_lent`.
 Dans un calque, `"epaisseur":0.1` règle le bord d'un `trait`, d'un `anneau` ou d'un `cadre`, de 0.01 à 0.5 de sa hauteur. La `taille` d'un `trait` est sa longueur.
+Dans un texte, `"colonne":0.9` est la longueur d'une ligne, en part de la largeur de l'image, avant de passer à la suivante. `creer_scene` la met déjà ; ajoute-la avec `modifier_calque` à un petit texte coupé trop tôt.
 
 Pour un trajet à toi, pose des losanges dans `cles` : `"y":{"base":0.6,"cles":[{"t":0,"valeur":0.8,"courbe":[0.16,1.0,0.3,1.0]},{"t":18,"valeur":0.6,"courbe":[0.65,0.0,0.35,1.0]}]}`. `t` compte depuis le début du calque, et `courbe` mène de ce losange au suivant.
 

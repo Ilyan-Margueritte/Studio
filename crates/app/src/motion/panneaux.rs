@@ -107,7 +107,9 @@ pub fn gauche(s: &Etat) -> El {
             .child(ajouter(Forme::Carre, "Carré", &ic::CARRE)).child(ajouter(Forme::Triangle, "Triangle", &ic::TRIANGLE))
             .child(ajouter(Forme::Etoile, "Étoile", &ic::ETOILE)).child(plus)
             .children(if s.motion.formes { &AUTRES[..] } else { &[] }.iter().map(|(forme, titre, icone)| ajouter(*forme, *titre, *icone))))
-        .child(mot("Cliquez : il se pose au milieu de l'image, à la tête de lecture.", 14.0, 500.0, th.attenue).wrap());
+        .child(mot("Cliquez : il se pose au milieu de l'image, à la tête de lecture.", 14.0, 500.0, th.attenue).wrap())
+        .child(bouton("motion/pretes", Some(&ic::ANIMATION), "Scènes toutes prêtes").el(th, |s: &mut Etat| s.voir_les_pretes()).w_full())
+        .children(crate::plugins::boutons_motion(s));
     col().key("motion/gauche").w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 

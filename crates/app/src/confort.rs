@@ -51,7 +51,7 @@ impl Etat {
 
     pub fn reprendre_les_gouts(&mut self) {
         self.gouts = Gouts::lire();
-        self.theme = Theme::nouveau(self.gouts.sombre);
+        self.ouvrir_les_plugins(self.sans_plugins);
         (self.aimant, self.leger) = (self.gouts.aimant, self.gouts.leger);
         self.format_neuf = if self.gouts.vertical { Format::Portrait } else { Format::Paysage };
         self.confort.gouts_lus = true;
@@ -59,7 +59,8 @@ impl Etat {
 
     pub fn choisir_theme(&mut self, sombre: bool, comme_le_pc: bool) {
         (self.gouts.sombre, self.gouts.comme_le_pc) = (sombre, comme_le_pc);
-        self.theme = Theme::nouveau(sombre);
+        // Clair et sombre sont ceux de Studio : ils remplacent les couleurs d'un plugin.
+        self.prendre_le_theme(None);
         self.gouts.garder();
     }
 
@@ -75,8 +76,10 @@ impl Etat {
                 tx.wake_after(Duration::from_secs_f64(fin - t));
             }
         }
-        if let Some(pc) = self.confort.pc_sombre.get().filter(|pc| self.gouts.comme_le_pc && *pc != self.theme.sombre) {
-            self.choisir_theme(pc, true);
+        if let Some(pc) = self.confort.pc_sombre.get().filter(|pc| self.gouts.comme_le_pc && *pc != self.gouts.sombre) {
+            self.gouts.sombre = pc;
+            self.gouts.garder();
+            self.remettre_le_theme();
             change = true;
         }
         if self.confort.gouts_lus {
@@ -201,7 +204,7 @@ mod tests {
 
     #[test]
     fn un_bouton_sans_texte_a_une_bulle() {
-        for scene in ["montage", "motion", "motion-texte", "accueil", "parametres", "versions", "ia-proposition", "ia-assistants", "montage-zoom", "motion-zoom", "bruitages", "sons-en-ligne"] {
+        for scene in ["montage", "motion", "motion-texte", "accueil", "parametres", "versions", "plugins-installes", "plugins-onglet", "ia-proposition", "ia-assistants", "montage-zoom", "motion-zoom", "bruitages", "sons-en-ligne"] {
             let rt = studio(scene);
             let tous = rt.elements();
             // Un losange est une marque à tirer, et son nom est écrit au début de sa ligne. La croix vient de la bibliothèque.

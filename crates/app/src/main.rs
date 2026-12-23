@@ -23,6 +23,8 @@ mod mesures;
 mod motion;
 mod parametres;
 mod planches;
+mod plugins;
+mod scenes;
 mod sons;
 mod theme;
 mod timeline;
@@ -45,6 +47,8 @@ const NOM_DU_PROGRAMME: &str = "fr.studio.montage";
 struct Options {
     fichiers: Vec<PathBuf>,
     essai: Option<(f64, PathBuf)>,
+    /// Démarre avec les plugins éteints, quand l'un d'eux gêne.
+    sans_plugins: bool,
     /// Images de fondu enchaîné entre les deux premiers clips de l'essai.
     fondu: projet::Images,
     /// Vitesse du premier clip de l'essai.
@@ -53,7 +57,7 @@ struct Options {
 
 fn options() -> Options {
     let (mut fichiers, mut duree, mut rapport) = (vec![], None, PathBuf::from("rapport.json"));
-    let (mut fondu, mut vitesse) = (0, 1.0);
+    let (mut fondu, mut vitesse, mut sans_plugins) = (0, 1.0, false);
     let mut args = rune::extra_args().iter();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -61,10 +65,11 @@ fn options() -> Options {
             "--vitesse" => vitesse = args.next().and_then(|d| d.parse().ok()).unwrap_or(1.0),
             "--fondu" => fondu = args.next().and_then(|d| d.parse().ok()).unwrap_or(0),
             "--rapport" => rapport = args.next().map(PathBuf::from).unwrap_or(rapport),
+            "--sans-plugins" => sans_plugins = true,
             _ => fichiers.push(a.into()),
         }
     }
-    Options { fichiers, essai: duree.map(|d| (d, rapport)), fondu, vitesse }
+    Options { fichiers, essai: duree.map(|d| (d, rapport)), sans_plugins, fondu, vitesse }
 }
 
 fn film_d_essai(Options { fichiers, fondu, vitesse, .. }: &Options) -> Result<Projet, Box<dyn std::error::Error>> {
@@ -155,6 +160,7 @@ fn main() {
     let (pour_etat, pour_images) = (compteurs.clone(), compteurs);
     App::new_with(programme(), move || {
         let mut s = Etat::nouveau(pour_etat);
+        s.sans_plugins = o.sans_plugins;
         if essai {
             match film_d_essai(&o) {
                 Ok(p) => s.film = Historique::nouveau(p),
@@ -184,6 +190,7 @@ fn main() {
         s.ecoute.arreter();
         s.sons.arreter();
         s.ia.quitter();
+        s.quitter_les_plugins();
         // Leurs ffmpeg s'arrêtent avec eux.
         (s.lecture, s.fixe) = (None, None);
         if let Some(t) = &s.travaux {

@@ -215,10 +215,10 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
 fn scenes(avant: &Projet, apres: &Projet, suit: impl Fn(Id) -> bool, l: &mut Vec<String>) -> usize {
     let mut suivent = 0;
     let siens = |p: &Projet, s: Id| p.calques.iter().filter(|c| c.scene == s).map(|c| Calque { debut: c.debut - p.bornes(s).0, ..c.clone() }).collect::<Vec<_>>();
-    for s in &apres.scenes {
+    for s in apres.scenes_posees() {
         let contenu = siens(apres, s.id);
         let (debut, duree) = apres.bornes(s.id);
-        if !avant.scenes.iter().any(|x| x.id == s.id) {
+        if !avant.scenes_posees().any(|x| x.id == s.id) {
             let mut noms: Vec<_> = contenu.iter().map(nom_forme).take(4).collect();
             if contenu.len() > 4 {
                 noms.push("d'autres éléments".into());
@@ -238,7 +238,7 @@ fn scenes(avant: &Projet, apres: &Projet, suit: impl Fn(Id) -> bool, l: &mut Vec
             l.push(format!("Modifie la scène animée à {}.", temps(debut)));
         }
     }
-    for s in avant.scenes.iter().filter(|s| !apres.scenes.iter().any(|x| x.id == s.id)) {
+    for s in avant.scenes_posees().filter(|s| !apres.scenes_posees().any(|x| x.id == s.id)) {
         l.push(format!("Enlève la scène animée à {}.", temps(avant.bornes(s.id).0)));
     }
     suivent
@@ -247,7 +247,7 @@ fn scenes(avant: &Projet, apres: &Projet, suit: impl Fn(Id) -> bool, l: &mut Vec
 /// Le premier endroit à regarder dans le film proposé : l'élément changé, une fois arrivé.
 pub fn moment(avant: &Projet, apres: &Projet) -> Images {
     let titres = apres.titres.iter().filter(|t| !avant.titres.contains(t)).map(|t| (t.debut, t.duree));
-    let calques = apres.calques.iter().filter(|c| !avant.calques.contains(c)).map(|c| (c.debut, c.duree));
+    let calques = apres.calques_poses().filter(|c| !avant.calques.contains(c)).map(|c| (c.debut, c.duree));
     let clips = apres.clips_places().filter(|(_, c)| !avant.clips.contains(c)).map(|(d, c)| (d, c.duree));
     let (debut, duree) = titres.chain(calques).chain(clips).min_by_key(|(d, _)| *d).unwrap_or((0, 0));
     (debut + (duree / 2).min(45)).min(apres.duree().saturating_sub(1))

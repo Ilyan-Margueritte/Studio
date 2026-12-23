@@ -18,6 +18,7 @@ Tout est en images entières : 30 images = 1 seconde. `duree` est la durée du f
 - `medias` : les fichiers importés. Tu ne peux pas en ajouter : s'il en manque un, demande à la personne de l'importer.
 - `clips` : la piste vidéo. Les clips se suivent sans trou. `debut` est leur place dans le film, `depuis` et `duree` la partie montrée du fichier. Avec une `vitesse`, `duree` reste en images du film et `depuis` en images du fichier.
 - `titres`, `musiques` (sons compris), `scenes` et leurs `calques` ont leur propre `debut`.
+- Une scène `seulement_dans_medias` ne se voit pas dans le film : pose-la avec `poser_scene`. Des scènes qui ont le même nombre `copies` sont liées : changer l'une change les autres.
 - `enchaine` d'un clip : images mélangées avec le clip d'avant. Les deux se chevauchent, le film dure d'autant moins.
 - Un réglage absent d'un élément a sa valeur habituelle.
 
@@ -48,6 +49,11 @@ Supprimer, raccourcir, déplacer ou accélérer un clip change la place des clip
 {"action":"modifier_titre","titre":{"id":-1,"duree":60,"texte":"Bonsoir","couleur":[255,255,255],"fond":null,"taille":0.2,"position":[0.5,0.5],"police":"Jost","animation":"rebondit"}} — n'écris que ce qui change ; animations : "aucune", "apparait", "glisse", "rebondit", "lettre_par_lettre"
 {"action":"ajouter_scene","debut":0}
 {"action":"etirer_scene","id":-1,"duree":90}
+{"action":"creer_scene","nom":"Intro","debut":0,"calques":[{"forme":"fond","duree":90},{"forme":"texte","texte":"Bonjour","debut":6,"duree":84,"taille":0.2}]} — toute la scène d'un coup ; les calques comptent depuis son début ; sans `debut`, elle attend dans Médias
+{"action":"poser_scene","id":3,"debut":300} — la même scène une fois de plus, liée
+{"action":"ranger_scene","id":3} — l'enlève du film, la garde dans Médias
+{"action":"detacher_scene","id":3} — ne change plus avec ses copies
+{"action":"renommer","id":3,"nom":"Intro"} — une scène ou un calque
 {"action":"ajouter_calque","debut":0,"forme":"texte","scene":-1} — dure 150 images ; "image" demande aussi "media", le numéro d'une photo
 {"action":"modifier_calque","calque":{"id":-2,"texte":"Bonjour","couleur":[255,255,255],"duree":90,"taille":0.2,"y":0.45}} — n'écris que ce qui change
 {"action":"regler_calque","id":-2,"propriete":"x","valeur":0.2,"image":30}

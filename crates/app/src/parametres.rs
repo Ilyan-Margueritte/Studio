@@ -88,6 +88,7 @@ pub fn fenetre(s: &Etat) -> El {
                 s.ouvrir_ia();
                 s.ouvrir_les_assistants();
             }))))
+        .child(ligne("Plugins", row().child(bouton("param/plugins", None, "Voir les plugins").aide("Ajouter des scènes, des couleurs et des outils à Studio").el(th, |s: &mut Etat| s.voir_les_plugins()))))
         .child(ligne("Copies légères", row().h(32.0).child(mot(place, 15.0, 500.0, th.attenue).wrap())))
         .child(mot(version, 14.0, 500.0, th.attenue).wrap())
 }

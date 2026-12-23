@@ -91,6 +91,22 @@ pub enum Action {
     ModifierTitre { titre: Titre },
     /// Ajoute une scène Motion vide.
     AjouterScene { debut: Images },
+    /// Range une scène toute faite dans Médias. Avec `debut`, elle entre aussi dans le montage.
+    /// Ses calques s'écrivent en court (voir [`Calque::lire_court`]) et comptent leur temps depuis son début.
+    CreerScene {
+        #[serde(default)]
+        nom: String,
+        #[serde(deserialize_with = "crate::scenes::lire_calques")]
+        calques: Vec<Calque>,
+        #[serde(default)]
+        debut: Option<Images>,
+    },
+    /// Pose dans le montage une scène de Médias. Déjà posée : une copie liée de plus, qui change avec elle.
+    PoserScene { id: Id, debut: Images },
+    /// Enlève une scène du montage. Elle reste dans Médias.
+    RangerScene { id: Id },
+    /// Rend une copie indépendante : elle ne change plus avec les autres.
+    DetacherScene { id: Id },
     /// Change la durée d'une scène : les calques qui vont jusqu'au bout suivent.
     EtirerScene { id: Id, duree: Images },
     /// Copie un clip, un titre, un son, un calque ou une scène. La copie suit l'original,
@@ -193,15 +209,22 @@ fn titre_neuf(id: Id, debut: Images, duree: Images, texte: String, style: StyleT
 impl Projet {
     /// Fait l'action, ou refuse sans rien changer. Rend l'identifiant de l'élément créé.
     pub fn appliquer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
-        let avant = (self.tout_suit && self.bouge_les_clips(&action)).then(|| self.clone());
-        let id = self.changer(action)?;
-        if let Some(avant) = avant {
-            self.suivre(&avant);
+        let (lies, suit) = (self.scenes.iter().any(|s| s.lien.is_some()), self.tout_suit && self.bouge_les_clips(&action));
+        if !lies && !suit {
+            return self.changer(action);
         }
+        // Une copie liée peut refuser ce que l'original accepte : on essaie à côté.
+        let mut essai = self.clone();
+        let id = essai.changer(action)?;
+        essai.accorder(self)?;
+        if suit {
+            essai.suivre(self);
+        }
+        *self = essai;
         Ok(id)
     }
 
-    /// L'action seule, sans ce qui suit les clips.
+    /// L'action seule, sans les copies liées ni ce qui suit les clips.
     pub(crate) fn changer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
         match action {
             Action::ChangerFormat { format } => self.format = format,
@@ -226,7 +249,7 @@ impl Projet {
                 let piste = (genre == Genre::Son).then_some(son);
                 self.medias.push(Media { id: media, chemin, genre, duree, a_du_son, proportion, piste });
                 if let Some(debut) = calque {
-                    return self.appliquer(Action::AjouterCalque { debut, forme: Forme::Image, scene: None, media: Some(media) });
+                    return self.changer(Action::AjouterCalque { debut, forme: Forme::Image, scene: None, media: Some(media) });
                 }
                 let piste = match (genre, bruitage) {
                     (Genre::Son, Some(_)) => Piste::Sons,
@@ -256,7 +279,7 @@ impl Projet {
                 if self.media(id).is_none() {
                     return Err(INTROUVABLE);
                 }
-                if self.medias_utiles().any(|m| m.id == id) {
+                if self.sert(id) {
                     return Err(Refus("Ce fichier sert dans le film. Supprimez d'abord ses morceaux."));
                 }
                 self.medias.retain(|m| m.id != id);
@@ -358,14 +381,11 @@ impl Projet {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
                 }
-                if let Some(i) = self.scenes.iter().position(|s| s.id == id) {
-                    let (ancien, duree) = self.bornes(id);
-                    if debut + duree > TEMPS_MAX {
-                        return Err(TROP_LOIN);
-                    }
-                    self.scenes[i].debut = debut;
-                    self.calques.iter_mut().filter(|c| c.scene == id).for_each(|c| c.debut = c.debut - ancien + debut);
-                    return Ok(None);
+                if self.est_rangee(id) {
+                    return Err(Refus("Cette scène est seulement dans Médias. Posez-la d'abord dans le montage."));
+                }
+                if self.scenes.iter().any(|s| s.id == id) {
+                    return self.deplacer_scene(id, debut).map(|()| None);
                 }
                 *(self.titres.iter_mut().map(|t| (t.id, &mut t.debut)))
                     .chain(self.musiques.iter_mut().map(|m| (m.id, &mut m.debut)))
@@ -407,9 +427,13 @@ impl Projet {
                     return Err(TROP_LOIN);
                 }
                 let id = self.id();
-                self.scenes.push(Scene { id, nom: String::new(), debut });
+                self.scenes.push(Scene::neuve(id, debut));
                 return Ok(Some(id));
             }
+            Action::CreerScene { nom, calques, debut } => return self.creer_scene(&nom, calques, debut).map(Some),
+            Action::PoserScene { id, debut } => return self.poser_scene(id, debut).map(Some),
+            Action::RangerScene { id } => self.ranger_scene(id)?,
+            Action::DetacherScene { id } => self.detacher_scene(id)?,
             Action::EtirerScene { id, duree } => {
                 let (debut, ancienne) = self.bornes(id);
                 let (avant, fin) = (debut + ancienne, debut.saturating_add(duree));
@@ -440,7 +464,7 @@ impl Projet {
                 // Le numéro du calque d'abord, puis celui de sa scène neuve.
                 let c = Calque::nouveau(id, trouvee.unwrap_or(id + 1), debut, forme, media);
                 if trouvee.is_none() {
-                    self.scenes.push(Scene { id: id + 1, nom: String::new(), debut });
+                    self.scenes.push(Scene::neuve(id + 1, debut));
                 }
                 if let Err(e) = self.lien_du_calque(&c) {
                     self.scenes.retain(|s| s.id != id + 1);
@@ -536,7 +560,9 @@ impl Projet {
             self.calques.insert(i + 1, Calque { id: neuf, ..self.calques[i].clone() });
         } else if let Some(s) = self.scenes.iter().find(|s| s.id == id).cloned() {
             let (debut, duree) = self.bornes(id);
-            self.scenes.push(Scene { id: neuf, debut: debut + duree, ..s });
+            // Une copie libre. Dans Médias, elle commence aussi à zéro.
+            let duree = if s.rangee { 0 } else { duree };
+            self.scenes.push(Scene { id: neuf, debut: debut + duree, lien: None, ..s });
             let siens: Vec<_> = self.calques.iter().filter(|c| c.scene == id).cloned().collect();
             for (c, numero) in siens.into_iter().zip(neuf + 1..) {
                 self.calques.push(Calque { id: numero, scene: neuf, debut: c.debut + duree, ..c });

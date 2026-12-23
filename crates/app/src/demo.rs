@@ -250,13 +250,93 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.demander_supprimer_scene(s.scene.expect("la démo a une scène"));
         s.maintien.montrer(0.6);
     }),
-    ("jeter-groupe", |s| {
-        montage(s);
-        s.choisir(s.projet().titres.first().map(|t| t.id));
-        s.aussi = s.projet().scenes.first().map(|x| x.id).into_iter().collect();
-        s.supprimer();
-        s.maintien.montrer(0.3);
+    ("scenes", scenes),
+    ("scenes-clair", |s| {
+        scenes(s);
+        s.theme = Theme::nouveau(false);
     }),
+    ("scenes-seules", |s| {
+        s.prendre_prete(&crate::scenes::PRETES[0]);
+        crate::scenes::dessiner_pour_la_demo(s);
+        s.figer();
+    }),
+    ("scenes-pretes", |s| {
+        montage(s);
+        s.fenetre = Some(Fenetre::Pretes);
+        crate::scenes::dessiner_pour_la_demo(s);
+    }),
+    ("scenes-pretes-clair", |s| {
+        s.agir(Action::ChangerFormat { format: Format::Portrait });
+        s.theme = Theme::nouveau(false);
+        s.fenetre = Some(Fenetre::Pretes);
+        crate::scenes::dessiner_pour_la_demo(s);
+    }),
+    ("scene-a-poser", |s| {
+        s.page = Page::Motion;
+        s.prendre_prete(&crate::scenes::PRETES[1]);
+        peindre(s);
+    }),
+    ("plugins", |s| {
+        montage(s);
+        crate::plugins::demo(s, false);
+        s.fenetre = Some(Fenetre::Plugins);
+    }),
+    ("plugins-installes", |s| {
+        montage(s);
+        crate::plugins::demo(s, true);
+        s.plugins.magasin.couper("generique", "Coupé : il était trop lent.");
+        s.fenetre = Some(Fenetre::Plugins);
+    }),
+    ("plugins-accepter", |s| {
+        montage(s);
+        s.plugins.examine = plugins::Plugin::lire(plugins::EXEMPLES[1].as_bytes()).ok().map(|p| (p, vec![]));
+        s.fenetre = Some(Fenetre::Plugin);
+    }),
+    ("plugins-retirer", |s| {
+        montage(s);
+        crate::plugins::demo(s, true);
+        s.theme = Theme::nouveau(false);
+        s.fenetre = Some(Fenetre::RetirerPlugin("generique".into()));
+    }),
+    ("plugins-onglet", |s| {
+        montage(s);
+        crate::plugins::demo(s, true);
+        s.onglet = Onglet::Plugins;
+    }),
+    ("plugins-onglet-clair", |s| {
+        montage(s);
+        crate::plugins::demo(s, true);
+        s.theme = Theme::nouveau(false);
+        s.onglet = Onglet::Plugins;
+    }),
+    ("plugins-motion", |s| {
+        motion(s);
+        crate::plugins::demo(s, true);
+        s.prendre_le_theme(Some("nuit-d-ete"));
+    }),
+    ("plugins-generique", |s| {
+        crate::plugins::demo(s, true);
+        crate::plugins::demo_clic(s, "generique", "creer");
+        s.page = Page::Motion;
+        (s.scene, s.position) = (s.projet().scenes.first().map(|x| x.id), 75);
+        peindre(s);
+    }),
+    ("plugins-theme", |s| {
+        montage(s);
+        crate::plugins::demo(s, true);
+        s.prendre_le_theme(Some("nuit-d-ete"));
+        s.choisir(s.projet().titres.first().map(|t| t.id));
+        s.palette = true;
+    }),
+    ("plugins-pretes", |s| {
+        montage(s);
+        crate::plugins::demo(s, true);
+        s.fenetre = Some(Fenetre::Pretes);
+        crate::scenes::dessiner_pour_la_demo(s);
+    }),
+    ("pretes-large", planches::pretes_large),
+    ("pretes-haut", planches::pretes_haut),
+    ("pretes-haut-2", planches::pretes_haut_2),
     ("scene", |s| {
         montage(s);
         s.choisir(s.projet().scenes.first().map(|x| x.id));
@@ -350,6 +430,20 @@ fn fichier<'a>(s: &'a mut Etat, nom: &str) -> &'a mut Fichier {
     s.fichiers.get_mut(std::path::Path::new(nom)).expect("dans le film de démonstration")
 }
 
+/// Des scènes dans Médias, dont une posée deux fois et choisie.
+fn scenes(s: &mut Etat) {
+    montage(s);
+    for i in [0, 4] {
+        s.prendre_prete(&crate::scenes::PRETES[i]);
+    }
+    let affiche = s.projet().scenes[1].id;
+    s.position = 300;
+    s.poser_scene(affiche);
+    s.poser_scene(affiche);
+    crate::scenes::dessiner_pour_la_demo(s);
+    s.figer();
+}
+
 fn introuvable(s: &mut Etat) {
     montage(s);
     let clip = s.projet().clips[1].id;
@@ -393,7 +487,7 @@ fn motion(s: &mut Etat) {
 fn peindre(s: &mut Etat) {
     let (l, h) = Format::Paysage.taille_apercu();
     let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
-    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), s.position, &mut image);
+    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(&s.a_l_ecran(), s.position, &mut image);
     s.image.set(l, h, image);
     s.figer();
 }
