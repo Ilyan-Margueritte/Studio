@@ -66,7 +66,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Page Motion
 - Une scène à la fois : règle à zéro, lecture limitée à la scène. « Film derrière » montre ou cache le montage dessous.
 - Dans le montage, une scène est un bloc rose sur la piste Motion. Double-clic : elle s'ouvre.
-- Gauche : ajouter (Texte, Photo, Fond, formes). Boutons d'ajout de 57 x 50, quatre par rangée.
+- Gauche : ajouter (Texte, Photo, Fond, formes). Boutons d'ajout de 78 x 62, trois par rangée.
 - Droite : une seule fiche pour l'objet choisi, son nom en haut, puis deux onglets, Réglages et Animation (Entrée, Sortie, En continu et la courbe du losange choisi). Sans calque choisi, la fiche est celle de la scène. Tuiles d'effet de 78 x 54, trois par rangée : trois instants de l'effet, calculés par le vrai moteur. L'effet en place est jaune.
 - Réglages : un clic sur une valeur changée la remet comme au départ. Losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
 - Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. Un trait de 5 en bas d'une barre rose montre l'entrée et la sortie. La courbe se tire par ses deux carrés.
