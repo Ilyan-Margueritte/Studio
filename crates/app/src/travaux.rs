@@ -53,6 +53,7 @@ pub enum Fait {
     Modele(Result<(), String>),
     /// Bruitages : formes, écoutes et ajouts.
     Sons(crate::sons::Recu),
+    Ia(crate::ia::Nouvelle),
 }
 
 /// Compte un travail tant qu'il existe : on ne quitte pas en laissant un `ffmpeg` derrière.

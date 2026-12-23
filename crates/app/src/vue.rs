@@ -4,7 +4,7 @@ use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
-use crate::{accueil, ecoute, fichiers, motion, timeline};
+use crate::{accueil, ecoute, fichiers, ia, motion, timeline};
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
 use rune_kit::{Dialog, TextArea, headless};
@@ -57,9 +57,9 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
         return headless::root(accueil::vue(s, page), dessus);
     }
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
-        .child(if s.page == Page::Motion { motion::gauche(s) } else { gauche(s) })
+        .child(match s.page { Page::Motion => motion::gauche(s), Page::Ia => ia::gauche(s), Page::Montage => gauche(s) })
         .child(ecran(s, cx))
-        .child(if s.page == Page::Motion { motion::reglages(s) } else { reglages(s) })
+        .child(match s.page { Page::Motion => motion::reglages(s), Page::Ia => ia::droite(s).unwrap_or_else(|| reglages(s)), Page::Montage => reglages(s) })
         .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
         .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
     let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
@@ -74,8 +74,10 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
 /// Part de la taille normale à donner au bas de la fenêtre. `fixe` : ses points qui ne changent pas ; `souple` : les autres.
 pub fn part_du_bas(s: &Etat, cx: &Cx<Etat>, fixe: f32, souple: f32) -> f32 {
     // L'en-tête, la barre de lecture et deux séparations.
-    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - IMAGE.1 - fixe;
-    let part = s.gouts.bas.min((reste / souple).max(1.0)).max(0.7);
+    // Sur la page IA, la discussion a besoin de hauteur : la timeline cède la première.
+    let (image, moins) = if s.page == Page::Ia { (IMAGE.1 + 100.0, 0.7) } else { (IMAGE.1, 1.0) };
+    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - image - fixe;
+    let part = s.gouts.bas.min((reste / souple).max(moins)).max(0.7);
     s.bas.set((souple, part));
     part
 }
@@ -142,7 +144,7 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
         }).max_w(200.0).clip_soft(0.0))
         .children(large.then(|| mot(if s.enregistre() { "Enregistré" } else { "Enregistrement…" }, 14.0, 500.0, th.attenue)))
         .child(spacer())
-        .child(row().child(onglet(Page::Montage, "Montage", &ic::FILM)).child(onglet(Page::Motion, "Motion", &ic::ANIMATION)))
+        .child(row().child(onglet(Page::Montage, "Montage", &ic::FILM)).child(onglet(Page::Motion, "Motion", &ic::ANIMATION)).child(onglet(Page::Ia, "IA", &ic::ETINCELLES)))
         .child(spacer())
         .child(bouton("entete/annuler", Some(&ic::ANNULER), if large { "Annuler" } else { "" }).aide("Annuler").actif(s.film.peut_annuler()).el(th, |s: &mut Etat| s.annuler()))
         .child(bouton("entete/retablir", Some(&ic::REFAIRE), if large { "Refaire" } else { "" }).aide("Refaire").actif(s.film.peut_retablir()).el(th, |s: &mut Etat| s.retablir()))
@@ -260,7 +262,7 @@ fn sons(s: &Etat) -> El {
 
 fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let th = &s.theme;
-    let duree = s.projet().duree();
+    let duree = s.vu().duree();
     let vide = duree == 0;
     let zone = col().key("ecran/zone").w_full().grow(1.0).min_h(0.0).center().fill(th.ecran);
     let scene_vide = s.page == Page::Motion && !s.projet().calques.iter().any(|c| Some(c.scene) == s.scene);
@@ -515,6 +517,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                     .child(bouton("jeter/non", None, "Garder").el(th, |s: &mut Etat| s.fenetre = None))))
         }
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
+        Fenetre::Ia => ("Assistant du Studio IA", ia::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
             .child(phrase("1. Importez vos vidéos et vos photos : elles se suivent toutes seules.".into()))
             .child(phrase("2. Placez la barre blanche où vous voulez, puis « Couper ici ». Cliquez sur un morceau et « Supprimer » pour l'enlever.".into()))

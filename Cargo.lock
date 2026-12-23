@@ -54,6 +54,7 @@ dependencies = [
  "audio",
  "bruitages",
  "film",
+ "ia",
  "maj",
  "media",
  "parole",
@@ -436,6 +437,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
  "foldhash",
+]
+
+[[package]]
+name = "ia"
+version = "0.3.0"
+dependencies = [
+ "projet",
+ "serde_json",
 ]
 
 [[package]]
