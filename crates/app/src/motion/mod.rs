@@ -910,6 +910,10 @@ mod tests {
     fn l_aimant_ignore_le_film_cache() {
         let mut s = etat();
         s.agir(Action::Importer { chemin: "v.mp4".into(), genre: projet::Genre::Video, duree: 70, a_du_son: true, bruitage: None, proportion: 0.0, calque: None });
+        // La scène n'est plus rangée dans Médias : le bouton « Film derrière » compte.
+        let scene = s.scene.unwrap();
+        s.poser_la_scene_ouverte();
+        s.ouvrir_scene(scene);
         assert!(!s.derriere, "caché au départ");
         assert!(!s.reperes(None).contains(&70));
         s.derriere = true;

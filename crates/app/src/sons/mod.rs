@@ -229,7 +229,9 @@ impl Etat {
                         if self.page == Page::Montage {
                             self.choisir(id);
                         } else if id.is_some() {
-                            self.annoncer(if self.derriere { "Le son est posé dans le montage, sur la piste Sons." } else { "Le son est posé dans le montage. Allumez « Film derrière » pour l'entendre ici." });
+                            // Le bouton « Film derrière » n'existe pas pour une scène rangée dans Médias.
+                            let entendu = self.derriere || self.scene.is_some_and(|x| self.projet().est_rangee(x));
+                            self.annoncer(if entendu { "Le son est posé dans le montage, sur la piste Sons." } else { "Le son est posé dans le montage. Allumez « Film derrière » pour l'entendre ici." });
                         }
                     }
                 }
