@@ -45,6 +45,7 @@
 - Bloc « IA » et tuiles de plugins de l'accueil, onglet « Plugins » toujours là (captures, pas les gestes).
 - Accueil : modèles (Intro, Réel vertical, Anniversaire), « Plugins à essayer », « Voir tous mes films ».
 - Sons en ligne préparés d'avance : jamais essayés avec le réseau dans Studio.
+- Catalogue de plugins en ligne : jamais essayé avec le vrai site (la liste n'est publiée qu'une fois la branche dans `travail`).
 - Glisser des fichiers depuis un dossier.
 - Glisser un titre, une scène, un filtre ou une transition dans la timeline (calcul testé, pas le geste).
 - Redimensionner et tourner un élément dans l'image du montage (calcul testé, pas le geste).

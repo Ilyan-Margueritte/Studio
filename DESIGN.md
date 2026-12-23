@@ -99,6 +99,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - Aucun assistant : la page entière sert à en installer un.
 
 ## Plugins
+- « Catalogue en ligne » (accueil et fenêtre des plugins) : la liste publiée sur le site, un bouton « Installer » par plugin, puis l'accord habituel. Le site n'est contacté que sur ce clic.
 - Un plugin ne dessine rien : Studio montre son panneau avec ses propres boutons, curseurs et champs. L'onglet « Plugins » est toujours là dans le montage : en haut « Gérer mes plugins », puis leurs outils, ou les plugins à essayer s'il n'y en a aucun.
 - Avant d'installer : ce qu'il fait, puis ce qu'il ne peut pas faire, puis « Installer » et « Ne pas installer ».
 - Un thème de plugin change les couleurs, jamais les formes ni les tailles. Ses contrastes sont vérifiés comme ceux de Studio.
