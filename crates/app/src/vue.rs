@@ -173,7 +173,7 @@ fn gauche(s: &Etat) -> El {
     let contenu = match s.onglet {
         Onglet::Medias => medias(s),
         Onglet::Titres => titres(s),
-        Onglet::Sons => sons(s),
+        Onglet::Sons => crate::sons::panneau(s, sons(s)),
     };
     col().w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau)
         .child(row().w_full().shrink_by(0.0).child(onglet(Onglet::Medias, "Médias")).child(onglet(Onglet::Titres, "Titres")).child(onglet(Onglet::Sons, "Sons")))
@@ -245,12 +245,13 @@ fn sons(s: &Etat) -> El {
         .children(fichiers::nouvelles(s));
     for m in s.projet().medias.iter().filter(|m| m.genre == Genre::Son) {
         let id = m.id;
-        let e = row().w(s.cotes.get().0 - MARGES).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ)
-            .child(icon(&ic::MUSIQUE, 18.0).color(th.encre))
+        let large = s.cotes.get().0 - MARGES - 42.0;
+        let e = row().w(large).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ).shape(crate::sons::fond(s, m, large, 44.0))
             .child(mot(nom(&m.chemin), 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
             .child(mot(if s.absent(m) { "Introuvable".into() } else { temps(m.duree, false) }, 13.0, 500.0, th.attenue));
         let aide = format!("Poser {} à la tête de lecture", nom(&m.chemin));
-        c = c.child(appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id))))
+        let poser = appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id)));
+        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(poser))
             .children(fichiers::boutons(s, m, 118.0));
     }
     c

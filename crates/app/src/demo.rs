@@ -3,6 +3,7 @@
 use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
 use crate::fichiers::Copie;
 use crate::motion::Souris;
+use crate::sons::Volet;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
 use rune::{Phase, Pixels};
@@ -25,6 +26,32 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.onglet = Onglet::Sons;
         s.choisir(s.projet().musiques.first().map(|m| m.id));
         s.dire("holiday n'a pas pu être importé. Essayez avec un autre fichier (MP4, PNG, MP3…).");
+    }),
+    ("bruitages", |s| {
+        montage(s);
+        crate::sons::demo(s, Volet::Bruitages, "souffle-court");
+        s.sons.avance = true;
+    }),
+    ("bruitages-clair", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        crate::sons::demo(s, Volet::Bruitages, "pop");
+    }),
+    ("sons-en-ligne", |s| {
+        montage(s);
+        s.sons.recherche = rune::TextEdit::new("cloche");
+        crate::sons::demo(s, Volet::EnLigne, "tones/tone-ding-high");
+    }),
+    ("sons-en-ligne-clair", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        s.sons.usage = Some("Impacts");
+        crate::sons::demo(s, Volet::EnLigne, "impacts/impact-deep-firm");
+    }),
+    ("sons-en-ligne-rien", |s| {
+        montage(s);
+        s.sons.recherche = rune::TextEdit::new("xylophone");
+        crate::sons::demo(s, Volet::EnLigne, "");
     }),
     ("exporter", |s| {
         montage(s);

@@ -12,6 +12,7 @@ mod icones;
 mod lecture;
 mod mesures;
 mod motion;
+mod sons;
 mod theme;
 mod timeline;
 mod travaux;
@@ -131,6 +132,7 @@ fn main() {
         }
         s.arreter_export();
         s.ecoute.arreter();
+        s.sons.arreter();
         // Leurs ffmpeg s'arrêtent avec eux.
         (s.lecture, s.fixe) = (None, None);
         if let Some(t) = &s.travaux {
