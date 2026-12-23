@@ -6,7 +6,7 @@ description: Créer une vidéo animée (motion design) dans Studio avec studio-c
 # Animer un film dans Studio
 
 Lis d'abord les règles de `monter-un-film` : mêmes commandes, 30 images = 1 seconde.
-Un film Motion est une suite de **scènes**. Une scène contient des **calques** : `texte`, `image`, `fond`, `rond`, `carre`, `triangle`, `etoile`, `fleche`. Le dernier ajouté est au-dessus.
+Un film Motion est une suite de **scènes**. Une scène contient des **calques** : `texte`, `image`, `fond`, `rond`, `carre`, `triangle`, `etoile`, `fleche`, `trait`, `anneau`, `cadre`, `coeur`, `bulle` (de dialogue), `hexagone`. Le dernier ajouté est au-dessus.
 Dans le montage, chaque scène est un bloc de la piste Motion : la déplacer déplace tous ses calques. Pas de vidéo dans un calque : elle va dans le montage, sous les scènes.
 
 ## 1. Écrire le plan avant d'animer
@@ -23,8 +23,15 @@ Une idée par scène, 2 à 4 secondes chacune. Montre le plan à la personne si 
 
 | Moment | Effets |
 |---|---|
-| `entree` et `sortie` | `fondu`, `gauche`, `droite`, `haut`, `bas`, `rebondit`, `zoom`, `tourne`, `tombe`, `balance`, `etire`, `deroule` ; pour un texte : `lettres`, `mots`, `machine` |
-| `continu` | `flotte`, `pulse`, `tremble`, `tourne_sans_fin`, `zoom_lent`, `berce`, `clignote` |
+| `entree` et `sortie`, sobres | `fondu`, `monte` (petit glissé en fondu), `grandit`, `devoile` (un bord droit découvre), `zoom`, `gauche`, `droite`, `haut`, `bas` |
+| `entree` et `sortie`, forts | `rebondit`, `gelatine`, `pivote`, `tourne`, `tombe`, `balance`, `etire`, `deroule` |
+| `entree` et `sortie`, texte seulement | `lettres`, `mots`, `machine`, `curseur` (machine avec son curseur), `lettres_grandissent`, `lettres_tournent`, `eparpille`, `compteur` (le premier nombre du texte monte depuis zéro) |
+| `continu` | `flotte`, `pulse`, `battement` (deux coups, une pause), `tremble`, `secoue`, `saute`, `va_et_vient`, `berce`, `tourne_sans_fin`, `zoom_lent`, `clignote` ; pour un texte : `vague` |
+
+Sans `duree`, chaque effet prend celle qui lui va. Une sortie est entièrement finie à la dernière image. Un glissement part juste hors de l'image, où que soit le calque.
+`animer_calque` marche aussi sur un titre du montage, avec son numéro, pour `entree` et `sortie`.
+Sur un rond ou un anneau, tout ce qui tourne ne se voit pas. Sur un `fond`, reste aux effets sobres : `fondu`, `devoile`, un glissement, `zoom_lent`.
+Dans un calque, `"epaisseur":0.1` règle le bord d'un `trait`, d'un `anneau` ou d'un `cadre`, de 0.01 à 0.5 de sa hauteur. La `taille` d'un `trait` est sa longueur.
 
 Pour un trajet à toi, pose des losanges dans `cles` : `"y":{"base":0.6,"cles":[{"t":0,"valeur":0.8,"courbe":[0.16,1.0,0.3,1.0]},{"t":18,"valeur":0.6,"courbe":[0.65,0.0,0.35,1.0]}]}`. `t` compte depuis le début du calque, et `courbe` mène de ce losange au suivant.
 
@@ -34,7 +41,7 @@ Polices : `Jost` (droite, nette) et `DM Serif Display` (élégante, penchée).
 Une photo : `studio-cli photo Annonce portrait.png 30` la pose dans la scène visible à l'image 30. Un PNG détouré garde sa transparence. Studio ne détoure pas les photos : demande un fichier déjà détouré.
 
 ## 3. Règles de mouvement
-- **Entrée** : 12 à 20 images. **Sortie** : 8 à 12, toujours plus courte.
+- **Entrée** : 12 à 20 images, 27 et plus pour un texte découpé, 45 pour un `compteur`. **Sortie** : 8 à 12, toujours plus courte.
 - **Décalage** : 4 à 8 images entre deux éléments qui arrivent. Jamais tout en même temps.
 - **Lecture** : un texte reste immobile au moins une demi-seconde, plus une seconde pour 3 mots.
 - **Scènes** : la suivante commence 10 à 15 images avant la fin de la précédente, sinon on voit un trou.

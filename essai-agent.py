@@ -71,4 +71,23 @@ for ligne in lire("animer-un-film")[1]:
 annonce = json.loads(cli("lire", "Annonce"))
 assert [c["texte"] for c in annonce["calques"] if c["texte"]] == ["Nouveau", "Tout en un clic", "Disponible demain"]
 assert len(list((ici / "images-annonce").glob("*.png"))) == 5 and (ici / "annonce.mp4").stat().st_size > 10_000
+
+# Chaque effet et chaque forme cités existent vraiment.
+texte = lire("animer-un-film")[0]
+def noms(ligne):
+    return re.findall(r"`([a-z_]+)`", ligne)
+formes = noms(next(l for l in texte.splitlines() if "contient des **calques**" in l).split("**calques**")[1])
+assert len(formes) == 14, formes
+for f in formes:
+    if f != "image":
+        cli("faire", "Annonce", json.dumps({"action": "ajouter_calque", "debut": 0, "forme": f, "scene": 1}))
+essais = 0
+for ligne in texte.splitlines():
+    if ligne.startswith("| `entree`") or ligne.startswith("| `continu`"):
+        _, moments, effets, _ = ligne.split("|")
+        for m in noms(moments):
+            for e in noms(effets):
+                cli("faire", "Annonce", json.dumps({"action": "animer_calque", "id": 4, "moment": m, "effet": e}))
+                essais += 1
+assert essais == 25 * 2 + 12, essais
 print("mode d'emploi de l'agent : tout marche")

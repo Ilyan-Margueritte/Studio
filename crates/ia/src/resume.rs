@@ -39,6 +39,12 @@ fn nom_forme(c: &Calque) -> String {
         Forme::Etoile => "une étoile".into(),
         Forme::Fleche => "une flèche".into(),
         Forme::Image => "une photo".into(),
+        Forme::Trait => "un trait".into(),
+        Forme::Anneau => "un anneau".into(),
+        Forme::Cadre => "un cadre".into(),
+        Forme::Coeur => "un cœur".into(),
+        Forme::Bulle => "une bulle".into(),
+        Forme::Hexagone => "un hexagone".into(),
     }
 }
 
