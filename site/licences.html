@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licences des composants de Studio</title>
+<meta name="description" content="Les composants utilisés par Studio et par ce site, avec leurs licences : FFmpeg, Whisper, polices, icônes et bibliothèques Rust.">
+<meta name="theme-color" content="#1f2127" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dfe4ea" media="(prefers-color-scheme: light)">
+<link rel="canonical" href="https://ilyan-margueritte.github.io/Studio/licences.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="Studio">
+<meta property="og:title" content="Licences des composants de Studio">
+<meta property="og:description" content="Les composants utilisés par Studio et par ce site, avec leurs licences : FFmpeg, Whisper, polices, icônes et bibliothèques Rust.">
+<meta property="og:url" content="https://ilyan-margueritte.github.io/Studio/licences.html">
+<meta property="og:image" content="https://ilyan-margueritte.github.io/Studio/images/partage.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Studio, l'éditeur vidéo en français, avec une capture de sa timeline">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icone-180.png">
+<link rel="preload" href="polices/jost.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<noscript><style>.avec-js { display: none !important }</style></noscript>
+</head>
+<body>
+<a class="passer" href="#contenu">Aller au contenu</a>
+<header class="entete">
+  <div class="dedans">
+    <a class="marque" href="./"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#f9c80e" d="M0 0h1024v1024H0z"/><path fill="#17181c" d="M260 190l321 192v260L260 834z"/><path fill="#f2542d" d="M650 424l148 88-148 89z"/></svg>Studio</a>
+    <nav aria-label="Pages">
+      <a href="mode-d-emploi.html">Mode d’emploi</a>
+      <a href="questions.html">Questions</a>
+      <a href="nouveautes.html">Nouveautés</a>
+    </nav>
+    <a class="bouton fort" href="telecharger.html">Télécharger</a>
+  </div>
+</header>
+<main id="contenu">
+<div class="panneau titre-page">
+  <div class="dedans">
+    <h1>Licences</h1>
+    <p>Studio s’appuie sur le travail d’autres personnes. Voici les composants principaux et leurs licences.</p>
+  </div>
+</div>
+<div class="panneau">
+  <div class="dedans corps">
+    <section id="programme">
+      <h2>Dans Studio</h2>
+      <table class="pile">
+        <thead><tr><th scope="col">Composant</th><th scope="col">Rôle</th><th scope="col">Licence</th></tr></thead>
+        <tbody>
+        <tr><th scope="row"><a href="https://ffmpeg.org">FFmpeg</a></th><td>Lire et écrire les vidéos</td><td>LGPL</td></tr>
+        <tr><th scope="row"><a href="https://github.com/ggml-org/whisper.cpp">whisper.cpp</a> et le modèle Whisper « small »</th><td>Écouter les vidéos pour les sous-titres</td><td>MIT</td></tr>
+        <tr><th scope="row">Rune</th><td>Fenêtre et interface</td><td>MIT</td></tr>
+        <tr><th scope="row">Jost, Inter, Bebas Neue, DM Serif Display, Caveat Brush</th><td>Polices</td><td>SIL Open Font License 1.1</td></tr>
+        <tr><th scope="row"><a href="https://lucide.dev">Lucide</a></th><td>Icônes</td><td>ISC, et MIT pour celles venues de Feather</td></tr>
+        <tr><th scope="row">Fichiers Visual C++ de Microsoft</th><td>Nécessaires à l’écoute, sous Windows</td><td>Fichiers redistribuables de Microsoft</td></tr>
+        </tbody>
+      </table>
+      <p>La <a href="https://github.com/Ilyan-Margueritte/Studio/blob/main/LICENCES.md">liste complète, avec chaque bibliothèque Rust</a>, est fournie avec le programme et visible sur GitHub.</p>
+    </section>
+    <section id="code">
+      <h2>Le code de Studio</h2>
+      <p>Le code est visible <a href="https://github.com/Ilyan-Margueritte/Studio">sur GitHub</a>. Le dépôt n’a pas de licence générale : vous pouvez le lire, mais aucune autorisation de réutilisation n’est donnée pour l’instant.</p>
+    </section>
+    <section id="site">
+      <h2>Ce site</h2>
+      <p>Police Jost, Copyright 2020 The Jost Project Authors, sous <a href="polices/OFL-Jost.txt">SIL Open Font License 1.1</a>. Icônes Lucide, licence ISC. Les captures montrent un film d’exemple dessiné pour l’occasion.</p>
+    </section>
+  </div>
+</div>
+</main>
+<footer class="pied">
+  <div class="dedans">
+    <ul>
+      <li><a href="telecharger.html">Télécharger</a></li>
+      <li><a href="mode-d-emploi.html">Mode d’emploi</a></li>
+      <li><a href="questions.html">Questions et limites</a></li>
+      <li><a href="nouveautes.html">Nouveautés</a></li>
+      <li><a href="confidentialite.html">Confidentialité</a></li>
+      <li><a href="licences.html">Licences</a></li>
+      <li><a href="https://github.com/Ilyan-Margueritte/Studio">Code sur GitHub</a></li>
+    </ul>
+    <p class="petit">Site sans cookie ni mesure d’audience. Police Jost, licence SIL OFL. Icônes Lucide, licence ISC.</p>
+  </div>
+</footer>
+</body>
+</html>

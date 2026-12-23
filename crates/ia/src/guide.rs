@@ -47,6 +47,7 @@ mod tests {
     fn les_consignes_parlent_de_toutes_les_actions_et_de_tous_les_effets() {
         let c = consignes();
         assert!(!c.contains("studio-cli") && !c.contains('@'), "l'assistant n'a pas de ligne de commande");
+        assert!(!c.contains("_media\""), "l'assistant ne touche pas aux fichiers");
         for a in PERMISES {
             assert!(c.contains(&format!("\"action\":\"{a}\"")), "{a} n'est pas expliquée");
         }

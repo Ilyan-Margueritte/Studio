@@ -3,7 +3,8 @@
 use rune::RenderTier;
 use serde_json::{Value, json};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
@@ -11,14 +12,17 @@ use sysinfo::{Pid, ProcessesToUpdate, System};
 pub struct Compteurs {
     envoyees: AtomicU64,
     perdues: AtomicU64,
+    /// Lectures en cours.
+    lectures: AtomicU32,
     detail: Mutex<Detail>,
 }
 
 #[derive(Default)]
 struct Detail {
     derniere_vue: u64,
-    /// Instant où chaque image distincte a été dessinée par la fenêtre.
-    dessins: Vec<Instant>,
+    /// Pour chaque lecture, instant où chaque image distincte a été dessinée par la fenêtre.
+    /// Séparées : le temps passé en pause ne compte pas dans la vitesse.
+    dessins: Vec<Vec<Instant>>,
     composition_ms: Vec<f64>,
     retards_ms: Vec<f64>,
     redessins_ms: Vec<f64>,
@@ -46,8 +50,21 @@ impl Compteurs {
     pub fn redessinee(&self, duree: Duration) {
         self.detail.lock().unwrap().redessins_ms.push(duree.as_secs_f64() * 1e3);
     }
-    pub fn sans_son(&self, raison: String) {
-        self.detail.lock().unwrap().son = Some(raison);
+    /// Rend vrai la première fois.
+    pub fn sans_son(&self, raison: String) -> bool {
+        self.detail.lock().unwrap().son.replace(raison).is_none()
+    }
+    pub fn son_ouvert(&self) {
+        self.detail.lock().unwrap().son = None;
+    }
+    pub fn son_en_panne(&self) -> bool {
+        self.detail.lock().unwrap().son.is_some()
+    }
+    /// Une lecture commence. Elle dure tant que la valeur rendue existe.
+    pub fn lecture(&self) -> EnLecture<'_> {
+        self.lectures.fetch_add(1, Relaxed);
+        self.detail.lock().unwrap().dessins.push(vec![]);
+        EnLecture(self)
     }
     pub fn fini(&self) {
         self.detail.lock().unwrap().fini = true;
@@ -59,7 +76,9 @@ impl Compteurs {
         d.mode = mode;
         if n != d.derniere_vue {
             d.derniere_vue = n;
-            d.dessins.push(Instant::now());
+            if let Some(lecture) = d.dessins.last_mut() {
+                lecture.push(Instant::now());
+            }
         }
     }
     pub fn dessin(&self) -> &'static str {
@@ -74,30 +93,40 @@ impl Compteurs {
     pub fn rapport(&self, charge: &Charge, erreur: Option<&str>) -> Value {
         let mode = self.dessin();
         let d = self.detail.lock().unwrap();
-        let duree = match (d.dessins.first(), d.dessins.last()) {
-            (Some(a), Some(b)) => (*b - *a).as_secs_f64(),
-            _ => 0.0,
-        };
-        let ecarts: Vec<f64> =
-            d.dessins.windows(2).map(|p| (p[1] - p[0]).as_secs_f64() * 1e3).collect();
+        let ecarts = ecarts_ms(&d.dessins);
+        let duree = ecarts.iter().sum::<f64>() / 1e3;
         json!({
             "erreur": erreur,
             "dessin": mode,
             "duree_s": duree,
             "images_par_seconde_affichees": if duree > 0.0 { ecarts.len() as f64 / duree } else { 0.0 },
-            "images_affichees": d.dessins.len(),
+            "lectures": d.dessins.iter().filter(|l| l.len() > 1).count(),
+            "images_affichees": d.dessins.iter().map(Vec::len).sum::<usize>(),
             "images_envoyees": self.envoyees.load(Relaxed),
             "images_perdues": self.perdues(),
             "ecart_entre_images_ms": { "p50": centile(&ecarts, 0.5), "p95": centile(&ecarts, 0.95), "max": centile(&ecarts, 1.0) },
             "preparation_ms": { "p50": centile(&d.composition_ms, 0.5), "p95": centile(&d.composition_ms, 0.95) },
             "retard_sur_horloge_ms": { "p50": centile(&d.retards_ms, 0.5), "p95": centile(&d.retards_ms, 0.95) },
-            "redessiner_a_l_arret_ms": { "fois": d.redessins_ms.len(), "p50": centile(&d.redessins_ms, 0.5), "p95": centile(&d.redessins_ms, 0.95) },
+            "redessiner_a_l_arret_ms": { "fois": d.redessins_ms.len(), "p50": centile(&d.redessins_ms, 0.5), "p95": centile(&d.redessins_ms, 0.95), "max": centile(&d.redessins_ms, 1.0) },
             "horloge": d.son.as_ref().map_or("son".into(), |e| format!("PC ({e})")),
             "lecture_terminee": d.fini,
-            "memoire_max_mo": { "studio": charge.app_max, "ffmpeg": charge.ffmpeg_max, "total": charge.total_max },
+            "memoire_max_mo": { "studio": charge.app_max, "ffmpeg": charge.ffmpeg_max, "total": charge.total_max, "au_dernier_releve": charge.total },
             "coeurs_utilises": centile(&charge.coeurs, 0.5),
         })
     }
+}
+
+pub struct EnLecture<'a>(&'a Compteurs);
+
+impl Drop for EnLecture<'_> {
+    fn drop(&mut self) {
+        self.0.lectures.fetch_sub(1, Relaxed);
+    }
+}
+
+/// Temps entre deux images qui se suivent dans une même lecture.
+fn ecarts_ms(lectures: &[Vec<Instant>]) -> Vec<f64> {
+    lectures.iter().flat_map(|l| l.windows(2)).map(|p| (p[1] - p[0]).as_secs_f64() * 1e3).collect()
 }
 
 fn centile(v: &[f64], c: f64) -> Option<f64> {
@@ -106,7 +135,23 @@ fn centile(v: &[f64], c: f64) -> Option<f64> {
     v.get(((v.len().max(1) - 1) as f64 * c).round() as usize).copied()
 }
 
-/// Mémoire et processeur du programme et de ses `ffmpeg`, relevés chaque seconde.
+/// Relève la charge chaque seconde pendant une lecture ou un travail de fond, hors de l'interface.
+pub fn surveiller(compteurs: Arc<Compteurs>, charge: Arc<Mutex<Charge>>, occupes: Arc<AtomicUsize>) {
+    std::thread::spawn(move || {
+        let mut avant = false;
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let joue = compteurs.lectures.load(Relaxed) > 0;
+            if joue || occupes.load(Relaxed) > 0 {
+                // Le processeur se mesure entre deux relevés : le premier compterait la pause d'avant.
+                charge.lock().unwrap().relever(joue && avant);
+            }
+            avant = joue;
+        }
+    });
+}
+
+/// Mémoire et processeur du programme et de ses `ffmpeg`.
 pub struct Charge {
     systeme: Option<System>,
     total: f64,
@@ -123,7 +168,8 @@ impl Default for Charge {
 }
 
 impl Charge {
-    pub fn relever(&mut self) {
+    /// `en_lecture` : compte aussi le processeur.
+    pub fn relever(&mut self, en_lecture: bool) {
         let Some(systeme) = &mut self.systeme else { return };
         systeme.refresh_processes(ProcessesToUpdate::All, true);
         let moi = Pid::from_u32(std::process::id());
@@ -147,7 +193,9 @@ impl Charge {
         self.app_max = self.app_max.max(app);
         self.ffmpeg_max = self.ffmpeg_max.max(ffmpeg);
         self.total_max = self.total_max.max(self.total);
-        self.coeurs.push(cpu);
+        if en_lecture {
+            self.coeurs.push(cpu);
+        }
     }
 
     /// Description du PC, pour le diagnostic.
@@ -165,7 +213,15 @@ impl Charge {
 
 #[cfg(test)]
 mod tests {
-    use super::centile;
+    use super::*;
+
+    #[test]
+    fn la_vitesse_ne_compte_pas_les_pauses() {
+        let t = Instant::now();
+        let a = |ms: u64| t + Duration::from_millis(ms);
+        let e = ecarts_ms(&[vec![a(0), a(33), a(66)], vec![], vec![a(60_000), a(60_033)]]);
+        assert_eq!(e.iter().map(|x| x.round()).collect::<Vec<_>>(), [33.0; 3]);
+    }
 
     #[test]
     fn centiles() {

@@ -3,7 +3,7 @@
 use projet::{Action, Id, Projet};
 use serde_json::{Map, Value};
 
-/// Les seules actions acceptées. Aucune ne lit ni n'écrit sur le disque : `importer` n'y est pas.
+/// Les seules actions acceptées. Aucune ne lit ni n'écrit sur le disque : `importer`, `retrouver_media` et `retirer_media` n'y sont pas.
 /// C'est ici qu'on ajoutera celles des plugins.
 pub const PERMISES: [&str; 21] = [
     "changer_format",
@@ -110,8 +110,8 @@ mod tests {
 
     #[test]
     fn refuse_ce_qui_touche_au_disque_et_ce_qui_est_inconnu() {
-        for a in ["importer", "ajouter_sous_titres", "effacer_le_disque"] {
-            let e = resoudre(&film(), &[json!({"action": a, "chemin": "/etc/passwd", "genre": "video", "duree": 30, "a_du_son": false, "titres": []})]).unwrap_err();
+        for a in ["importer", "retrouver_media", "retirer_media", "ajouter_sous_titres", "effacer_le_disque"] {
+            let e = resoudre(&film(), &[json!({"action": a, "id": 1, "chemin": "/etc/passwd", "genre": "video", "duree": 30, "a_du_son": false, "titres": []})]).unwrap_err();
             assert!(e.contains("pas permise"), "{e}");
         }
         assert!(resoudre(&film(), &[json!("supprimer")]).is_err());

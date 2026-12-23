@@ -1,0 +1,40 @@
+name: Site
+on:
+  push:
+    # Les branches des lots passent le contrôle, sans rien publier.
+    branches: [main, travail, "lot/**"]
+    paths: ["site/**", .github/workflows/site.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  controle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 site/outils/controle.py
+      - run: node site/outils/essai-demo.js
+      # Les outils servent à préparer le site, pas à le lire.
+      - run: rm -r site/outils
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publier:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/travail'
+    needs: controle
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: pages
+        uses: actions/deploy-pages@v5
