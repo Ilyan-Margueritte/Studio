@@ -128,7 +128,7 @@ mod tests {
         let essai = |action| tout(&faire(&p, action));
         assert_eq!(essai(Action::Supprimer { id: a }), (vec![0, 0, 50, 150, 220], 110, 20));
         assert_eq!(essai(Action::Supprimer { id: b }), (vec![50, 100, 100, 150, 220], 110, 100));
-        assert_eq!(essai(Action::Supprimer { id: c }), (vec![50, 100, 150, 110, 220], 170, 120), "plus rien après : fini avec le film");
+        assert_eq!(essai(Action::Supprimer { id: c }), (vec![50, 100, 150, 150, 220], 170, 120), "plus rien après : fini avec le film");
         assert_eq!(essai(Action::Rogner { id: a, depuis: 20, duree: 80 }), (vec![30, 80, 130, 230, 300], 190, 100));
         assert_eq!(essai(Action::Rogner { id: a, depuis: 0, duree: 40 }), (vec![40, 40, 90, 190, 260], 150, 60));
         assert_eq!(essai(Action::DeplacerClip { id: a, rang: 2 }), (vec![250, 0, 50, 150, 320], 110, 20));

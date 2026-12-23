@@ -406,8 +406,15 @@ impl Projet {
                 if debut > TEMPS_MAX {
                     return Err(TROP_LOIN);
                 }
+                // Dans les images, un titre finit avec elles : sinon il ajoute du noir.
+                let fin = self.calques_poses().map(|c| c.debut + c.duree).fold(self.fin_des_clips(), Images::max);
+                let (mut debut, mut duree) = (debut, DUREE_FIXE);
+                if debut < fin {
+                    duree = duree.min(fin - debut).max(IMAGES_PAR_SECONDE.min(fin));
+                    debut = debut.min(fin - duree);
+                }
                 let id = self.id();
-                self.titres.push(titre_neuf(id, debut, DUREE_FIXE, texte, style));
+                self.titres.push(titre_neuf(id, debut, duree, texte, style));
                 return Ok(Some(id));
             }
             Action::AjouterSousTitres { titres } => {
@@ -728,9 +735,16 @@ mod tests {
         assert_eq!(p.duree(), 60, "la musique n'allonge pas le film");
         p.appliquer(Action::Volume { id: son, volume: 0.5 }).unwrap();
         p.appliquer(Action::AjouterTitre { debut: 30, texte: "Fin".into(), style: StyleTitre::Grand }).unwrap();
-        assert_eq!(p.duree(), 120);
+        assert_eq!(p.duree(), 60, "un titre posé dans les images finit avec elles");
         assert_eq!(p.titres_a(29).count(), 0);
         assert_eq!(p.titres_a(30).count(), 1);
+        // Posé à la dernière image, il recule pour durer une seconde. Après la fin, c'est voulu.
+        let titre = |p: &mut Projet, debut| {
+            p.appliquer(Action::AjouterTitre { debut, texte: "a".into(), style: StyleTitre::Simple }).unwrap();
+            p.titres.last().map(|t| (t.debut, t.duree)).unwrap()
+        };
+        assert_eq!(titre(&mut p, 59), (30, 30));
+        assert_eq!((titre(&mut p, 60), p.duree()), ((60, 90), 150));
         assert!(p.clip_a(60).is_none());
     }
 
