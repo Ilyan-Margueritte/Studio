@@ -266,7 +266,10 @@ fn courte(tous: &[Modele]) -> Vec<&Modele> {
     let mut phrases: Vec<&str> = vec![];
     tous.iter().for_each(|m| if !phrases.contains(&m.phrase) { phrases.push(m.phrase) });
     let par_phrase = if phrases.len() == 1 { 8 } else { 2 };
-    phrases.into_iter().flat_map(|p| tous.iter().filter(move |m| m.phrase == p).take(par_phrase)).collect()
+    if phrases.len() > 1 {
+        phrases.retain(|p| !p.starts_with("Très cher") && !p.starts_with("Son prix"));
+    }
+    phrases.into_iter().flat_map(|p| tous.iter().filter(move |m| m.phrase == p).take(par_phrase)).take(8).collect()
 }
 
 /// Un clic choisit et ferme. Chaque modèle dit à quoi il est bon.

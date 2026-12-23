@@ -12,7 +12,7 @@ use crate::timeline::nom_scene;
 use crate::vue::{ecran, grand_titre, reglages, rgb};
 use ia::Outil;
 use projet::{Action, Format, Genre, Id, Images, Piste, Projet};
-use rune::{Color, Cx, El, Icon, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
+use rune::{Color, Cx, El, Icon, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, spacer};
 
 /// Un clic part tout de suite : la scène toute prête montrée, le nom, et une demande bien écrite.
 const DEPARTS: [(&str, &str, &str); 6] = [
@@ -87,6 +87,8 @@ fn depart(s: &Etat, large: f32, haut: f32) -> El {
         .child(row().gap(8.0)
             .child(format(Format::Paysage, "16:9", "Format large, pour YouTube"))
             .child(format(Format::Portrait, "9:16", "Format vertical, pour téléphone"))
+            .child(bouton("ia/depart/importer", Some(&ic::FILM), "Importer").aide("Ajouter vos vidéos et vos photos")
+                .el(th, |s: &mut Etat, tx: &mut Tx| s.demander_fichiers(Piste::Video, tx)))
             .child(bouton("ia/depart/plugin", Some(&ic::PLUS), "Créer un plugin").aide("Un nouvel outil pour Studio, fait pour vous")
                 .el(th, |s: &mut Etat| _ = s.demander_a_l_ia(PLUGIN.into())))))
 }

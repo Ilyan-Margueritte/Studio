@@ -73,7 +73,7 @@ impl Etat {
             let (s, e) = (Sujet::Prete(i), empreinte(&seul.contenu(id), p.format));
             (!a_jour(s, e)).then(|| (s, e, seul.scene_seule(id), id))
         });
-        let suivante = if self.fenetre == Some(Fenetre::Pretes) || self.page == Page::Ia && p.duree() == 0 { pretes() } else if self.page != Page::Motion { scenes() } else { None };
+        let suivante = if self.fenetre == Some(Fenetre::Pretes) || self.page == Page::Ia && p.duree() == 0 { pretes().or_else(scenes) } else if self.page != Page::Motion { scenes() } else { None };
         let Some((sujet, e, seul, id)) = suivante else { return };
         t.a_part(move || {
             let ((debut, duree), (l, h)) = (seul.bornes(id), seul.format.taille_apercu());

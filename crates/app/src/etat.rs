@@ -349,6 +349,8 @@ impl Etat {
             t.surveiller(None);
         }
         self.sons.arreter();
+        // Une réponse arrivée après réécrirait un film fermé, ou jeté.
+        self.ia.abandonner();
         (self.accueil, self.fenetre, self.choix) = (true, None, None);
         self.lister_les_films();
     }

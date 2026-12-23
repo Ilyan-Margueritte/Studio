@@ -187,15 +187,21 @@ impl Ia {
         self.travaux().for_each(|t| t.arret.arreter());
     }
 
-    /// Un autre film s'ouvre : on reprend sa dernière discussion.
-    pub fn oublier(&mut self, film: &str) {
+    /// Le film se ferme : aucune réponse ne doit plus le changer.
+    pub fn abandonner(&mut self) {
         if let Some((_, t)) = self.attente.take() {
             t.arreter();
         }
         self.numero += 1;
+        self.a_envoyer = None;
+    }
+
+    /// Un autre film s'ouvre : on reprend sa dernière discussion.
+    pub fn oublier(&mut self, film: &str) {
+        self.abandonner();
         self.discussions = discussions::lire(film);
         (self.ouverte, self.fil) = self.discussions.last().map_or_else(Default::default, |d| (Some(d.quand), d.fil.clone()));
-        (self.proposition, self.erreur, self.a_envoyer) = (None, None, None);
+        (self.proposition, self.erreur) = (None, None);
         (self.deconnecte, self.changer_de_modele, self.voir_discussions) = (false, false, false);
         self.champ = TextEdit::default();
     }
@@ -327,6 +333,14 @@ impl Etat {
         if self.ia.champ.text.is_empty() {
             self.ia.champ = TextEdit::new(demande);
         }
+        self.remettre_la_proposition();
+    }
+
+    /// La demande suivante n'a rien donné : la proposition d'avant, jamais refusée, revient.
+    fn remettre_la_proposition(&mut self) {
+        let Some(e) = self.ia.fil.last().filter(|e| e.suite.is_empty() && !e.actions.is_empty()) else { return };
+        let demandes = e.actions.clone();
+        self.montrer_les_changements(demandes);
     }
 
     pub fn ia_recue(&mut self, n: Nouvelle) {
@@ -384,6 +398,7 @@ impl Etat {
                         if self.ia.champ.text.is_empty() {
                             self.ia.champ = TextEdit::new(demande);
                         }
+                        self.remettre_la_proposition();
                     }
                 }
             }
@@ -406,24 +421,30 @@ impl Etat {
             return;
         }
         // Le film a pu changer pendant que l'assistant réfléchissait.
-        let Ok((actions, apres)) = ia::resoudre(self.projet(), &r.actions) else {
+        if !self.montrer_les_changements(r.actions) {
             self.ia.erreur = Some("Le film a changé pendant la réponse : elle ne va plus. Redemandez.".into());
-            return;
-        };
+        }
+    }
+
+    /// Prépare la proposition et la montre. Faux si ces changements ne vont plus au film.
+    fn montrer_les_changements(&mut self, demandes: Vec<Value>) -> bool {
+        let Ok((actions, apres)) = ia::resoudre(self.projet(), &demandes) else { return false };
         let ou = ia::moment(self.projet(), &apres);
         let phrases = ia::resume(self.projet(), &apres, &actions);
-        self.ia.proposition = Some(Proposition { demandes: r.actions, actions, apres, phrases, montree: true });
+        self.ia.proposition = Some(Proposition { demandes, actions, apres, phrases, montree: true });
         if self.page == Page::Ia {
             self.choisir(None);
             self.preparer_vignettes();
         } else {
-            return self.dire("Le Studio IA a une proposition. Ouvrez la page IA pour la voir.");
+            self.dire("Le Studio IA a une proposition. Ouvrez la page IA pour la voir.");
+            return true;
         }
         if self.joue {
             self.jouer(true);
         } else {
             self.aller(ou);
         }
+        true
     }
 
     /// Le film vient de changer autrement : la proposition se refait par-dessus, ou s'en va.
@@ -584,6 +605,32 @@ mod tests {
         assert!(s.ia.attente.is_some() && s.ia.proposition.is_none());
         s.arreter_ia();
         assert!(s.ia.attente.is_none() && s.ia.champ.text == "x", "la demande revient dans le champ");
+    }
+
+    #[test]
+    fn une_autre_version_qui_echoue_rend_la_premiere() {
+        let mut s = etat();
+        s.proposer("un titre".into(), reponse());
+        s.ranger_proposition();
+        s.ia.attente = Some(("autre".into(), Travail::nouveau()));
+        s.ia_recue(Nouvelle::Reponse(s.ia.numero, Err(Erreur::Limite)));
+        assert!(s.ia.changer_de_modele && s.vu().titres.len() == 1 && s.ia.fil.len() == 1);
+        s.refuser();
+        s.ia.attente = Some(("autre".into(), Travail::nouveau()));
+        s.arreter_ia();
+        assert!(s.ia.proposition.is_none(), "refusée : elle ne revient pas");
+    }
+
+    #[test]
+    fn une_reponse_ne_reecrit_pas_un_film_ferme() {
+        let mut s = etat();
+        s.nouveau_film(Format::Paysage, Page::Ia);
+        let film = s.nom.clone();
+        s.ia.attente = Some(("un titre".into(), Travail::nouveau()));
+        let numero = s.ia.numero;
+        s.aller_a_l_accueil();
+        s.ia_recue(Nouvelle::Reponse(numero, Ok(reponse())));
+        assert!(s.ia.fil.is_empty() && !s.a_enregistrer && !partage::versions::discussions(&film).exists());
     }
 
     #[test]

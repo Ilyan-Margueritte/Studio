@@ -1,14 +1,15 @@
 //! Relit un plugin et appelle tout ce qu'il annonce, sur des copies. Rien n'est installé ni enregistré.
 
 use crate::{Composant, Demande, Panne, Plugin, Reponse, Valeurs, executer};
-use projet::{Action, Format, Forme, Id, Projet, StyleTitre};
+use projet::{Action, Format, Forme, Genre, Id, Projet, StyleTitre};
 use std::time::{Duration, Instant};
 
-/// Un film d'essai où il y a de quoi travailler : une scène, deux calques et un titre.
+/// Un film d'essai où il y a de quoi travailler : une vidéo, un son, une scène, deux calques et un titre.
 fn film_garni() -> Projet {
     let mut p = Projet::nouveau(Format::Paysage);
     let ajout = |forme| Action::AjouterCalque { debut: 0, forme, scene: None, media: None };
-    for a in [ajout(Forme::Rond), ajout(Forme::Texte), Action::AjouterTitre { debut: 0, texte: "Bonjour".into(), style: StyleTitre::Simple }] {
+    let importer = |chemin: &str, genre| Action::Importer { chemin: chemin.into(), genre, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None };
+    for a in [importer("a.mp4", Genre::Video), importer("a.mp3", Genre::Son), ajout(Forme::Rond), ajout(Forme::Texte), Action::AjouterTitre { debut: 0, texte: "Bonjour".into(), style: StyleTitre::Simple }] {
         p.appliquer(a).expect("un film neuf accepte tout cela");
     }
     p
@@ -52,18 +53,22 @@ pub fn essayer(p: &Plugin, film: &Projet, choisi: Option<Id>, mut voir: impl FnM
 }
 
 /// Tout ce que Studio vérifie avant de proposer un plugin écrit par l'assistant : sur le film ouvert, puis sur un
-/// film garni avec un calque choisi. Sans cela, un script cassé pourrait se cacher derrière « choisissez un calque ».
+/// film garni, avec un élément choisi de chaque sorte. Sans cela, un script cassé pourrait se cacher derrière « choisissez un calque ».
 pub fn verifier(octets: &[u8], film: &Projet) -> Result<Plugin, String> {
     let p = Plugin::lire(octets)?;
     if p.peut().is_empty() {
         return Err("Ce plugin ne fait rien : il lui faut des scènes, des couleurs, un bouton ou un panneau.".into());
     }
-    essayer(&p, film, None, |_, _, _| ())?;
-    let garni = film_garni();
     let mut fait = !p.agit();
-    essayer(&p, &garni, garni.calques.first().map(|c| c.id), |_, r, _| fait |= !r.actions.is_empty())?;
+    essayer(&p, film, None, |_, r, _| fait |= !r.actions.is_empty())?;
+    let g = film_garni();
+    // Un élément de chaque sorte : un plugin peut n'agir que sur l'une d'elles.
+    let choix = [g.calques.first().map(|c| c.id), g.clips.first().map(|c| c.id), g.titres.first().map(|t| t.id), g.musiques.first().map(|m| m.id), g.scenes.first().map(|s| s.id)];
+    for choisi in choix {
+        essayer(&p, &g, choisi, |_, r, _| fait |= !r.actions.is_empty())?;
+    }
     if !fait {
-        return Err("Aucun bouton n'a rien changé, même avec une scène, des calques, un titre et un calque choisi.".into());
+        return Err("Aucun bouton n'a rien changé, même avec un clip, un son, un titre ou un calque choisi.".into());
     }
     Ok(p)
 }
@@ -87,6 +92,9 @@ mod tests {
         assert_eq!(avec(r#"fn clic(id, film, valeurs) { [#{ action: "ajouter_scene", debut: 0 }] }"#), Ok(()));
         // Caché tant qu'aucun calque n'est choisi.
         assert!(avec(r#"fn clic(id, film, valeurs) { if film.choisi == () { return #{ dire: "Choisissez un calque." }; } absent() }"#).unwrap_err().contains("absent"));
+        let clip = |suite: &str| avec(&format!(r#"fn clic(id, film, valeurs) {{ for c in film.clips {{ if c.id == film.choisi {{ {suite} }} }} #{{ dire: "Choisissez un clip." }} }}"#));
+        assert_eq!(clip(r#"return [#{ action: "regler_clip", id: c.id, zoom: 1.5, lumiere: 1.0 }];"#), Ok(()));
+        assert!(clip("return absent();").unwrap_err().contains("absent"));
         assert!(avec(r#"fn clic(id, film, valeurs) { #{ dire: "Rien." } }"#).unwrap_err().contains("rien changé"));
         assert!(avec(r#"fn clic(id, film, valeurs) { [#{ action: "importer", chemin: "/etc/passwd" }] }"#).unwrap_err().contains("permise"));
         assert!(verifier(crate::fichier::tests::simple().to_string().as_bytes(), &film).unwrap_err().contains("ne fait rien"));
