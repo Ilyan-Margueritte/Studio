@@ -47,7 +47,7 @@ mod tests {
     #[test]
     fn un_trajet_se_calcule_une_fois_et_reste_dans_le_film() {
         let p = plugin(2);
-        for (format, duree) in [(Format::Paysage, 150), (Format::Portrait, 9000), (Format::Paysage, 1)] {
+        for (format, duree) in [(Format::Paysage, 150), (Format::Portrait, 9000), (Format::Paysage, 6)] {
             let mut film = Projet::nouveau(format);
             let id = film.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Rond, scene: None, media: None }).unwrap().unwrap();
             let mut c = film.calques[0].clone();

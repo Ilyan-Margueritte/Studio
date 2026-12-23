@@ -233,8 +233,8 @@ pub fn galerie(s: &Etat) -> El {
             .child(mot(&x.nom, 15.0, 600.0, th.encre).max_w(L).truncate());
         grille = grille.child(appuyable(e, &format!("prete/{i}"), &format!("Ajouter la scène {}", x.nom), true, th, move |s: &mut Etat| s.prendre_prete(&prete)));
     }
-    // Avec des plugins, la liste s'allonge : elle défile.
-    let grille = if toutes(s).len() > 9 { col().key("pretes/liste").w_full().h(380.0).scroll(rune::ScrollSpec::default()).child(grille) } else { grille };
+    // Elle défile : « Fermer » reste visible dans une petite fenêtre, et avec les scènes des plugins.
+    let grille = col().key("pretes/liste").w_full().h(340.0).scroll(rune::ScrollSpec::default()).child(grille);
     col().w_full().gap(14.0)
         .child(mot("Choisissez une scène : elle s'ajoute à Médias. Les textes, les couleurs et les animations se changent ensuite dans Motion.", 16.0, 500.0, th.encre).wrap())
         .child(grille)

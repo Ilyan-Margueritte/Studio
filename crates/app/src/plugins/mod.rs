@@ -214,7 +214,8 @@ impl Etat {
         self.plugins.magasin.finir();
         self.plugins.en_cours = false;
         // Coupé ou retiré pendant qu'il travaillait : sa réponse ne compte plus.
-        if let Some(nom) = self.plugins.magasin.actifs().find(|p| p.id == id).map(|p| p.nom.clone()) {
+        let nom = self.plugins.magasin.actifs().find(|p| p.id == id).map(|p| p.nom.clone());
+        if let Some(nom) = nom {
             match r {
                 Err(Panne::Film) => {
                     if d != Demande::Panneau {

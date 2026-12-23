@@ -166,6 +166,10 @@ pub struct Calque {
     /// Épaisseur d'un trait, d'un anneau ou d'un cadre, en part de sa hauteur. 0 : celle de sa forme.
     #[serde(default)]
     pub epaisseur: f64,
+    /// Longueur d'une ligne de texte avant de passer à la suivante, en part de la largeur de l'image.
+    /// 0, comme dans les anciens films : les lignes se coupent comme si le texte avait sa taille d'origine.
+    #[serde(default)]
+    pub colonne: f64,
 }
 
 impl Calque {
@@ -344,6 +348,9 @@ impl Calque {
         crate::passages::verifier([self.entree, self.sortie])?;
         if self.continu.is_some_and(|e| !Effet::SANS_FIN.contains(&e)) {
             return Err(MAUVAIS_MOMENT);
+        }
+        if self.colonne != 0.0 && !(0.1..=2.0).contains(&self.colonne) {
+            return Err(Refus("Cette longueur de ligne est trop grande ou trop petite."));
         }
         if !(0.0..=0.5).contains(&self.epaisseur) {
             return Err(Refus("Cette épaisseur est trop grande ou trop petite."));

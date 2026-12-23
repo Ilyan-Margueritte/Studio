@@ -38,6 +38,8 @@ struct MiseEnPage {
     texte: String,
     police: String,
     taille: f32,
+    /// Longueur maximale d'une ligne, en points.
+    ligne: f32,
     blocs: Layout<()>,
     /// Pour chaque lettre, dans l'ordre du dessin, le rang de son mot.
     mots: Vec<usize>,
@@ -135,9 +137,9 @@ impl Moteur {
         );
     }
 
-    fn mise(&mut self, texte: &str, police: &str, taille: f32) -> usize {
+    fn mise(&mut self, texte: &str, police: &str, taille: f32, ligne: f32) -> usize {
         let deja = (self.cache.iter())
-            .position(|m| m.texte == texte && m.police == police && m.taille == taille);
+            .position(|m| m.texte == texte && m.police == police && m.taille == taille && m.ligne == ligne);
         if let Some(i) = deja {
             return i;
         }
@@ -150,7 +152,7 @@ impl Moteur {
         }
         let mut blocs = b.build(texte);
         blocs.set_alignment(Alignment::Center, AlignmentOptions::default());
-        blocs.break_all_lines(Some(f32::from(self.largeur) * LARGEUR_LIGNE));
+        blocs.break_all_lines(Some(ligne));
         if self.cache.len() == MISES_GARDEES {
             self.cache.remove(0);
         }
@@ -161,7 +163,7 @@ impl Moteur {
         };
         let morceaux = blocs.lines().flat_map(|l| l.runs().flat_map(|r| r.visual_clusters()));
         let mots = morceaux.flat_map(|c| std::iter::repeat_n(mot(c.text_range().start), c.glyphs().count())).collect();
-        self.cache.push(MiseEnPage { texte: texte.into(), police: police.into(), taille, blocs, mots });
+        self.cache.push(MiseEnPage { texte: texte.into(), police: police.into(), taille, ligne, blocs, mots });
         self.cache.len() - 1
     }
 
@@ -173,7 +175,7 @@ impl Moteur {
         let taille = t.taille * f32::from(self.largeur.min(self.hauteur));
         let passages = t.passages();
         let compte = passages.compte(n);
-        let i = self.mise(compte.as_deref().unwrap_or(&t.texte), &t.police, taille);
+        let i = self.mise(compte.as_deref().unwrap_or(&t.texte), &t.police, taille, l as f32 * LARGEUR_LIGNE);
         let blocs = &self.cache[i].blocs;
         let duree = f64::from(t.duree) / f64::from(IMAGES_PAR_SECONDE);
         let centre = (l * f64::from(t.position.0), h * f64::from(t.position.1));
@@ -291,13 +293,20 @@ impl Moteur {
         }
     }
 
+    /// Longueur d'une ligne d'un calque de texte, à la taille de mise en page.
+    /// Elle suit la taille de base, pas ses losanges : grandir ne recoupe pas les lignes.
+    fn ligne(&self, c: &Calque) -> f32 {
+        let plus = if c.colonne > 0.0 { c.colonne * TEXTE_BASE / c.taille.base.max(0.01) } else { f64::from(LARGEUR_LIGNE) };
+        f32::from(self.largeur) * plus as f32
+    }
+
     /// Largeur et hauteur d'un calque de taille 1, sans étirement.
     fn boite(&mut self, projet: &Projet, c: &Calque) -> (f64, f64) {
         let (l, h) = (f64::from(self.largeur), f64::from(self.hauteur));
         let cote = l.min(h);
         match c.forme {
             Forme::Texte => {
-                let i = self.mise(&c.texte, &c.police, (cote * TEXTE_BASE) as f32);
+                let i = self.mise(&c.texte, &c.police, (cote * TEXTE_BASE) as f32, self.ligne(c));
                 let blocs = &self.cache[i].blocs;
                 (f64::from(blocs.width()) / TEXTE_BASE, f64::from(blocs.height()) / TEXTE_BASE)
             }
@@ -399,10 +408,11 @@ impl Moteur {
         if c.forme == Forme::Texte {
             // Mis en page une seule fois, puis agrandi : changer la taille ne recoupe pas les lignes.
             let base = f64::from(self.largeur.min(self.hauteur)) * TEXTE_BASE;
+            let ligne = self.ligne(c);
             let passages = c.passages();
             let compte = passages.compte(t);
-            let i = self.mise(compte.as_deref().unwrap_or(&c.texte), &c.police, base as f32);
-            let (ox, oy) = (f64::from(self.largeur) * f64::from(LARGEUR_LIGNE) / 2.0, f64::from(self.cache[i].blocs.height()) / 2.0);
+            let i = self.mise(compte.as_deref().unwrap_or(&c.texte), &c.police, base as f32, ligne);
+            let (ox, oy) = (f64::from(ligne) / 2.0, f64::from(self.cache[i].blocs.height()) / 2.0);
             let place = place * Affine::scale(1.0 / TEXTE_BASE) * Affine::translate((-ox, -oy));
             let (lettres, mots) = (self.cache[i].mots.len(), c.texte.split_whitespace().count());
             let curseur = passages.curseur(t, lettres).map(|n| (n, place, couleur(teinte, opacite)));
@@ -478,6 +488,22 @@ mod tests {
     }
     fn blancs(i: &[u8]) -> usize {
         i.chunks_exact(4).filter(|p| p[0] > 240 && p[1] > 240 && p[2] > 240).count()
+    }
+
+    #[test]
+    fn un_petit_texte_tient_sur_une_ligne_et_les_anciens_ne_bougent_pas() {
+        let mut p = Projet::nouveau(Format::Portrait);
+        p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Texte, scene: None, media: None }).unwrap();
+        let mut m = Moteur::nouveau(H as u16, L as u16);
+        let mut c = p.calques[0].clone();
+        (c.texte, c.taille.base) = ("Une histoire vraie".into(), 0.07);
+        let ancien = m.boite(&p, &c).1;
+        c.colonne = 0.9;
+        let neuf = m.boite(&p, &c).1;
+        assert!(neuf < ancien * 0.7, "{neuf} {ancien}");
+        // À la taille d'origine, les deux règles se valent.
+        c.taille.base = TEXTE_BASE;
+        assert_eq!(m.boite(&p, &c).1, ancien);
     }
 
     #[test]

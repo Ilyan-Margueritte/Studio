@@ -25,6 +25,9 @@ impl Calque {
         let Value::Object(court) = court else { return Err("un calque est un objet JSON".into()) };
         let forme = serde_json::from_value(court.get("forme").cloned().unwrap_or_default()).map_err(|e| format!("forme : {e}"))?;
         let mut complet = serde_json::to_value(Self::nouveau(0, 0, 0, forme, None)).map_err(|e| e.to_string())?;
+        if forme == Forme::Texte {
+            complet["colonne"] = 0.9.into();
+        }
         completer(&mut complet, court)?;
         let c: Self = serde_json::from_value(complet).map_err(|e| e.to_string())?;
         c.verifier().map_err(|e| e.to_string())?;

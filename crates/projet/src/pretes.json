@@ -13,10 +13,10 @@
     {"forme": "texte", "texte": "Un nouveau départ", "debut": 34, "duree": 86, "couleur": [23, 24, 28], "taille": 0.065, "y": 0.88, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
   ]},
   {"nom": "Nom et rôle", "ancre": 0.82, "calques": [
-    {"forme": "carre", "nom": "Bande", "debut": 0, "duree": 135, "couleur": [23, 24, 28], "taille": 0.2, "largeur": 4.5, "y": 0.82, "entree": {"effet": "devoile", "duree": 16}, "sortie": {"effet": "devoile", "duree": 10}},
-    {"forme": "carre", "nom": "Repère", "debut": 0, "duree": 135, "couleur": [242, 84, 45], "taille": 0.2, "largeur": 0.12, "x": 0.2403, "y": 0.82, "entree": {"effet": "etire", "duree": 12}, "sortie": {"effet": "fondu", "duree": 6}},
-    {"forme": "texte", "texte": "Votre nom", "debut": 10, "duree": 121, "couleur": [255, 255, 255], "taille": 0.085, "y": 0.79, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 6}},
-    {"forme": "texte", "texte": "Ce que vous faites", "debut": 16, "duree": 115, "couleur": [249, 200, 14], "taille": 0.05, "y": 0.87, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 6}}
+    {"forme": "carre", "nom": "Bande", "debut": 0, "duree": 135, "couleur": [23, 24, 28], "taille": 0.22, "largeur": 4.1, "y": 0.82, "entree": {"effet": "devoile", "duree": 16}, "sortie": {"effet": "devoile", "duree": 10}},
+    {"forme": "carre", "nom": "Repère", "debut": 0, "duree": 135, "couleur": [242, 84, 45], "taille": 0.22, "largeur": 0.12, "x": 0.2389, "y": 0.82, "entree": {"effet": "etire", "duree": 12}, "sortie": {"effet": "fondu", "duree": 6}},
+    {"forme": "texte", "texte": "Votre nom", "debut": 10, "duree": 121, "couleur": [255, 255, 255], "taille": 0.1, "y": 0.785, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 6}},
+    {"forme": "texte", "texte": "Ce que vous faites", "debut": 16, "duree": 115, "couleur": [249, 200, 14], "taille": 0.06, "y": 0.872, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 6}}
   ]},
   {"nom": "Compte à rebours", "calques": [
     {"forme": "fond", "debut": 0, "duree": 36, "couleur": [30, 80, 216]},

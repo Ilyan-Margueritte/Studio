@@ -36,6 +36,7 @@ Sans `duree`, chaque effet prend celle qui lui va. Une sortie est entièrement f
 `animer_calque` marche aussi sur un titre du montage, avec son numéro, pour `entree` et `sortie`.
 Sur un rond ou un anneau, tout ce qui tourne ne se voit pas. Sur un `fond`, reste aux effets sobres : `fondu`, `devoile`, un glissement, `zoom_lent`.
 Dans un calque, `"epaisseur":0.1` règle le bord d'un `trait`, d'un `anneau` ou d'un `cadre`, de 0.01 à 0.5 de sa hauteur. La `taille` d'un `trait` est sa longueur.
+Dans un texte, `"colonne":0.9` est la longueur d'une ligne, en part de la largeur de l'image, avant de passer à la suivante. `creer_scene` la met déjà ; ajoute-la avec `modifier_calque` à un petit texte coupé trop tôt.
 
 Pour un trajet à toi, pose des losanges dans `cles` : `"y":{"base":0.6,"cles":[{"t":0,"valeur":0.8,"courbe":[0.16,1.0,0.3,1.0]},{"t":18,"valeur":0.6,"courbe":[0.65,0.0,0.35,1.0]}]}`. `t` compte depuis le début du calque, et `courbe` mène de ce losange au suivant.
 
