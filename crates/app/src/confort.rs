@@ -117,7 +117,11 @@ pub fn arrivee(y: f32) -> Transition {
 
 /// Ce qui se déplie sous un bouton descend en apparaissant. Refermé, il part d'un coup : ce qui
 /// remonte ne passe pas à travers.
-pub fn deplie(e: El, cle: &str) -> El {
+pub fn deplie(th: &Theme, e: El, cle: &str) -> El {
+    // Mouvements réduits : Rune garderait le délai, on n'anime donc rien du tout.
+    if th.calme.get() {
+        return d_un_coup(e, cle.to_owned());
+    }
     // Ce qui était dessous lui laisse d'abord la place : sinon les deux se liraient l'un sur l'autre.
     e.key(cle.to_owned()).transition(Transition::asymmetric(arrivee(-8.0), Transition::none())).motion(POSE).enter_delay(0.12)
 }

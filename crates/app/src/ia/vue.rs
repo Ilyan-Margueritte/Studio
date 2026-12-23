@@ -59,7 +59,7 @@ pub fn discussion(s: &Etat) -> El {
     }
     let c = c.child(tete);
     if i.voir_discussions {
-        return c.child(deplie(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(anciennes(s)), "ia/anciennes"));
+        return c.child(deplie(th, col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(anciennes(s)), "ia/anciennes"));
     }
     // Les exemples se lisent depuis le haut, une discussion depuis la fin.
     let commencee = !i.fil.is_empty() || i.attente.is_some() || i.a_envoyer.is_some();

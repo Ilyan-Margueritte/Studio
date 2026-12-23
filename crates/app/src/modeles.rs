@@ -35,7 +35,7 @@ fn actions(m: &Modele) -> Vec<Action> {
 }
 
 impl Etat {
-    /// Un film neuf à partir d'un modèle, ouvert sur son premier texte.
+    /// Un film neuf à partir d'un modèle, ouvert sur le grand texte de sa première scène.
     pub fn partir_du_modele(&mut self, m: &Modele) {
         self.nouveau_film(m.format, Page::Montage);
         // Le film d'avant n'a pas pu être enregistré : on est resté sur l'accueil.
@@ -44,7 +44,10 @@ impl Etat {
         }
         self.agir_tous(actions(m));
         let p = self.projet();
-        let Some((texte, scene, milieu)) = p.calques.iter().find(|c| c.forme == Forme::Texte).map(|c| (c.id, c.scene, c.debut + c.duree / 2)) else { return };
+        // Celui qu'on veut changer d'abord : le titre, le bonjour, l'âge.
+        let premiere = p.calques.first().map(|c| c.scene);
+        let grand = p.calques.iter().filter(|c| Some(c.scene) == premiere && c.forme == Forme::Texte).max_by(|a, b| a.taille.base.total_cmp(&b.taille.base));
+        let Some((texte, scene, milieu)) = grand.map(|c| (c.id, c.scene, c.debut + c.duree / 2)) else { return };
         self.ouvrir_scene(scene);
         self.choisir(Some(texte));
         self.voir_tout();
@@ -61,7 +64,7 @@ mod tests {
     #[test]
     fn chaque_modele_donne_un_film_ouvert_sur_un_texte() {
         crate::etat::tests::dossier_d_essai();
-        for (m, scenes) in MODELES.iter().zip([1, 3, 1]) {
+        for (m, (scenes, texte)) in MODELES.iter().zip([(1, "MON FILM"), (3, "Bonjour"), (1, "10 ans")]) {
             let mut s = Etat::nouveau(Arc::default());
             s.accueil = true;
             s.partir_du_modele(m);
@@ -71,7 +74,7 @@ mod tests {
             bornes.sort_unstable();
             assert!(bornes.windows(2).all(|w| w[0].0 + w[0].1 <= w[1].0), "{} : les scènes se suivent", m.nom);
             let choisi = p.calques.iter().find(|c| Some(c.id) == s.choix).expect("un calque est choisi");
-            assert!(choisi.forme == Forme::Texte && s.page == Page::Motion, "{}", m.nom);
+            assert!(choisi.texte == texte && s.page == Page::Motion, "{}", m.nom);
         }
     }
 }

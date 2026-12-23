@@ -357,6 +357,12 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         }
         crate::scenes::dessiner_pour_la_demo(s);
     }),
+    ("modele", |s| {
+        s.partir_du_modele(&crate::modeles::MODELES[1]);
+        // Une capture n'enregistre rien.
+        s.a_enregistrer = false;
+        peindre(s);
+    }),
     ("accueil-vide", |s| {
         s.accueil = true;
         crate::scenes::dessiner_pour_la_demo(s);

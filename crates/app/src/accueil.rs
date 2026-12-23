@@ -154,7 +154,7 @@ fn nouveautes(s: &Etat) -> El {
     colonne(s, "Nouveautés")
         .child(ligne("Des modèles prêts à remplir, juste au-dessus."))
         .child(ligne("La page IA : demandez, regardez, puis gardez ou refusez."))
-        .child(ligne("Les sons en ligne s'écoutent sans attendre."))
+        .child(ligne("Les sons en ligne se préparent d'avance."))
 }
 
 /// Les plugins pas encore installés. « Voir » dit ce qu'il fait ; rien ne s'installe sans accord.

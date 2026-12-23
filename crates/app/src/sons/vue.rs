@@ -95,7 +95,7 @@ fn fabriques(s: &Etat, mut c: El) -> El {
             groupe = groupe.child(ligne(s, Source::Calcul(b, r), b.cle, b.nom, None, lire(forme.map_or(&[], Vec::as_slice))));
             if choisi {
                 let ouvert = col().w_full().gap(6.0).child(petit(th, b.pour)).child(ajouter(s, Source::Calcul(b, r))).child(regler(s, r));
-                groupe = groupe.child(deplie(ouvert, &format!("bruit/ouvert/{}", b.cle)));
+                groupe = groupe.child(deplie(th, ouvert, &format!("bruit/ouvert/{}", b.cle)));
             }
         }
         c = c.child(groupe);
@@ -120,7 +120,7 @@ fn regler(s: &Etat, r: Reglages) -> El {
             s.regler_bruitage(r, fini);
         })
     };
-    c.child(deplie(col().w_full().gap(8.0)
+    c.child(deplie(th, col().w_full().gap(8.0)
         .child(curseur("bruit/hauteur", "Hauteur", r.hauteur, Reglages::HAUTEURS, |r, v| r.hauteur = v))
         .child(curseur("bruit/duree", "Durée", r.duree, Reglages::DUREES, |r, v| r.duree = v))
         .child(curseur("bruit/force", "Force", r.force, Reglages::FORCES, |r, v| r.force = v)), "bruit/reglages"))
@@ -137,10 +137,10 @@ fn a_telecharger(s: &Etat, c: El) -> El {
     // Repliées : les sons trouvés restent à l'écran sans défiler.
     let categories = bouton("ligne/categories", Some(if s.sons.categories { &ic::BAS } else { &ic::DROITE }), &format!("Catégorie : {}", s.sons.usage.unwrap_or("toutes")))
         .el(th, |s: &mut Etat| s.sons.categories = !s.sons.categories).w_full();
-    let puces = s.sons.categories.then(|| deplie(row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u)))), "ligne/puces"));
+    let puces = s.sons.categories.then(|| deplie(th, row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u)))), "ligne/puces"));
     let mut c = c.child(champ).child(categories).children(puces)
         // Une clé à tout ce qui suit un bloc déplié : repéré par sa place, il se fondrait avec son voisin.
-        .child(petit(th, "Chercher n'envoie rien. Les sons montrés se téléchargent d'avance chez Hugging Face ou GitHub, pour s'écouter tout de suite.").key("ligne/envoi"));
+        .child(petit(th, "Chercher n'envoie rien. Les premiers sons de la catégorie se téléchargent d'avance chez Hugging Face ou GitHub.").key("ligne/envoi"));
     let trouves = en_ligne::chercher(&s.sons.recherche.text, s.sons.usage);
     if trouves.is_empty() {
         return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou une autre catégorie.", 15.0, 600.0, th.encre).wrap().key("ligne/rien"));
@@ -151,7 +151,7 @@ fn a_telecharger(s: &Etat, c: El) -> El {
         let forme: Vec<f32> = x.forme().collect();
         liste = liste.child(ligne(s, Source::Ligne(x), x.chemin, x.nom, Some(x.images()), lire(&forme)));
         if s.sons.choisi == Some(x.chemin) {
-            liste = liste.child(deplie(ajouter(s, Source::Ligne(x)), &format!("ligne/ouvert/{}", x.chemin)));
+            liste = liste.child(deplie(th, ajouter(s, Source::Ligne(x)), &format!("ligne/ouvert/{}", x.chemin)));
         }
     }
     c = c.child(liste.key("ligne/liste"));

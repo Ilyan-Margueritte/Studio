@@ -37,7 +37,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Mouvement
 - Il montre d'où vient une chose, jamais pour décorer. Rien ne bouge au repos, ni pendant la lecture.
 - Deux ressorts pour toute l'application, dans `confort.rs` : `VIF` (0,25 s) pour un choix qui glisse, `POSE` (0,3 s) pour ce qui arrive ou s'en va. Aucun rebond.
-- Le survol d'un bouton s'allume et s'éteint en douceur (`VIF`). Ce qui se déplie (catégories, réglages avancés, anciennes discussions) descend de 8 points en apparaissant et se referme d'un coup.
+- Le survol d'un bouton s'allume et s'éteint en douceur (`VIF`). Ce qui se déplie (catégories et réglages des sons, réglages avancés de l'écoute, anciennes discussions) descend de 8 points en apparaissant et se referme d'un coup.
 - Un bouton se serre à 97 % quand on appuie. Le fond de Montage, Motion, IA et le trait des onglets glissent vers le choix.
 - Fenêtre et message : 12 points et un fondu. Tuiles de l'accueil : 8 points, l'une après l'autre, 0,03 s d'écart, six au plus.
 - Changer de page, d'onglet ou d'élément choisi : l'ancien contenu part d'un coup, le nouveau apparaît en fondu. Les deux ne se mélangent jamais.

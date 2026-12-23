@@ -39,6 +39,8 @@
 - Plugins : boucle sans fin, mémoire, fichier abîmé ou remplacé. Le plugin est coupé, le film ne change pas.
 
 ## Écrit, mais pas encore essayé avec l'interface
+- Accueil : modèles (Intro, Réel vertical, Anniversaire), « Plugins à essayer », « Voir tous mes films ».
+- Sons en ligne préparés d'avance : jamais essayés avec le réseau dans Studio.
 - Glisser des fichiers depuis un dossier.
 - Sélection multiple, copier et coller, zoom sous la souris (calcul testé, pas tous les gestes).
 - Appui de 3 secondes pour supprimer un film ou une scène, avec un vrai doigt qui hésite.

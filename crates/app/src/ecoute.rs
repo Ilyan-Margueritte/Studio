@@ -187,7 +187,7 @@ pub fn fenetre(s: &Etat) -> El {
             })))
             .child(champ("parole/cle", "Clé API", &e.cle, |s| &mut s.ecoute.cle, true))
             .child(row().child(bouton("parole/avance", Some(if e.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.ecoute.avance = !s.ecoute.avance)))
-            .children(e.avance.then(|| deplie(col().w_full().gap(12.0)
+            .children(e.avance.then(|| deplie(th, col().w_full().gap(12.0)
                 .child(champ("parole/adresse", "Adresse du service", &e.adresse, |s| &mut s.ecoute.adresse, false))
                 .child(champ("parole/modele", "Modèle", &e.modele, |s| &mut s.ecoute.modele, false)), "parole/reglages")))
             .child(row().child(garder()).key("parole/fin"));
