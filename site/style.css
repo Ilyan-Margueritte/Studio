@@ -139,7 +139,8 @@ main { display: grid; gap: 4px; margin: 4px 0; }
 /* Accueil : le film à essayer. */
 .essayer { display: grid; gap: 4px; }
 .titre-essai { display: grid; gap: 12px; align-content: center; text-align: center; padding-block: 32px; }
-.ecran { background: var(--ecran); display: grid; place-items: center; min-width: 0; }
+.ecran { background: var(--ecran); display: grid; justify-items: center; min-width: 0; }
+.ecran .scene { max-width: 860px; }
 .scene { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; background: #000; color: #fff; }
 .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .scene p { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; font-size: 12.4cqw; font-weight: 800; line-height: 1; white-space: pre; text-align: center; }
@@ -262,7 +263,6 @@ details > p { padding-bottom: 22px; max-width: 66ch; }
 @media (min-width: 760px) {
   .tete-section { grid-template-columns: 1fr 1fr; }
   .tete-section p { padding-top: .35em; }
-  .effets { grid-template-columns: repeat(5, 1fr); }
   .paire { grid-template-columns: 1fr 1fr; }
   .vignettes { grid-template-columns: repeat(4, 1fr); }
   .forces, .trois { grid-template-columns: repeat(3, 1fr); }
