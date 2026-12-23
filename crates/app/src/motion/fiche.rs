@@ -48,7 +48,7 @@ pub fn fiche(s: &Etat) -> El {
     // Une clé par contenu : chacun garde sa place dans la liste.
     let cle = if !s.motion.animation { "motion/reglages" } else if tenu { "motion/mouvement" } else { "motion/animation" };
     colonne.child(tete).child(
-        col().key(cle).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(contenu.w_full().padding(12.0).gap(14.0)),
+        crate::confort::d_un_coup(col(), cle.into()).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(contenu.w_full().padding(12.0).gap(14.0)),
     )
 }
 
@@ -136,14 +136,15 @@ impl Etat {
         // Un champ à part : celui du texte du calque reste comme il est.
         self.motion.nom = TextEdit::new(actuel);
         self.motion.nom.focused = true;
-        self.fenetre = Some(Fenetre::Nommer(id));
+        self.ouvrir_fenetre(Fenetre::Nommer(id));
     }
 
     pub fn nommer(&mut self) {
         let Some(Fenetre::Nommer(id)) = self.fenetre else { return };
         self.agir(Action::Renommer { id, nom: self.motion.nom.text.clone() });
-        // Un refus laisse la fenêtre ouverte.
-        if self.message.is_none() {
+        // Un refus laisse la fenêtre ouverte, et s'y lit.
+        self.confort.erreur = self.message.take();
+        if self.confort.erreur.is_none() {
             self.fenetre = None;
         }
     }
@@ -171,7 +172,7 @@ mod tests {
         s.demander_nom(scene);
         s.motion.nom = TextEdit::new("a".repeat(200));
         s.nommer();
-        assert!(s.fenetre.is_some() && s.message.is_some(), "un nom trop long est refusé");
+        assert!(s.fenetre.is_some() && s.confort.erreur.is_some(), "un nom trop long est refusé");
         s.motion.nom = TextEdit::new("Intro");
         s.nommer();
         assert_eq!(nom_scene(&s, scene), "Intro");
@@ -206,7 +207,7 @@ mod tests {
         // Le bouton et la touche Suppr passent tous deux par là.
         s.supprimer();
         assert!(s.projet().est_rangee(scene) && s.projet().calques.len() == 1, "rien n'est perdu");
-        assert!(s.fenetre.is_none() && s.choix.is_none() && s.message.is_some());
+        assert!(s.fenetre.is_none() && s.choix.is_none() && s.confort.annonce.is_some());
         // Un calque seul part tout de suite.
         s.choisir(calque);
         s.supprimer();

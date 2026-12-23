@@ -229,7 +229,7 @@ impl Etat {
                         if self.page == Page::Montage {
                             self.choisir(id);
                         } else if id.is_some() {
-                            self.dire(if self.derriere { "Le son est posé dans le montage, sur la piste Sons." } else { "Le son est posé dans le montage. Allumez « Film derrière » pour l'entendre ici." });
+                            self.annoncer(if self.derriere { "Le son est posé dans le montage, sur la piste Sons." } else { "Le son est posé dans le montage. Allumez « Film derrière » pour l'entendre ici." });
                         }
                     }
                 }

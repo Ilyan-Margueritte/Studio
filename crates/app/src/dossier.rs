@@ -1,6 +1,7 @@
 //! Fichiers de Studio : films enregistrés, copies légères, journal, diagnostic.
 
-pub use partage::{chemin, donnees, films, jeter, reprendre};
+pub use partage::versions::{jeter, reprendre};
+pub use partage::{chemin, donnees, films};
 use partage::remplacer;
 use projet::{Images, Projet};
 use std::io::Write;
@@ -22,7 +23,7 @@ pub fn ouvrir(nom: &str) -> Result<Projet, String> {
 }
 
 /// Ce que la personne a réglé dans la fenêtre, gardé d'une fois sur l'autre.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Gouts {
     /// Largeur des colonnes.
     pub gauche: f32,
@@ -30,26 +31,51 @@ pub struct Gouts {
     /// Hauteur du bas de la fenêtre : 1 est la taille normale.
     pub bas: f32,
     pub sombre: bool,
+    /// Le thème suit celui du PC.
+    pub comme_le_pc: bool,
+    /// Les prochains films sont verticaux.
+    pub vertical: bool,
+    /// Export en 720p.
+    pub leger: bool,
+    /// Dossier proposé pour les vidéos.
+    pub videos: Option<PathBuf>,
+    /// Moins de mouvements dans l'interface.
+    pub calme: bool,
+    pub aimant: bool,
 }
 
 impl Gouts {
-    pub const NORMAUX: Self = Self { gauche: 270.0, droite: 272.0, bas: 1.0, sombre: true };
+    pub const NORMAUX: Self = Self {
+        gauche: 270.0, droite: 272.0, bas: 1.0, sombre: true, comme_le_pc: false,
+        vertical: false, leger: false, videos: None, calme: false, aimant: true,
+    };
 
     pub fn lire() -> Self {
         let n = Self::NORMAUX;
         let texte = std::fs::read_to_string(donnees().join("gouts.json")).unwrap_or_default();
         let v: serde_json::Value = serde_json::from_str(&texte).unwrap_or_default();
         let f = |nom: &str, normal: f32, max: f32| v[nom].as_f64().map_or(normal, |x| (x as f32).clamp(0.5, max));
+        let b = |nom: &str, normal: bool| v[nom].as_bool().unwrap_or(normal);
         Self {
             gauche: f("gauche", n.gauche, 2000.0),
             droite: f("droite", n.droite, 2000.0),
             bas: f("bas", n.bas, 3.0),
-            sombre: v["sombre"].as_bool().unwrap_or(n.sombre),
+            sombre: b("sombre", n.sombre),
+            comme_le_pc: b("comme_le_pc", n.comme_le_pc),
+            vertical: b("vertical", n.vertical),
+            leger: b("leger", n.leger),
+            videos: v["videos"].as_str().map(PathBuf::from),
+            calme: b("calme", n.calme),
+            aimant: b("aimant", n.aimant),
         }
     }
 
-    pub fn garder(self) {
-        let v = serde_json::json!({ "gauche": self.gauche, "droite": self.droite, "bas": self.bas, "sombre": self.sombre });
+    pub fn garder(&self) {
+        let v = serde_json::json!({
+            "gauche": self.gauche, "droite": self.droite, "bas": self.bas, "sombre": self.sombre, "comme_le_pc": self.comme_le_pc,
+            "vertical": self.vertical, "leger": self.leger, "videos": self.videos.as_ref().map(|d| d.to_string_lossy()),
+            "calme": self.calme, "aimant": self.aimant,
+        });
         if let Err(e) = remplacer(&donnees().join("gouts.json"), v.to_string().as_bytes()) {
             noter(&format!("goûts non gardés : {e}"));
         }
@@ -58,7 +84,7 @@ impl Gouts {
 
 pub fn nom_libre() -> String {
     let pris = films();
-    (1..).map(|i| format!("Film {i}")).find(|n| !pris.contains(n)).expect("il reste toujours un nombre")
+    (1..).map(|i| format!("Film {i}")).find(|n| !pris.contains(n) && !partage::versions::nom_pris(n)).expect("il reste toujours un nombre")
 }
 
 /// Où ranger ce que Studio calcule d'un fichier. Un fichier modifié change de place ; un fichier

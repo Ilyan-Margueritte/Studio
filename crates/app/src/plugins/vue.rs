@@ -5,7 +5,7 @@ use crate::icones as ic;
 use crate::theme::{Allure, Curseur, Unite, appuyable, bouton, mot};
 use crate::vue::{grand_titre, rgb};
 use plugins::{EXEMPLES, Composant, Demande, Installe, Ou, Plugin, Valeur, Valeurs};
-use rune::{El, ScrollSpec, Tx, col, el, row, spacer};
+use rune::{El, Tx, col, el, row, spacer};
 use rune_kit::TextArea;
 use std::sync::LazyLock;
 
@@ -14,7 +14,7 @@ pub fn fenetre(s: &Etat) -> El {
     let th = &s.theme;
     let m = &s.plugins.magasin;
     let c = col().w_full().gap(14.0)
-        .children(s.message.as_deref().map(|t| alerte(s, t)))
+        .children(crate::confort::erreur(s))
         .children(m.sans.then(|| mot("Studio a démarré sans plugins : aucun ne travaille. Fermez-le et rouvrez-le normalement pour les retrouver.", 15.0, 600.0, th.encre).wrap()));
     let restants: Vec<_> = LIVRES.iter().filter(|(p, _)| m.liste().iter().all(|i| i.id != p.id)).collect();
     let mut lignes = col().w_full().gap(8.0);
@@ -25,12 +25,10 @@ pub fn fenetre(s: &Etat) -> El {
     if !restants.is_empty() {
         lignes = lignes.child(mot("Livrés avec Studio", 15.0, 700.0, th.encre)).children(restants.iter().map(|(p, texte)| livre(s, p, texte)));
     }
-    // Les boutons du bas restent visibles, même dans une petite fenêtre.
-    let c = c.child(col().key("plugins/liste").w_full().h(300.0).scroll(ScrollSpec::default()).child(lignes));
-    c.child(row().w_full().gap(8.0)
+    c.child(lignes).child(row().w_full().gap(8.0)
         .child(bouton("plugins/installer", Some(&ic::PLUS), "Installer un plugin").allure(Allure::Fort).el(th, |s: &mut Etat, tx: &mut Tx| s.choisir_un_plugin(tx)))
         .child(spacer())
-        .child(bouton("plugins/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fenetre = None)))
+        .child(bouton("plugins/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fermer_fenetre())))
 }
 
 /// Les plugins livrés, lus une fois.
@@ -44,13 +42,8 @@ fn livre(s: &Etat, p: &'static Plugin, texte: &'static str) -> El {
             .child(mot(&p.description, 14.0, 500.0, th.attenue).wrap()))
         .child(bouton(&format!("livre/{}", p.id), None, "Voir").aide("Voir ce qu'il fait avant de l'installer").el(th, move |s: &mut Etat| {
             s.plugins.examine = Some((p.clone(), texte.as_bytes().to_vec()));
-            s.fenetre = Some(Fenetre::Plugin);
+            s.ouvrir_fenetre(Fenetre::Plugin);
         }))
-}
-
-fn alerte(s: &Etat, texte: &str) -> El {
-    let th = &s.theme;
-    row().w_full().px(10.0).py(8.0).fill(th.choix).role("alert").child(mot(texte, 15.0, 600.0, th.sur_choix).wrap().grow(1.0).min_w(0.0))
 }
 
 fn ligne(s: &Etat, i: &Installe) -> El {
@@ -76,7 +69,7 @@ fn ligne(s: &Etat, i: &Installe) -> El {
             .child(mot(if i.panne.is_some() { "En panne" } else if actif { "Actif" } else { "Coupé" }, 14.0, 600.0, th.attenue)))
         .child(mot(sous, 14.0, 500.0, th.attenue).wrap())
         .child(row().w_full().gap(6.0).flex_wrap().child(interrupteur).children(theme)
-            .child(bouton(&format!("plugin/{}/retirer", i.id), Some(&ic::CORBEILLE), "Retirer").el(th, move |s: &mut Etat| s.fenetre = Some(Fenetre::RetirerPlugin(b.clone())))))
+            .child(bouton(&format!("plugin/{}/retirer", i.id), Some(&ic::CORBEILLE), "Retirer").el(th, move |s: &mut Etat| s.ouvrir_fenetre(Fenetre::RetirerPlugin(b.clone())))))
 }
 
 /// Ce que ce plugin peut faire, avant de l'accepter.
@@ -104,7 +97,10 @@ pub fn accepter(s: &Etat) -> El {
         .children(deja.then(|| mot("Il remplacera celui que vous avez déjà.", 15.0, 600.0, th.encre).wrap()))
         .child(row().gap(8.0)
             .child(bouton("plugin/accepter", None, "Installer").allure(Allure::Fort).el(th, |s: &mut Etat| s.accepter_le_plugin()))
-            .child(bouton("plugin/refuser", None, "Ne pas installer").el(th, |s: &mut Etat| (s.plugins.examine, s.fenetre) = (None, None))))
+            .child(bouton("plugin/refuser", None, "Ne pas installer").el(th, |s: &mut Etat| {
+                s.plugins.examine = None;
+                s.fermer_fenetre();
+            })))
 }
 
 pub fn retirer(s: &Etat, id: &str) -> El {
@@ -115,7 +111,7 @@ pub fn retirer(s: &Etat, id: &str) -> El {
         .child(mot(format!("«\u{a0}{nom}\u{a0}» ne sera plus dans Studio. Vos films gardent tout ce qu'il y a déjà mis."), 16.0, 500.0, th.encre).wrap())
         .child(row().gap(8.0)
             .child(bouton("plugin/oui", Some(&ic::CORBEILLE), "Retirer").allure(Allure::Fort).el(th, move |s: &mut Etat| s.retirer_un_plugin(&id)))
-            .child(bouton("plugin/non", None, "Garder").el(th, |s: &mut Etat| s.fenetre = Some(Fenetre::Plugins))))
+            .child(bouton("plugin/non", None, "Garder").el(th, |s: &mut Etat| s.ouvrir_fenetre(Fenetre::Plugins))))
 }
 
 fn boutons(s: &Etat, p: &Plugin, ou: Ou) -> Vec<El> {

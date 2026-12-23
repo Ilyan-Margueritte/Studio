@@ -114,7 +114,7 @@ impl Etat {
 
     pub fn voir_les_pretes(&mut self) {
         self.jouer(false);
-        self.fenetre = Some(Fenetre::Pretes);
+        self.ouvrir_fenetre(Fenetre::Pretes);
         self.preparer_vignettes();
     }
 
@@ -126,7 +126,7 @@ impl Etat {
             return self.ouvrir_scene(id);
         }
         self.onglet = crate::etat::Onglet::Medias;
-        self.dire(format!("« {} » est dans Médias. Cliquez dessus pour la poser, ou sur « Modifier » pour changer ses textes.", prete.nom));
+        self.annoncer(format!("« {} » est dans Médias. Cliquez dessus pour la poser, ou sur « Modifier » pour changer ses textes.", prete.nom));
         self.preparer_vignettes();
     }
 
@@ -206,7 +206,7 @@ pub fn liens(s: &Etat, id: Id) -> Option<El> {
                     s.agir(Action::DetacherScene { id });
                     // Un refus a déjà dit pourquoi.
                     if s.message.is_none() {
-                        s.dire("Cette scène change maintenant toute seule.");
+                        s.annoncer("Cette scène change maintenant toute seule.");
                     }
                 })))
     })
@@ -233,12 +233,10 @@ pub fn galerie(s: &Etat) -> El {
             .child(mot(&x.nom, 15.0, 600.0, th.encre).max_w(L).truncate());
         grille = grille.child(appuyable(e, &format!("prete/{i}"), &format!("Ajouter la scène {}", x.nom), true, th, move |s: &mut Etat| s.prendre_prete(&prete)));
     }
-    // Elle défile : « Fermer » reste visible dans une petite fenêtre, et avec les scènes des plugins.
-    let grille = col().key("pretes/liste").w_full().h(340.0).scroll(rune::ScrollSpec::default()).child(grille);
     col().w_full().gap(14.0)
         .child(mot("Choisissez une scène : elle s'ajoute à Médias. Les textes, les couleurs et les animations se changent ensuite dans Motion.", 16.0, 500.0, th.encre).wrap())
         .child(grille)
-        .child(row().child(spacer()).child(bouton("pretes/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fenetre = None)))
+        .child(row().child(spacer()).child(bouton("pretes/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fermer_fenetre())))
 }
 
 /// Le montage est vide, mais des scènes attendent : on le dit au lieu de demander une vidéo.
@@ -322,7 +320,7 @@ mod tests {
     fn une_scene_prete_s_ouvre_dans_motion_ou_attend_dans_medias() {
         let mut s = etat();
         s.prendre_prete(&PRETES[0]);
-        assert!(s.message.is_some() && s.page == Page::Montage && attendent(&s));
+        assert!(s.confort.annonce.is_some() && s.page == Page::Montage && attendent(&s));
         s.ouvrir_page(Page::Motion);
         s.prendre_prete(&PRETES[1]);
         assert_eq!(s.scene, s.projet().scenes.last().map(|x| x.id));

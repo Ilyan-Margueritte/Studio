@@ -203,7 +203,7 @@ fn entete(s: &Etat, k: &Calque, choisi: bool) -> El {
             calque.visible = !calque.visible;
             s.agir(Action::ModifierCalque { calque });
         }
-    });
+    }).help(&*aide);
     let nom = row().h(RANGEE - 1.0).grow(1.0).min_w(0.0).gap(8.0).items_center()
         .child(el().size(13.0, 13.0).fill(teinte(k, th.attenue)).border(1.0, encre))
         .child(mot(nom_calque(k), 15.0, 600.0, encre).truncate().grow(1.0).min_w(0.0));

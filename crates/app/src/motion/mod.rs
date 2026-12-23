@@ -226,7 +226,7 @@ impl Etat {
             Some(v) => self.ouvrir_scene(v),
             None => self.voir_tout(),
         }
-        self.dire("La scène est supprimée. « Annuler » la remet.");
+        self.annoncer("La scène est supprimée. « Annuler » la remet.");
     }
 
     pub fn dupliquer_scene(&mut self) {

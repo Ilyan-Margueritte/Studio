@@ -87,7 +87,7 @@ impl Etat {
 
     pub fn voir_les_plugins(&mut self) {
         self.jouer(false);
-        self.fenetre = Some(Fenetre::Plugins);
+        self.ouvrir_fenetre(Fenetre::Plugins);
     }
 
     pub fn choisir_un_plugin(&mut self, tx: &mut Tx) {
@@ -97,7 +97,7 @@ impl Etat {
             Ok(None) => {}
             Err(e) => {
                 dossier::noter(&format!("fenêtre des plugins : {e}"));
-                s.dire("La fenêtre n'a pas pu s'ouvrir. Glissez le fichier du plugin directement dans Studio.");
+                s.confort.erreur = Some("La fenêtre n'a pas pu s'ouvrir. Glissez le fichier du plugin directement dans Studio.".into());
             }
         });
     }
@@ -105,16 +105,15 @@ impl Etat {
     /// Lit le fichier et montre ce qu'il peut faire. Rien n'est installé avant l'accord.
     pub fn examiner_un_plugin(&mut self, f: &Path) {
         self.jouer(false);
-        self.message = None;
         match Magasin::examiner(f) {
             Ok(p) => {
                 self.plugins.examine = Some(p);
-                self.fenetre = Some(Fenetre::Plugin);
+                self.ouvrir_fenetre(Fenetre::Plugin);
             }
             Err(e) => {
                 dossier::noter(&format!("plugin refusé : {e}"));
-                self.dire(e);
-                self.fenetre = Some(Fenetre::Plugins);
+                self.ouvrir_fenetre(Fenetre::Plugins);
+                self.confort.erreur = Some(e);
             }
         }
     }
@@ -122,39 +121,39 @@ impl Etat {
     pub fn accepter_le_plugin(&mut self) {
         let Some((p, octets)) = self.plugins.examine.take() else { return };
         self.plugins.oublier(&p.id);
-        self.fenetre = Some(Fenetre::Plugins);
-        self.message = None;
+        self.ouvrir_fenetre(Fenetre::Plugins);
         if let Err(e) = self.plugins.magasin.installer(&octets) {
-            return self.dire(e);
+            self.confort.erreur = Some(e);
+            return;
         }
         dossier::noter(&format!("plugin installé : {}", p.id));
         self.plugins_changes();
     }
 
     pub fn activer_un_plugin(&mut self, id: &str, actif: bool) {
-        self.message = None;
+        self.confort.erreur = None;
         let r = self.plugins.magasin.activer(id, actif);
         self.plugins.oublier(id);
         self.plugins_changes();
         if let Err(e) = r {
-            self.dire(e);
+            self.confort.erreur = Some(e);
         }
     }
 
     pub fn retirer_un_plugin(&mut self, id: &str) {
-        self.message = None;
+        self.confort.erreur = None;
         let r = self.plugins.magasin.retirer(id);
         self.plugins.oublier(id);
-        self.fenetre = Some(Fenetre::Plugins);
+        self.ouvrir_fenetre(Fenetre::Plugins);
         self.plugins_changes();
         if let Err(e) = r {
-            self.dire(e);
+            self.confort.erreur = Some(e);
         }
     }
 
     pub fn prendre_le_theme(&mut self, id: Option<&str>) {
         if let Err(e) = self.plugins.magasin.choisir_theme(id) {
-            self.dire(e);
+            self.confort.erreur = Some(e);
         }
         self.remettre_le_theme();
     }
@@ -259,8 +258,8 @@ impl Etat {
             }
         }
         match r.dire {
-            Some(t) => self.dire(format!("{nom} : {t}")),
-            None if tout_seul && !r.actions.is_empty() => self.dire(format!("« {nom} » a modifié le film. « Annuler » remet tout.")),
+            Some(t) => self.annoncer(format!("{nom} : {t}")),
+            None if tout_seul && !r.actions.is_empty() => self.annoncer(format!("« {nom} » a modifié le film. « Annuler » remet tout.")),
             None => {}
         }
     }
@@ -334,7 +333,7 @@ mod tests {
         s.demander_au_plugin("essai", Demande::Clic("ok".into()));
         assert!(s.plugins.en_cours);
         attendre(&mut s);
-        assert_eq!((s.projet().calques.len(), s.message.as_deref()), (2, Some("Essai : fait")));
+        assert_eq!((s.projet().calques.len(), s.confort.annonce.as_ref().unwrap().0.as_str()), (2, "Essai : fait"));
         s.annuler();
         assert_eq!(s.projet().calques.len(), 1, "un seul Annuler");
     }
@@ -361,7 +360,7 @@ mod tests {
         assert!(!s.plugins.en_cours, "il ne l'a pas demandé");
         s.prevenir_les_plugins(Evenement::FilmOuvert);
         attendre(&mut s);
-        assert_eq!(s.message.as_deref(), Some("Essai : film_ouvert 1"));
+        assert_eq!(s.confort.annonce.as_ref().unwrap().0, "Essai : film_ouvert 1");
     }
 
     #[test]

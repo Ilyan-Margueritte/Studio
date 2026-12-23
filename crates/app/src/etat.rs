@@ -54,6 +54,9 @@ pub enum Fenetre {
     Aide,
     /// Qui écoute les vidéos pour les sous-titres.
     Parole,
+    Parametres,
+    /// Versions gardées du film ouvert.
+    Versions,
     /// Quel assistant pour la page IA.
     Ia,
     /// Les scènes toutes prêtes.
@@ -153,6 +156,7 @@ pub struct Etat {
     pub maintien: crate::maintenir::Maintien,
     pub avance: bool,
     pub message: Option<String>,
+    pub confort: crate::confort::Confort,
 
     pub image: Pixels,
     pub position: Images,
@@ -199,7 +203,7 @@ pub struct Etat {
     pub fichiers: HashMap<PathBuf, Fichier>,
     copies: Arc<Mutex<HashMap<PathBuf, PathBuf>>>,
     pub travaux: Option<Travaux>,
-    reveil: Waker,
+    pub reveil: Waker,
     pub imports: Vec<Import>,
     pub numero_import: u32,
     pub suivi: Arc<Suivi>,
@@ -250,6 +254,7 @@ impl Etat {
             maintien: Default::default(),
             avance: false,
             message: None,
+            confort: Default::default(),
             image: Pixels::from_rgba(1, 1, vec![0, 0, 0, 255]),
             position: 0,
             joue: false,
@@ -315,8 +320,7 @@ impl Etat {
         }
         // Une scène de démonstration est déjà en place : la garder pour la capture.
         if !std::env::args().any(|a| a == "--scene") {
-            self.gouts = Gouts::lire();
-            self.ouvrir_les_plugins(self.sans_plugins);
+            self.reprendre_les_gouts();
             self.aller_a_l_accueil();
             let maj = dossier::maj_en_cours();
             if let Ok(version) = std::fs::read_to_string(&maj) {
@@ -338,19 +342,16 @@ impl Etat {
         }
         self.sons.arreter();
         (self.accueil, self.fenetre, self.choix) = (true, None, None);
+        self.lister_les_films();
+    }
+
+    pub fn lister_les_films(&mut self) {
         self.films = dossier::films();
         if let Some(t) = &self.travaux {
             for n in &self.films {
                 t.demander(Demande::Miniature(n.clone()));
             }
         }
-    }
-
-    pub fn changer_theme(&mut self) {
-        self.gouts.sombre = !self.gouts.sombre;
-        // Clair et sombre sont ceux de Studio.
-        self.prendre_le_theme(None);
-        self.gouts.garder();
     }
 
     pub fn jeter(&mut self, nom: &str) {
@@ -367,6 +368,8 @@ impl Etat {
         if let Err(e) = dossier::reprendre(&f, &nom) {
             self.dire(format!("« {nom} » n'a pas pu revenir. {e}"));
             self.jete = Some((f, nom));
+        } else {
+            self.annoncer(format!("« {nom} » est revenu."));
         }
         self.films = dossier::films();
     }
@@ -381,10 +384,12 @@ impl Etat {
         // Ces signes sont interdits dans un nom de fichier sous Windows.
         let interdit = |c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c);
         if neuf.is_empty() || neuf.chars().count() > 80 || neuf.contains(interdit) || neuf.ends_with('.') {
-            return self.dire("Choisissez un nom simple, sans / \\ : * ? \" < > |");
+            self.confort.erreur = Some("Choisissez un nom simple, sans / \\ : * ? \" < > |".into());
+            return;
         }
-        if dossier::chemin(&neuf).exists() {
-            return self.dire("Un autre film porte déjà ce nom.");
+        if partage::versions::nom_pris(&neuf) {
+            self.confort.erreur = Some("Un autre film porte déjà ce nom.".into());
+            return;
         }
         self.a_enregistrer = true;
         if !self.enregistrer() {
@@ -392,7 +397,7 @@ impl Etat {
         }
         let avant = dossier::chemin(&self.nom);
         self.verrou = None;
-        match std::fs::rename(&avant, dossier::chemin(&neuf)) {
+        match partage::versions::renommer(&self.nom, &neuf) {
             Ok(()) => {
                 let _ = std::fs::remove_file(avant.with_extension("verrou"));
                 self.imports.iter_mut().filter(|i| i.film == self.nom).for_each(|i| i.film.clone_from(&neuf));
@@ -400,7 +405,7 @@ impl Etat {
             }
             Err(e) => {
                 dossier::noter(&format!("film non renommé : {e}"));
-                self.dire("Le film n'a pas pu changer de nom. Essayez-en un autre.");
+                self.confort.erreur = Some("Le film n'a pas pu changer de nom. Essayez-en un autre.".into());
             }
         }
         self.verrouiller();
@@ -505,7 +510,7 @@ impl Etat {
             self.voir_tout();
         }
         if self.enregistrer() {
-            self.dire("Votre assistant a modifié le film. « Annuler » revient en arrière.");
+            self.annoncer("Votre assistant a modifié le film. « Annuler » revient en arrière.");
             d.repondre(Ok(ids));
         } else {
             d.repondre(Err("Le film a changé dans Studio, mais le disque est plein : il n'est pas encore enregistré.".into()));
@@ -531,6 +536,7 @@ impl Etat {
     }
 
     pub fn dire(&mut self, m: impl Into<String>) {
+        self.confort.annonce = None;
         self.message = Some(m.into());
     }
 
@@ -580,6 +586,11 @@ impl Etat {
         } else if let Some(r) = &mut self.reprise {
             r.quand = None;
         }
+    }
+
+    /// Le film joue, ou va repartir dans un instant après un réglage.
+    pub fn en_lecture(&self) -> bool {
+        self.joue || self.reprise.is_some()
     }
 
     fn reprendre_la_lecture(&mut self, r: Reprise) {
@@ -710,7 +721,7 @@ impl Etat {
         let actions = ids.into_iter().map(|id| if scene(id) { Action::RangerScene { id } } else { Action::Supprimer { id } }).collect();
         self.agir_tous(actions);
         if une && self.message.is_none() {
-            self.dire("La scène reste dans Médias.");
+            self.annoncer("La scène reste dans Médias.");
         }
     }
 
@@ -790,12 +801,13 @@ impl Etat {
             Fait::Demande(d) => self.servir(d),
             Fait::Paroles(film, r) => self.paroles_recues(&film, r),
             Fait::Modele(r) => self.modele_recu(r),
+            Fait::Place(octets) => self.confort.place = Some(octets),
             Fait::Sons(r) => self.son_recu(r),
             Fait::Ia(n) => self.ia_recue(n),
             Fait::Plugin(id, d, film, r) => self.plugin_a_repondu(id, d, film, r),
             Fait::Scene(sujet, e, taille, rgba) => self.vignette_de_scene(sujet, e, taille, rgba),
             Fait::MiseAJour(p) => {
-                self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
+                self.annoncer(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
                 self.maj = Some(p);
             }
             Fait::Exporte(f, r) => {
@@ -1084,6 +1096,7 @@ impl Etat {
         }
         let o = FileDialogOptions {
             title: "Enregistrer la vidéo".into(),
+            directory: self.gouts.videos.clone().filter(|d| d.is_dir()),
             file_name: Some(format!("{}.mp4", self.nom)),
             filters: vec![("Vidéo MP4".into(), vec!["mp4".into()])],
             ..Default::default()
@@ -1093,7 +1106,7 @@ impl Etat {
             Ok(None) => {}
             Err(e) => {
                 dossier::noter(&format!("fenêtre d'export : {e}"));
-                s.dire("La fenêtre d'enregistrement n'a pas pu s'ouvrir. Réessayez.");
+                s.confort.erreur = Some("La fenêtre d'enregistrement n'a pas pu s'ouvrir. Réessayez.".into());
             }
         });
     }
@@ -1101,12 +1114,13 @@ impl Etat {
     fn exporter(&mut self, sortie: PathBuf) {
         // Écrire par-dessus un fichier du film le détruirait.
         if film::sert_dans_le_film(self.projet(), &sortie) {
-            return self.dire("Choisissez un autre nom : ce fichier sert dans votre film.");
+            self.confort.erreur = Some("Choisissez un autre nom : ce fichier sert dans votre film.".into());
+            return;
         }
         self.jouer(false);
         self.suivi = Arc::default();
         self.export_prevenu = false;
-        self.fenetre = Some(Fenetre::EnCours);
+        self.ouvrir_fenetre(Fenetre::EnCours);
         if let Some(t) = &self.travaux {
             let (l, h) = self.projet().format.taille_export();
             let taille = if self.leger { (l * 2 / 3, h * 2 / 3) } else { (l, h) };
@@ -1140,7 +1154,7 @@ impl Etat {
         };
         let r = dossier::diagnostic(&performances);
         match r.map(|f| tx.reveal_path(&f)) {
-            Ok(Ok(())) => self.dire("Le fichier « diagnostic-studio » est prêt. Rien n'a été envoyé : joignez-le à un message."),
+            Ok(Ok(())) => self.annoncer("Le fichier « diagnostic-studio » est prêt. Rien n'a été envoyé : joignez-le à un message."),
             _ => self.dire(format!("Le diagnostic est dans le dossier {}", dossier::donnees().display())),
         }
         self.fenetre = None;
@@ -1219,6 +1233,7 @@ impl Etat {
             tx.wake_after(Duration::from_millis(250));
             change = true;
         }
+        change |= self.battre_confort(t, tx);
         change |= self.ia.battre(tx);
         self.plugins_battre(t, tx);
         self.mesurer(t, tx);
@@ -1277,6 +1292,13 @@ pub mod tests {
         }).clone()
     }
 
+    impl Etat {
+        fn renommer_en(&mut self, nom: &str) {
+            self.texte = TextEdit::new(nom.to_owned());
+            self.renommer();
+        }
+    }
+
     #[test]
     fn un_film_abime_ou_un_disque_en_panne_ne_perd_rien() {
         let d = dossier_d_essai();
@@ -1325,29 +1347,63 @@ pub mod tests {
 
         // Un autre nom : jamais celui d'un autre film, ni un nom interdit.
         for (nom, bon) in [("Film 1", false), ("a/b", false), (" ", false), ("Vacances d'été", true)] {
-            s.texte = TextEdit::new(nom.to_owned());
-            s.renommer();
+            s.renommer_en(nom);
             assert_eq!(s.nom == nom, bon, "{nom}");
         }
         assert!(!film.exists() && dossier::ouvrir("Vacances d'été").is_ok());
         assert!(Verrou::prendre(&dossier::chemin("Vacances d'été")).unwrap().is_none(), "toujours tenu");
+
+        // Une version gardée suit le film. Y revenir garde d'abord l'état d'avant, et s'annule.
+        s.garder_version();
+        assert_eq!(s.confort.versions.len(), 1, "{:?}", s.confort.erreur);
+        s.agir(Action::ChangerFormat { format: Format::Portrait });
+        s.revenir_a(&s.confort.versions[0].clone());
+        assert!(s.projet().format == Format::Paysage && s.enregistre() && s.confort.versions.len() == 2);
+        assert_eq!(s.confort.versions[0].lire().unwrap().format, Format::Portrait);
+        s.annuler();
+        assert!(s.projet().format == Format::Portrait);
+        s.revenir_a(&s.confort.versions[1].clone());
+        assert_eq!(s.confort.versions.len(), 2, "le même état n'est pas gardé deux fois");
+        // Une version illisible, ou le disque plein : le film ouvert ne bouge pas.
+        let abimee = partage::versions::Version { fichier: abime.clone(), quand: 0, nom: String::new() };
+        s.revenir_a(&abimee);
+        assert!(s.confort.erreur.take().is_some() && s.projet().format == Format::Paysage);
+        s.rouvrir(&s.confort.versions[0].clone());
+        assert_eq!((s.nom.as_str(), s.projet().format), ("Vacances d'été (copie)", Format::Portrait));
+        s.ouvrir("Vacances d'été");
+        s.renommer_en("Vacances");
+        assert_eq!((s.nom.as_str(), partage::versions::liste("Vacances").len()), ("Vacances", 2));
+        s.renommer_en("Vacances d'été");
+
         s.jeter("Vacances d'été");
         assert!(s.message.is_some() && dossier::chemin("Vacances d'été").exists(), "un film ouvert ne se supprime pas");
         s.aller_a_l_accueil();
         s.jeter("Vacances d'été");
         assert!(!s.films.contains(&"Vacances d'été".into()) && s.jete.is_some());
+        assert!(partage::versions::liste("Vacances d'été").is_empty());
         s.reprendre();
+        assert_eq!(partage::versions::liste("Vacances d'été").len(), 2);
+        s.dupliquer_film("Vacances d'été");
+        assert!(s.films.contains(&"Vacances d'été (copie 2)".into()), "{:?}", s.films);
         assert!(s.films.contains(&"Vacances d'été".into()) && dossier::ouvrir("Vacances d'été").is_ok());
-        let g = Gouts { gauche: 333.0, droite: 300.0, bas: 1.5, sombre: false };
+        let g = Gouts { gauche: 333.0, droite: 300.0, bas: 1.5, sombre: false, comme_le_pc: true, vertical: true, leger: true, videos: Some(d.join("mes vidéos")), calme: true, aimant: false };
         g.garder();
         assert_eq!(Gouts::lire(), g);
+        // Un fichier d'avant les paramètres garde ce qu'il sait, le reste est normal.
+        std::fs::write(d.join("gouts.json"), r#"{"gauche":300,"sombre":false}"#).unwrap();
+        assert_eq!(Gouts::lire(), Gouts { gauche: 300.0, sombre: false, ..Gouts::NORMAUX });
 
         // Un réglage pendant la lecture la met en pause, puis elle repart.
         s.ouvrir("Vacances d'été");
         let id = s.agir(Action::AjouterTitre { debut: 0, texte: "a".into(), style: StyleTitre::Simple }).unwrap();
         s.jouer(true);
         s.ajuster(id, "début", Action::Deplacer { id, debut: 5 });
-        assert!(!s.joue && s.reprise.is_some());
+        assert!(!s.joue && s.reprise.is_some() && s.en_lecture());
+        // Pendant cette courte pause, Espace arrête pour de bon.
+        s.jouer(!s.en_lecture());
+        assert!(!s.en_lecture());
+        s.jouer(true);
+        s.ajuster(id, "début", Action::Deplacer { id, debut: 6 });
         let r = s.reprise.take().unwrap();
         s.reprendre_la_lecture(r);
         assert!(s.joue && s.reprise.is_none());

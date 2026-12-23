@@ -1,7 +1,7 @@
 //! Couleurs, textes et boutons décrits dans DESIGN.md.
 
 use rune::{Color, Cursor, El, Icon, IntoPressHandler, TextStyle, col, el, icon, row, text};
-use rune_kit::{Kit, PaletteSeed, Radius, headless};
+use rune_kit::{ControlSize, DialogMetrics, Kit, PaletteSeed, Radius, headless};
 
 pub struct Theme {
     pub sombre: bool,
@@ -65,7 +65,7 @@ impl Theme {
             panneau: v(0x1f2127, 0xdfe4ea),
             champ,
             encre,
-            attenue: v(0xa9afbb, 0x505764),
+            attenue: v(0xa9afbb, 0x464d59),
             bouton: v(0x33363f, 0xffffff),
             timeline: v(0x1f2127, 0xdfe4ea),
             piste: v(0x282b32, 0xf4f6f9),
@@ -83,7 +83,7 @@ impl Theme {
             motion: c(0xf49ac1),
             exporter: c(0xf2542d),
             noir: c(0x17181c),
-            focus: c(0x1e8bff),
+            focus: v(0x1e8bff, 0x1e50d8),
             kit,
         }
     }
@@ -93,6 +93,13 @@ fn kit(bg: Color, fg: Color, accent: Color) -> Kit {
     let mut kit = Kit::from_palette(PaletteSeed { bg, fg, accent });
     kit.radius = Radius::square();
     kit.elevation.overlay.clear();
+    // La croix des fenêtres : assez grande pour être touchée du premier coup.
+    kit.metrics.dialog = Some(DialogMetrics {
+        close_button_size: Some(ControlSize::ExtraLarge),
+        title: Some(TextStyle::new(19.0, 800.0)),
+        padding: 20.0,
+        ..DialogMetrics::kit(&kit)
+    });
     for s in [&mut kit.ty.ui, &mut kit.ty.ui_medium, &mut kit.ty.ui_compact, &mut kit.ty.body] {
         (s.size, s.weight, s.line_height) = (15.0, 600.0, 0.0);
     }
@@ -118,17 +125,22 @@ pub struct Bouton<'a> {
     pub icone: Option<&'static Icon>,
     pub nom: &'a str,
     pub aide: &'a str,
+    /// Raccourci clavier montré dans la bulle d'aide.
+    pub touches: &'a [&'static str],
     pub allure: Allure,
     pub actif: bool,
 }
 
 pub fn bouton<'a>(cle: &'a str, icone: Option<&'static Icon>, nom: &'a str) -> Bouton<'a> {
-    Bouton { cle, icone, nom, aide: nom, allure: Allure::Normal, actif: true }
+    Bouton { cle, icone, nom, aide: nom, touches: &[], allure: Allure::Normal, actif: true }
 }
 
-impl Bouton<'_> {
+impl<'a> Bouton<'a> {
     pub fn aide(self, aide: &'static str) -> Self {
         Self { aide, ..self }
+    }
+    pub fn touches(self, touches: &'a [&'static str]) -> Self {
+        Self { touches, ..self }
     }
     pub fn allure(self, allure: Allure) -> Self {
         Self { allure, ..self }
@@ -153,7 +165,13 @@ impl Bouton<'_> {
         if !self.nom.is_empty() {
             b = b.child(mot(self.nom, 15.0, 600.0, encre));
         }
-        appuyable(b, self.cle, self.aide, self.actif, th, action)
+        let b = appuyable(b, self.cle, self.aide, self.actif, th, action);
+        // Un texte qui dit déjà tout n'a pas besoin d'une bulle.
+        if self.nom.is_empty() || self.aide != self.nom || !self.touches.is_empty() {
+            b.help(self.aide).help_keys(self.touches.iter().copied())
+        } else {
+            b
+        }
     }
 }
 
@@ -167,6 +185,7 @@ pub fn appuyable<M>(e: El, cle: &str, aide: &str, actif: bool, th: &Theme, actio
         .cursor(Cursor::Pointer)
         .hover(th.encre.alpha(0.1))
         .press(th.encre.alpha(0.2))
+        .press_scale(0.97)
         .focus_ring(3.0, 0.0, th.focus)
         .on_press(action)
 }
@@ -232,9 +251,10 @@ impl Curseur<'_> {
             None => mot(texte.clone(), 15.0, 700.0, th.encre),
             Some(repos) => {
                 let change = change.clone();
-                let e = row().h(24.0).px(6.0).gap(5.0).items_center().fill(th.bouton)
+                let e = row().h(32.0).px(8.0).gap(5.0).items_center().fill(th.bouton)
                     .child(icon(&crate::icones::ANNULER, 14.0).color(th.encre)).child(mot(texte.clone(), 15.0, 700.0, th.encre));
                 appuyable(e, &format!("{}/repos", self.cle), &format!("Remettre {} comme au départ", self.nom), true, th, move |s: &mut S| change(s, repos, true))
+                    .help("Remettre comme au départ")
             }
         };
         let degres = self.unite == Unite::Degres;
@@ -280,6 +300,24 @@ mod tests {
     fn les_couleurs_font_l_aller_retour() {
         for c in [[255, 255, 255], [0, 0, 0], [249, 200, 14], [75, 123, 255], [24, 168, 119], [244, 154, 193]] {
             assert_eq!(super::tvc_rvb(super::rvb_tvc(c)), c);
+        }
+    }
+
+    /// Contraste entre deux couleurs, comme le demandent les règles d'accessibilité.
+    fn contraste(a: rune::Color, b: rune::Color) -> f32 {
+        // `Color` est déjà en lumière linéaire.
+        let l = |c: rune::Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b + 0.05;
+        (l(a) / l(b)).max(l(b) / l(a))
+    }
+
+    #[test]
+    fn les_textes_et_le_cadre_du_clavier_se_voient() {
+        for sombre in [true, false] {
+            let t = super::Theme::nouveau(sombre);
+            for fond in [t.panneau, t.timeline, t.piste, t.champ, t.ecran] {
+                assert!(contraste(t.encre, fond) >= 4.5 && contraste(t.attenue, fond) >= 4.5, "texte, sombre : {sombre}");
+                assert!(contraste(t.focus, fond) >= 3.0, "cadre du clavier, sombre : {sombre}");
+            }
         }
     }
 
