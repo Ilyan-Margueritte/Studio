@@ -1,0 +1,97 @@
+{
+  "studio": 1,
+  "id": "recette",
+  "nom": "Recette",
+  "version": "1.0",
+  "auteur": "Studio",
+  "description": "Pour les vidéos de cuisine : la liste des ingrédients, puis le numéro de chaque étape.",
+  "panneau": true,
+  "palettes": [
+    {
+      "nom": "Cuisine",
+      "couleurs": [
+        [
+          239,
+          230,
+          208
+        ],
+        [
+          23,
+          24,
+          28
+        ],
+        [
+          242,
+          84,
+          45
+        ],
+        [
+          24,
+          128,
+          96
+        ],
+        [
+          249,
+          200,
+          14
+        ]
+      ]
+    }
+  ],
+  "script": [
+    "fn liste(texte) {",
+    "    let lus = [];",
+    "    for mot in texte.split(\",\") {",
+    "        mot.trim();",
+    "        if mot != \"\" && lus.len() < 6 { lus.push(mot); }",
+    "    }",
+    "    lus",
+    "}",
+    "",
+    "fn panneau(film, valeurs) {",
+    "    [",
+    "        #{ genre: \"titre\", texte: \"Ingrédients\" },",
+    "        #{ genre: \"champ\", id: \"plat\", nom: \"Nom du plat\", valeur: \"Crêpes\" },",
+    "        #{ genre: \"champ\", id: \"ingredients\", nom: \"Ingrédients, séparés par des virgules (6 au plus)\", valeur: \"250 g de farine, 4 œufs, 50 cl de lait, 1 pincée de sel\" },",
+    "        #{ genre: \"bouton\", id: \"carte\", nom: \"Créer la liste\", fort: true },",
+    "        #{ genre: \"titre\", texte: \"Étapes\" },",
+    "        #{ genre: \"curseur\", id: \"numero\", nom: \"Numéro de l'étape\", min: 1, max: 12, valeur: 1 },",
+    "        #{ genre: \"champ\", id: \"geste\", nom: \"Ce qu'on fait\", valeur: \"Mélanger la farine et les œufs\" },",
+    "        #{ genre: \"bouton\", id: \"etape\", nom: \"Créer l'étape\", fort: true }",
+    "    ]",
+    "}",
+    "",
+    "fn clic(id, film, valeurs) {",
+    "    let haut = film.format == \"portrait\";",
+    "    let sortie = #{ effet: \"fondu\", duree: 10 };",
+    "    if id == \"carte\" {",
+    "        let lus = liste(valeurs.ingredients);",
+    "        if lus.is_empty() { return #{ dire: \"écrivez au moins un ingrédient.\" }; }",
+    "        let plat = valeurs.plat;",
+    "        plat.trim();",
+    "        if plat == \"\" { plat = \"La recette\"; }",
+    "        let calques = [",
+    "            #{ forme: \"fond\", duree: 180, couleur: [239, 230, 208], entree: #{ effet: \"devoile\", duree: 12 }, sortie: sortie },",
+    "            #{ forme: \"texte\", texte: plat, debut: 6, duree: 174, couleur: [196, 56, 24], police: \"DM Serif Display\", taille: 0.15, y: 0.17, entree: #{ effet: \"mots\", duree: 24 }, sortie: sortie },",
+    "            #{ forme: \"trait\", debut: 12, duree: 168, couleur: [23, 24, 28], taille: 0.5, y: 0.29, epaisseur: 0.02, entree: #{ effet: \"etire\", duree: 16 }, sortie: sortie }",
+    "        ];",
+    "        for (nom, i) in lus {",
+    "            let debut = 22 + i * 7;",
+    "            calques.push(#{ forme: \"texte\", texte: nom, debut: debut, duree: 180 - debut, couleur: [23, 24, 28], taille: 0.072, y: 0.4 + i * 0.1, entree: #{ effet: \"monte\", duree: 14 }, sortie: sortie });",
+    "        }",
+    "        return #{ dire: \"la liste vous attend dans Médias.\", actions: [#{ action: \"creer_scene\", nom: \"Ingrédients\", calques: calques }] };",
+    "    }",
+    "    let geste = valeurs.geste;",
+    "    geste.trim();",
+    "    if geste == \"\" { return #{ dire: \"écrivez ce qu'on fait à cette étape.\" }; }",
+    "    let n = valeurs.numero.to_int();",
+    "    let calques = [",
+    "        #{ forme: \"carre\", duree: 120, couleur: [23, 24, 28], taille: 0.2, largeur: if haut { 4.6 } else { 8.0 }, y: 0.84, entree: #{ effet: \"devoile\", duree: 14 }, sortie: sortie },",
+    "        #{ forme: \"rond\", debut: 4, duree: 116, couleur: [249, 200, 14], taille: 0.19, x: if haut { 0.17 } else { 0.16 }, y: 0.84, entree: #{ effet: \"rebondit\", duree: 18 }, sortie: sortie },",
+    "        #{ forme: \"texte\", texte: `${n}`, debut: 8, duree: 112, couleur: [23, 24, 28], police: \"Bebas Neue\", taille: 0.14, x: if haut { 0.17 } else { 0.16 }, y: 0.84, entree: #{ effet: \"grandit\", duree: 14 }, sortie: sortie },",
+    "        #{ forme: \"texte\", texte: geste, debut: 14, duree: 106, couleur: [255, 255, 255], taille: if haut { 0.05 } else { 0.066 }, x: if haut { 0.61 } else { 0.57 }, y: 0.84, colonne: 0.66, entree: #{ effet: \"monte\", duree: 14 }, sortie: sortie }",
+    "    ];",
+    "    #{ dire: \"l'étape vous attend dans Médias.\", actions: [#{ action: \"creer_scene\", nom: `Étape ${n}`, calques: calques }] }",
+    "}"
+  ]
+}

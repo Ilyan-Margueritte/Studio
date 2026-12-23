@@ -34,24 +34,30 @@
   <div class="dedans">
     <a class="marque" href="./"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#f9c80e" d="M0 0h1024v1024H0z"/><path fill="#17181c" d="M260 190l321 192v260L260 834z"/><path fill="#f2542d" d="M650 424l148 88-148 89z"/></svg>Studio</a>
     <nav aria-label="Pages">
-      <a href="mode-d-emploi.html">Mode d’emploi</a>
+      <a href="plugins.html">Plugins</a>
+      <a href="mode-d-emploi.html">Aide</a>
       <a href="questions.html">Questions</a>
-      <a href="nouveautes.html">Nouveautés</a>
     </nav>
-    <a class="bouton fort" href="telecharger.html">Télécharger</a>
+    <a class="bouton" href="telecharger.html">Télécharger</a>
   </div>
 </header>
 <main id="contenu">
-<div class="heros">
-  <section class="panneau mots">
-    <h1>Un éditeur vidéo en français, pensé pour les petits PC</h1>
-    <p>Coupez vos vidéos, posez des titres et une musique, animez des textes et des formes, puis créez un fichier MP4. Vos films restent sur votre ordinateur.</p>
-    <div class="boutons">
-      <a class="bouton fort" href="telecharger.html"><svg aria-hidden="true"><use href="images/icones.svg#download"/></svg>Télécharger Studio</a>
-      <a class="bouton" href="mode-d-emploi.html">Voir le mode d’emploi</a>
-    </div>
-    <p class="petit" data-version>Gratuit, sans compte. La première version arrive bientôt.</p>
-  </section>
+<section class="panneau accroche">
+  <div class="dedans">
+    <h1>Faites vos vidéos, simplement.</h1>
+    <p>Gratuit, en français, pour Windows et Linux.</p>
+    <a class="bouton fort geant" href="telecharger.html" data-telecharger><svg aria-hidden="true"><use href="images/icones.svg#download"/></svg><span>Télécharger</span></a>
+    <p class="petit" data-version>Sans compte.</p>
+    <picture>
+      <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="images/montage-clair-tel.webp" width="900" height="828">
+      <source media="(max-width: 640px)" srcset="images/montage-tel.webp" width="900" height="828">
+      <source media="(prefers-color-scheme: light)" srcset="images/montage-clair-1000.webp 1000w, images/montage-clair.webp 2000w" sizes="(min-width: 1440px) 1320px, 94vw">
+      <img class="capture" src="images/montage-1000.webp" srcset="images/montage-1000.webp 1000w, images/montage.webp 2000w" sizes="(min-width: 1440px) 1320px, 94vw" width="2000" height="1124" fetchpriority="high" alt="Studio ouvert sur un film de 27 secondes : les vidéos importées, l'image avec le titre « Un été à la mer », les réglages du clip et la timeline avec ses pistes Titres, Motion, Vidéo, Sons et Musique">
+    </picture>
+  </div>
+</section>
+<div class="essayer">
+  <div class="panneau titre-essai"><h2>Essayez ici</h2><p>Lisez, coupez, supprimez.</p></div>
   <div class="ecran">
     <div class="scene" id="scene" role="img" aria-label="Le film d'exemple : une plage, une scène animée, un marché, puis une photo">
       <svg viewBox="0 0 320 180" aria-hidden="true">
@@ -74,7 +80,6 @@
       <button class="bouton" type="button" id="couper"><svg aria-hidden="true"><use href="images/icones.svg#scissors"/></svg>Couper ici</button>
       <button class="bouton" type="button" id="supprimer"><svg aria-hidden="true"><use href="images/icones.svg#trash-2"/></svg>Supprimer</button>
       <button class="bouton" type="button" id="annuler" disabled><svg aria-hidden="true"><use href="images/icones.svg#undo-2"/></svg>Annuler</button>
-      <p class="petit aide">Essayez : tirez la barre, coupez, supprimez un morceau.</p>
     </div>
     <div class="pistes">
       <ul class="noms">
@@ -104,80 +109,56 @@
     </div>
   </section>
 </div>
-<section class="panneau">
-  <div class="dedans">
-    <div class="tete-section">
-      <h2>Tout le montage sur un seul écran</h2>
-      <p>Les fichiers à gauche, l’image au milieu, les réglages à droite, le film en bas. Les boutons portent leur nom : Couper ici, Supprimer, Ajouter un titre. Le film s’enregistre tout seul et « Annuler » revient en arrière.</p>
-    </div>
-    <picture>
-      <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="images/montage-clair-tel.webp" width="900" height="828">
-      <source media="(max-width: 640px)" srcset="images/montage-tel.webp" width="900" height="828">
-      <source media="(prefers-color-scheme: light)" srcset="images/montage-clair-1000.webp 1000w, images/montage-clair.webp 2000w" sizes="(min-width: 1440px) 1320px, 94vw">
-      <img class="capture" src="images/montage-1000.webp" srcset="images/montage-1000.webp 1000w, images/montage.webp 2000w" sizes="(min-width: 1440px) 1320px, 94vw" width="2000" height="1124" loading="lazy" alt="Studio ouvert sur un film de 27 secondes : les vidéos importées, l'image avec le titre « Un été à la mer », les réglages du clip et la timeline avec ses pistes Titres, Motion, Vidéo, Sons et Musique">
-    </picture>
-  </div>
-</section>
 <section class="panneau motion-page">
   <div class="dedans deux">
     <div class="scene" aria-hidden="true"><p id="essai">Bonjour</p></div>
     <div class="texte">
-      <h2>Motion, pour animer textes, formes et photos</h2>
-      <p>Choisissez un objet, puis sa façon d’arriver, de partir ou de bouger sans s’arrêter. Pour un mouvement à vous, posez des losanges : Studio calcule le chemin entre deux.</p>
+      <h2>Animez textes et photos</h2>
+      <p>Un clic sur un effet.</p>
       <div class="effets avec-js" id="effets" role="group" aria-label="Voir un effet sur le mot Bonjour">
-        <button class="bouton" type="button" data-effet="fondu" aria-pressed="false">Apparaît</button> <button class="bouton" type="button" data-effet="gauche" aria-pressed="false">De gauche</button> <button class="bouton" type="button" data-effet="bas" aria-pressed="false">Du bas</button> <button class="bouton" type="button" data-effet="rebondit" aria-pressed="false">Rebondit</button> <button class="bouton" type="button" data-effet="zoom" aria-pressed="false">Zoom</button> <button class="bouton" type="button" data-effet="tourne" aria-pressed="false">Tourne</button> <button class="bouton" type="button" data-effet="tombe" aria-pressed="false">Tombe</button> <button class="bouton" type="button" data-effet="balance" aria-pressed="false">Balance</button> <button class="bouton" type="button" data-effet="lettres" aria-pressed="false">Lettres</button> <button class="bouton" type="button" data-effet="machine" aria-pressed="false">Machine</button> <button class="bouton" type="button" data-effet="flotte" aria-pressed="false">Flotte</button> <button class="bouton" type="button" data-effet="bat" aria-pressed="false">Bat</button> <button class="bouton" type="button" data-effet="tremble" aria-pressed="false">Tremble</button> <button class="bouton" type="button" data-effet="berce" aria-pressed="false">Se berce</button> <button class="bouton" type="button" data-effet="lent" aria-pressed="false">Zoom lent</button>
+        <button class="bouton" type="button" data-effet="rebondit" aria-pressed="false">Rebondit</button> <button class="bouton" type="button" data-effet="lettres" aria-pressed="false">Lettres</button> <button class="bouton" type="button" data-effet="tourne" aria-pressed="false">Tourne</button> <button class="bouton" type="button" data-effet="tombe" aria-pressed="false">Tombe</button> <button class="bouton" type="button" data-effet="zoom" aria-pressed="false">Zoom</button> <button class="bouton" type="button" data-effet="flotte" aria-pressed="false">Flotte</button>
       </div>
-      <p>La scène devient un bloc rose dans votre montage. Un double-clic la rouvre, et vous pouvez la poser plusieurs fois.</p>
     </div>
   </div>
 </section>
 <div class="paire">
   <section class="panneau">
-    <h2>Des sous-titres écrits sur votre PC</h2>
-    <p>Studio écoute vos vidéos et pose les phrases au bon moment. Il télécharge une fois de quoi écouter (190 Mo), puis tout se passe sur l’ordinateur. Un service en ligne est possible, si vous le choisissez.</p>
+    <h2>Sous-titres tout seuls</h2>
+    <p>Écrits sur votre PC.</p>
     <img src="images/sous-titres.webp" width="1040" height="504" loading="lazy" alt="La fenêtre « Écouter les vidéos » : le choix entre « Ce PC » et « Un service en ligne »">
   </section>
   <section class="panneau">
-    <h2>Un fichier MP4 large ou vertical</h2>
-    <p>Large pour YouTube et la télé, vertical pour le téléphone. En 1080p, ou en 720p pour aller plus vite. L’image exportée vient du même moteur que l’aperçu.</p>
-    <img src="images/exporter.webp" width="1040" height="540" loading="lazy" alt="La fenêtre « Exporter la vidéo » : format large ou vertical, qualité 1080p ou 720p, bouton « Créer le fichier MP4 »">
+    <h2>Large ou vertical</h2>
+    <p>Un fichier MP4 pour la télé ou le téléphone.</p>
+    <img src="images/exporter.webp" width="1040" height="540" loading="lazy" alt="La fenêtre « Exporter la vidéo » : format large ou vertical, qualité 1080p ou 720p">
   </section>
 </div>
 <section class="panneau">
   <div class="dedans">
-    <div class="tete-section"><h2>Ce qui change avec Studio</h2></div>
-    <dl class="faits">
-      <div><dt>Gratuit</dt><dd>Pas de compte à créer, pas d’abonnement, rien d’ajouté sur vos vidéos.</dd></div>
-      <div><dt>Des mots de tous les jours</dt><dd>Tout est en français. Un fondu s’appelle « Vient du noir », une image clé est un losange.</dd></div>
-      <div><dt>Pensé pour un petit PC</dt><dd>Studio vise un ordinateur avec 4 Go de mémoire, 2 cœurs et sans carte graphique. La lecture a tenu 30 images par seconde avec environ 215 Mo de mémoire sur un serveur à 2 cœurs. Elle n’a pas encore été mesurée sur un petit PC réel.</dd></div>
-      <div><dt>Vos films chez vous</dt><dd>Les vidéos et les films restent sur votre disque. Le son ne part que si vous choisissez un service en ligne pour les sous-titres. L’assistant IA, si vous vous en servez, ne reçoit que la description du film. <a href="confidentialite.html">Lire la page confidentialité</a></dd></div>
-      <div><dt>Le droit à l’erreur</dt><dd>Couper ou supprimer ne touche jamais à vos fichiers d’origine. Un film supprimé peut être remis juste après. « Versions » garde une étape du film pour y revenir.</dd></div>
-    </dl>
-  </div>
-</section>
-<section class="panneau">
-  <div class="dedans">
-    <div class="tete-section">
-      <h2>En préparation</h2>
-      <p>Ces fonctions ne sont pas encore dans Studio. <a href="nouveautes.html">Suivre les nouveautés</a></p>
-    </div>
-    <ul class="suite" data-nouveautes="attente"></ul>
-    <noscript><p>La liste demande JavaScript. L’état du projet est aussi écrit <a href="https://github.com/Ilyan-Margueritte/Studio/blob/main/ETAT.md">sur GitHub</a>.</p></noscript>
+    <div class="tete-section"><h2>Ajoutez des plugins</h2><p>Sans attendre une mise à jour. <a href="plugins.html">Tout voir</a></p></div>
+    <ul class="vignettes">
+      <li><a href="plugins.html#fin-de-video"><img src="images/plugin-fin-de-video.webp" width="640" height="360" loading="lazy" alt=""><span>Fin de vidéo</span></a></li>
+      <li><a href="plugins.html#anniversaire"><img src="images/plugin-anniversaire.webp" width="640" height="360" loading="lazy" alt=""><span>Anniversaire</span></a></li>
+      <li><a href="plugins.html#recette"><img src="images/plugin-recette.webp" width="640" height="360" loading="lazy" alt=""><span>Recette</span></a></li>
+      <li><a href="plugins.html#voyage"><img src="images/plugin-voyage.webp" width="640" height="360" loading="lazy" alt=""><span>Voyage</span></a></li>
+    </ul>
   </div>
 </section>
 <section class="panneau fin-page">
-  <div class="dedans">
-    <h2>Un premier film en trois étapes : importer, couper, exporter</h2>
-    <a class="bouton" href="telecharger.html"><svg aria-hidden="true"><use href="images/icones.svg#download"/></svg>Télécharger Studio</a>
-  </div>
+  <ul class="dedans forces">
+    <li><strong>Gratuit</strong> Ni compte, ni abonnement.</li>
+    <li><strong>En français</strong> Des mots de tous les jours.</li>
+    <li><strong>Chez vous</strong> Vos vidéos restent sur votre PC. <a href="confidentialite.html">Détails</a></li>
+  </ul>
 </section>
 </main>
 <footer class="pied">
   <div class="dedans">
     <ul>
       <li><a href="telecharger.html">Télécharger</a></li>
-      <li><a href="mode-d-emploi.html">Mode d’emploi</a></li>
-      <li><a href="questions.html">Questions et limites</a></li>
+      <li><a href="plugins.html">Plugins</a></li>
+      <li><a href="mode-d-emploi.html">Aide</a></li>
+      <li><a href="questions.html">Questions</a></li>
       <li><a href="nouveautes.html">Nouveautés</a></li>
       <li><a href="confidentialite.html">Confidentialité</a></li>
       <li><a href="licences.html">Licences</a></li>
