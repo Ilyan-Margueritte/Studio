@@ -161,14 +161,22 @@ if (typeof document === "undefined") {
     changer(neufs);
     choisi = i + 1;
     rangee();
+    voie.children[choisi].focus(); // « Couper ici » vient d'être désactivé : le clavier continue ici.
   };
-  supprime.onclick = () => { jouer(false); changer(clips.toSpliced(choisi, 1)); rangee(); };
-  annule.onclick = () => { const a = avant.pop(); if (a) { jouer(false); ({ clips, choisi } = a); rangee(); } };
+  supprime.onclick = () => { jouer(false); changer(clips.toSpliced(choisi, 1)); rangee(); if (!clips.length) annule.focus(); };
+  annule.onclick = () => { const a = avant.pop(); if (a) { jouer(false); ({ clips, choisi } = a); rangee(); if (!avant.length) lire.focus(); } };
 
   rangee();
-  // Une seule lecture au départ, si l'ordinateur ne demande pas moins de mouvement.
-  if (!calme) document.fonts.ready.then(() => { if (t === 2 && !joue && !avant.length && document.activeElement !== curseur) { t = 0; jouer(true); } });
-  new IntersectionObserver(([e]) => { if (!e.isIntersecting && joue) jouer(false); }).observe($("scene"));
+  // Une seule lecture sans clic, quand le film apparaît, si l'ordinateur ne demande pas moins de
+  // mouvement et si personne n'y a touché. Hors de vue, la lecture s'arrête.
+  let neuf = !calme;
+  $("scene").closest(".heros").addEventListener("click", () => (neuf = false));
+  curseur.addEventListener("input", () => (neuf = false));
+  new IntersectionObserver((vues) => {
+    const visible = vues.at(-1).intersectionRatio >= .5;
+    if (!visible) { if (joue) jouer(false); return; }
+    if (neuf) { neuf = false; t = 0; jouer(true); }
+  }, { threshold: .5 }).observe($("scene"));
 
   // Effets de la page Motion.
   const essai = $("essai"), morceaux = lettres(essai);

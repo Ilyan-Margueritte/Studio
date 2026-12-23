@@ -56,7 +56,7 @@ def partage(captures: Path) -> None:
 
     texte(226, "Studio", 104, 800)
     texte(374, "L'éditeur vidéo en français,\npensé pour les petits PC", 32, 600)
-    texte(530, "Gratuit. Windows et Linux.", 26, 500)
+    texte(530, "Gratuit, pour Windows.", 26, 500)
     ecran = Image.open(captures / "montage.png").convert("RGB")
     ecran = ecran.crop((788, 0, 2212, 1536)).resize((676, 729), Image.LANCZOS)
     im.paste(ecran.crop((0, 0, 676, 630)), (524, 0))

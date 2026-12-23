@@ -41,7 +41,7 @@ async function versions() {
   try {
     v = await lireGithub(`${API}/latest`);
   } catch {
-    if (windows) windows.querySelector("[data-statut]").textContent = "GitHub ne répond pas : impossible de savoir d’ici si une version est publiée. La liste est sur la page des versions.";
+    for (const paquet of [windows, linux]) if (paquet) paquet.querySelector("[data-statut]").textContent = "GitHub ne répond pas : impossible de savoir d’ici si une version est publiée. La liste est sur la page des versions.";
     return;
   }
   const zip = v && fichier(v, /^Studio-Windows\.zip$/);
@@ -65,7 +65,9 @@ async function journal() {
       return el("article", "", [el("h3", `Studio ${numero(v)}, ${jour(v.published_at)}`), notes, el("p", "", [lien])]);
     }));
   } catch {
-    zone.replaceChildren(el("p", "GitHub ne répond pas : la liste des versions est sur la page du projet."));
+    const lien = el("a", "Ouvrir la page des versions sur GitHub");
+    lien.href = `${DEPOT}/releases`;
+    zone.replaceChildren(el("p", "GitHub ne répond pas : la liste des versions ne peut pas s’afficher ici."), el("p", "", [lien]));
   }
 }
 

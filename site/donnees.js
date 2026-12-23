@@ -10,6 +10,7 @@ const NOUVEAUTES = [
   { id: "parametres", pret: false, nom: "Paramètres", texte: "Un écran pour régler Studio à votre façon." },
   { id: "versions", pret: false, nom: "Versions d’un film", texte: "Garder une étape de votre film et y revenir plus tard." },
   { id: "ia", pret: false, nom: "Studio IA", texte: "Demander un changement en français, le voir, puis l’accepter ou le refuser." },
+  { id: "bruitages", pret: false, nom: "Bruitages", texte: "Fabriquer un bruitage dans Studio, ou en choisir un libre de droits dans une bibliothèque en ligne." },
   { id: "fondu", pret: false, nom: "Fondu entre deux clips", texte: "Une vidéo s’efface pendant que la suivante apparaît." },
   { id: "vitesse", pret: false, nom: "Vitesse des clips", texte: "Ralentir ou accélérer une vidéo." },
   { id: "scenes", pret: false, nom: "Scènes toutes prêtes", texte: "Des animations à poser dans le film, puis à changer." },
