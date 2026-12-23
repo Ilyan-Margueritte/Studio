@@ -96,6 +96,11 @@ impl Moteur {
         self.photos.insert(media, photo);
     }
 
+    /// Rend les photos données : un film qui en a cent ne les garde pas toutes en mémoire.
+    pub fn oublier_les_photos(&mut self) {
+        self.photos.clear();
+    }
+
     /// Finit l'image `n` du film : `image` contient déjà la vidéo, opaque, en
     /// `largeur * hauteur * 4` octets.
     pub fn dessiner(&mut self, projet: &Projet, n: Images, image: &mut [u8]) {

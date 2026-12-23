@@ -7,6 +7,7 @@ mod demo;
 mod dossier;
 mod ecoute;
 mod etat;
+mod fichiers;
 mod icones;
 mod lecture;
 mod mesures;
@@ -122,11 +123,20 @@ fn main() {
     // La puce graphique s'il y en a une. Sinon le processeur : plus fluide que la carte simulée.
     .cpu_first(CpuFirst::Gpu)
     .on_quit_request(|s: &mut Etat, _| {
-        s.arreter_export();
-        s.ecoute.arreter();
+        // Tout ce qui peut retenir la fermeture passe avant : un refus n'arrête rien.
+        if s.fenetre == Some(etat::Fenetre::EnCours) && !std::mem::replace(&mut s.export_prevenu, true) {
+            return QuitResponse::Defer;
+        }
         if !s.enregistrer() && !std::mem::replace(&mut s.prevenu, true) {
             s.dire("Le film n'est pas enregistré : le disque est plein ou bloqué. Fermez encore une fois pour quitter sans enregistrer.");
             return QuitResponse::Defer;
+        }
+        s.arreter_export();
+        s.ecoute.arreter();
+        // Leurs ffmpeg s'arrêtent avec eux.
+        (s.lecture, s.fixe) = (None, None);
+        if let Some(t) = &s.travaux {
+            t.arreter(std::time::Duration::from_secs(3));
         }
         s.installer_maj();
         QuitResponse::Quit

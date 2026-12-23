@@ -5,6 +5,7 @@
 - Mode d'emploi : `NOTICE.txt`
 - Où on en est : `ETAT.md`
 - Aspect : `DESIGN.md`
+- Site de présentation : `site/`. Nouveautés annoncées : `site/donnees.js`. Images à refaire : `site/outils/images.py`
 - Pour un agent qui monte des vidéos : les modes d'emploi du dossier `agent/`
 - Licences des composants : `LICENCES.md`
 

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confidentialité : ce qui reste sur votre PC</title>
+<meta name="description" content="Ce que Studio garde sur votre ordinateur, ce qui part sur Internet et quand, et ce que fait ce site : ni cookie, ni mesure d'audience.">
+<meta name="theme-color" content="#1f2127" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dfe4ea" media="(prefers-color-scheme: light)">
+<link rel="canonical" href="https://ilyan-margueritte.github.io/Studio/confidentialite.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:site_name" content="Studio">
+<meta property="og:title" content="Confidentialité : ce qui reste sur votre PC">
+<meta property="og:description" content="Ce que Studio garde sur votre ordinateur, ce qui part sur Internet et quand, et ce que fait ce site : ni cookie, ni mesure d'audience.">
+<meta property="og:url" content="https://ilyan-margueritte.github.io/Studio/confidentialite.html">
+<meta property="og:image" content="https://ilyan-margueritte.github.io/Studio/images/partage.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Studio, l'éditeur vidéo en français, avec une capture de sa timeline">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icone-180.png">
+<link rel="preload" href="polices/jost.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<noscript><style>.avec-js { display: none !important }</style></noscript>
+</head>
+<body>
+<a class="passer" href="#contenu">Aller au contenu</a>
+<header class="entete">
+  <div class="dedans">
+    <a class="marque" href="./"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#f9c80e" d="M0 0h1024v1024H0z"/><path fill="#17181c" d="M260 190l321 192v260L260 834z"/><path fill="#f2542d" d="M650 424l148 88-148 89z"/></svg>Studio</a>
+    <nav aria-label="Pages">
+      <a href="mode-d-emploi.html">Mode d’emploi</a>
+      <a href="questions.html">Questions</a>
+      <a href="nouveautes.html">Nouveautés</a>
+    </nav>
+    <a class="bouton fort" href="telecharger.html">Télécharger</a>
+  </div>
+</header>
+<main id="contenu">
+<div class="panneau titre-page">
+  <div class="dedans">
+    <h1>Confidentialité</h1>
+    <p>Vos vidéos et vos films restent sur votre ordinateur. Voici les seuls moments où Studio se sert d’Internet.</p>
+  </div>
+</div>
+<div class="panneau">
+  <div class="dedans lecture">
+    <nav class="sommaire" aria-label="Dans cette page">
+      <ul>
+        <li><a href="#reste">Ce qui reste chez vous</a></li>
+        <li><a href="#part">Ce qui part</a></li>
+        <li><a href="#diagnostic">Le diagnostic</a></li>
+        <li><a href="#site">Ce site</a></li>
+      </ul>
+    </nav>
+    <div class="corps">
+      <section id="reste">
+        <h2>Ce qui reste sur votre PC</h2>
+        <ul>
+          <li>Vos vidéos, vos photos et vos musiques. Studio les lit là où elles sont.</li>
+          <li>Vos films, leurs copies légères et vos réglages, dans <code>%LOCALAPPDATA%\Studio</code> sous Windows et <code>~/.local/share/Studio</code> sous Linux.</li>
+          <li>Le son écouté pour les sous-titres, quand vous choisissez « Ce PC ».</li>
+        </ul>
+        <p>Studio n’a pas de compte et n’envoie aucune statistique.</p>
+      </section>
+      <section id="part">
+        <h2>Ce qui passe par Internet</h2>
+        <table class="pile">
+          <thead><tr><th scope="col">Quand</th><th scope="col">Avec qui</th><th scope="col">Quoi</th></tr></thead>
+          <tbody>
+          <tr><td>Au démarrage, sous Windows</td><td>GitHub</td><td>Studio demande s’il existe une nouvelle version et la télécharge.</td></tr>
+          <tr><td>Une fois, si vous choisissez les sous-titres sur le PC</td><td>Hugging Face</td><td>Studio télécharge de quoi écouter vos vidéos, 190 Mo.</td></tr>
+          <tr><td>Seulement si vous choisissez « Un service en ligne »</td><td>Le service choisi, par exemple Groq ou OpenAI</td><td>Le son de vos vidéos et votre clé personnelle sont envoyés à ce service. Ses propres règles s’appliquent.</td></tr>
+          </tbody>
+        </table>
+        <p>Comme pour toute connexion, chacun de ces services voit l’adresse IP de votre box. La clé d’un service en ligne est gardée dans un fichier de votre PC. Elle n’apparaît ni dans le journal, ni dans le diagnostic.</p>
+      </section>
+      <section id="diagnostic">
+        <h2>Le diagnostic</h2>
+        <p>C’est un fichier texte créé quand vous cliquez sur « Créer un diagnostic ». Il contient la version de Studio, le modèle du processeur, la mémoire, la fluidité de la lecture et les dernières lignes du journal, où figurent des noms de fichiers. Studio ne l’envoie à personne : c’est vous qui décidez de le joindre à un message.</p>
+      </section>
+      <section id="site">
+        <h2>Ce site</h2>
+        <p>Ce site n’a ni cookie, ni mesure d’audience, ni formulaire. Il ne garde rien dans votre navigateur. La police et les images viennent du site lui-même.</p>
+        <p>Il est hébergé par GitHub Pages, qui enregistre l’adresse IP des visiteurs pour des raisons de sécurité. Les pages Accueil, Télécharger et Nouveautés demandent aussi à GitHub la liste des versions publiées. <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement">Lire les règles de GitHub</a></p>
+        <p>Site non professionnel. Hébergeur : GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.</p>
+      </section>
+    </div>
+  </div>
+</div>
+</main>
+<footer class="pied">
+  <div class="dedans">
+    <ul>
+      <li><a href="telecharger.html">Télécharger</a></li>
+      <li><a href="mode-d-emploi.html">Mode d’emploi</a></li>
+      <li><a href="questions.html">Questions et limites</a></li>
+      <li><a href="nouveautes.html">Nouveautés</a></li>
+      <li><a href="confidentialite.html">Confidentialité</a></li>
+      <li><a href="licences.html">Licences</a></li>
+      <li><a href="https://github.com/Ilyan-Margueritte/Studio">Code sur GitHub</a></li>
+    </ul>
+    <p class="petit">Site sans cookie ni mesure d’audience. Police Jost, licence SIL OFL. Icônes Lucide, licence ISC.</p>
+  </div>
+</footer>
+</body>
+</html>
