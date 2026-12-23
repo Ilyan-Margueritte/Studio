@@ -34,6 +34,7 @@
 - Film abîmé ou disque plein : rien n'est écrasé.
 - Remplacement du programme pendant qu'il tourne.
 - Lecture à 30 images par seconde sur 2 cœurs sans carte graphique, environ 215 Mo, même avec un fondu enchaîné.
+- Les huit scènes prêtes avec caméra, ombres, halos et flous : 30 images par seconde, aucune perdue, 219 Mo, sur le même PC. Cinq calques très rapides avec tout à la fois demandent jusqu'à 23 ms par image (mesuré sous Linux seulement).
 - Assistant IA : avec un faux assistant et un faux service seulement, jamais avec un vrai compte Claude Code ou opencode. La qualité des films et des plugins écrits par un vrai modèle n'est donc pas mesurée.
 - Page IA : proposition, discussions gardées par film, plugin vérifié puis montré, modèle par assistant (calcul testé et captures, pas les gestes).
 - Bruitages : 24 fabriqués par Studio, et 320 en ligne (CC0) dont l'empreinte est vérifiée.
