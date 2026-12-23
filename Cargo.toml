@@ -12,6 +12,7 @@ projet = { path = "crates/projet" }
 anim = { path = "crates/anim" }
 rendu = { path = "crates/rendu" }
 media = { path = "crates/media" }
+bruitages = { path = "crates/bruitages" }
 audio = { path = "crates/audio" }
 film = { path = "crates/film" }
 maj = { path = "crates/maj" }

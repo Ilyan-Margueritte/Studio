@@ -4,7 +4,7 @@
 Usage : python3 essai-export.py <dossier de studio-cli> <dossier de sortie>
 ffmpeg et ffprobe sont pris dans <dossier de studio-cli>/outils.
 """
-import json, pathlib, subprocess, sys
+import json, os, pathlib, subprocess, sys
 
 programmes, sortie = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
 sortie.mkdir(parents=True, exist_ok=True)
@@ -92,4 +92,27 @@ for nom, taille, *option in (("paysage", (1920, 1080)), ("vertical-9x16", (1080,
     for t in (1.0, 2.8, 4.0, 6.0):
         ffmpeg("-ss", t, "-i", video, "-frames:v", "1", "-vf", "scale=-2:480", sortie / f"{nom}-{t}.png")
     assert not list(sortie.glob("*temporaire*"))
+# Les bruitages : chacun posé dans un film, relu par ffmpeg, et dessiné pour être regardé.
+os.environ["STUDIO_DONNEES"] = str(sortie / "donnees")
+(sortie / "donnees").mkdir(exist_ok=True)
+(sortie / "sons").mkdir(exist_ok=True)
+projet = sortie / "bruitages.json"
+cli("nouveau", projet)
+cles = [l.split()[0] for l in cli("bruitages").splitlines()]
+for i, cle in enumerate(cles):
+    cli("bruitage", projet, cle, i * 90)
+cli("bruitage", projet, "pop", 10, "hauteur=1.5", "variante=2")
+# Le plus court du recueil en ligne : 18 millièmes de seconde, complétés par du silence.
+assert "Cran" in cli("sons-en-ligne", "compteur")
+cli("son-en-ligne", projet, "Cran", 30)
+p = json.loads(projet.read_text("utf-8"))
+assert len(p["medias"]) == len(p["musiques"]) == len(cles) + 2 and all(m["piste"] == "sons" for m in p["musiques"])
+for m in p["medias"]:
+    f = pathlib.Path(m["chemin"])
+    s = sonder(f)
+    assert abs(float(s["format"]["duration"]) * 30 - m["duree"]) < 0.01, (f.name, s["format"], m["duree"])
+    assert "fort=0.00" not in cli("infos", f), f"{f.name} est muet"
+    ffmpeg("-i", f, "-lavfi", "showspectrumpic=s=480x240:legend=0:scale=log:fscale=log", sortie / "sons" / f"{f.stem}.png")
+assert not [f for f in (sortie / "donnees").rglob("*") if f.suffix in (".partiel", ".nouveau")]
+print(len(p["medias"]), "bruitages vérifiés")
 print("export vérifié")

@@ -9,6 +9,7 @@ name = "studio-cli"
 path = "src/main.rs"
 
 [dependencies]
+bruitages.workspace = true
 film.workspace = true
 media.workspace = true
 parole.workspace = true

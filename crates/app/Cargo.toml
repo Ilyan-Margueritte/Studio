@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 anim.workspace = true
 audio.workspace = true
+bruitages.workspace = true
 film.workspace = true
 maj.workspace = true
 media.workspace = true
