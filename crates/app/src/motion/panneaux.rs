@@ -220,6 +220,7 @@ fn animations(s: &Etat) -> El {
     c.child(row().w_full().flex_wrap().gap(6.0).children(montres.map(|e| {
         tuile_effet(s, e, ouvert, actuel == Some(e), |s, e| s.animer(Some(e)))
     })))
+    .children(crate::sons::bouton_effet(s))
 }
 
 // ---- réglages

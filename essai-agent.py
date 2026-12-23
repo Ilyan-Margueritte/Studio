@@ -53,6 +53,8 @@ for a in re.findall(r'`(\{"action":"(?:rogner|deplacer_clip|volume|fondre)".*?\}
 f = film()
 f["calques"][0]["couleur"] = [249, 200, 14]
 cli("faire", "Film 1", json.dumps({"action": "modifier_calque", "calque": f["calques"][0]}))
+cli("faire", "Film 1", json.dumps({"action": "coller", "image": 60, "morceaux": {"debut": f["titres"][0]["debut"], "titres": [f["titres"][0]]}}))
+assert film()["titres"][-1]["debut"] == 60
 f = film()
 assert len(f["clips"]) == 1 and f["clips"][0]["duree"] == 90 and len(f["titres"]) >= 2, f
 assert f["calques"][0]["couleur"] == [249, 200, 14] and (ici / "resultat.mp4").stat().st_size > 10_000
@@ -62,7 +64,9 @@ clip = int(cli("importer", "Film 1", "video.mp4").split()[-1])
 cli("faire", "Film 1", json.dumps({"action": "supprimer", "id": clip}))
 retirer = json.loads(re.search(r'`(\{"action":"retirer_media".*?\})`', texte)[1])
 cli("faire", "Film 1", json.dumps({**retirer, "id": film()["medias"][-1]["id"]}))
-assert len(film()["medias"]) == 1
+f = film()
+assert sum(m["genre"] == "video" for m in f["medias"]) == 1
+assert sorted(m["debut"] for m in f["musiques"] if m["piste"] == "sons") == [30, 60], f["musiques"]
 
 # Film neuf : les numéros de l'exemple sont les vrais.
 for ligne in lire("animer-un-film")[1]:

@@ -53,6 +53,8 @@ pub enum Fait {
     Modele(Result<(), String>),
     /// Octets que prennent les copies légères.
     Place(u64),
+    /// Bruitages : formes, écoutes et ajouts.
+    Sons(crate::sons::Recu),
     Ia(crate::ia::Nouvelle),
 }
 

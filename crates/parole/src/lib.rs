@@ -264,7 +264,8 @@ pub fn sous_titres(p: &Projet, dit: &[(Id, Vec<Phrase>)]) -> Vec<SousTitre> {
     v
 }
 
-fn curl() -> Command {
+/// Celui du système, et nul autre.
+pub fn curl() -> Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -278,7 +279,7 @@ fn curl() -> Command {
 }
 
 /// Lance un programme et rend ce qu'il écrit. `stop` l'interrompt.
-fn lancer(mut c: Command, entree: Option<&str>, stop: &AtomicBool) -> Result<Vec<u8>, String> {
+pub fn lancer(mut c: Command, entree: Option<&str>, stop: &AtomicBool) -> Result<Vec<u8>, String> {
     let nom = Path::new(c.get_program()).file_stem().unwrap_or_default().to_string_lossy().into_owned();
     c.stdin(if entree.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut e = c.spawn().map_err(|e| match e.kind() {
@@ -315,7 +316,8 @@ fn lancer(mut c: Command, entree: Option<&str>, stop: &AtomicBool) -> Result<Vec
     Err(format!("{nom} n'a pas réussi : {detail}"))
 }
 
-fn empreinte(f: &Path) -> std::io::Result<String> {
+/// SHA-256 d'un fichier.
+pub fn empreinte(f: &Path) -> std::io::Result<String> {
     let (mut f, mut h, mut tampon) = (std::fs::File::open(f)?, Sha256::new(), vec![0; 1 << 16]);
     loop {
         let n = f.read(&mut tampon)?;

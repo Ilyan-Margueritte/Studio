@@ -34,7 +34,7 @@ studio-cli faire "Film 1" '{"action":"supprimer","id":2}'
 ```
 `couper` donne le numéro du morceau de droite. Supprimer un clip rapproche les suivants : pars de la fin du film, ou relis-le entre deux coupes.
 Garde 5 à 8 images autour des phrases, sinon le début des mots est mangé.
-Autres actions : `{"action":"rogner","id":2,"depuis":30,"duree":90}`, `{"action":"deplacer_clip","id":2,"rang":0}`, `{"action":"volume","id":2,"volume":0.5}`, `{"action":"fondre","id":2,"debut":15,"fin":30}` (vient du noir et y retourne ; pour une musique, du silence), `{"action":"dupliquer","id":2}`. Avec `id`, `couper` coupe une musique.
+Autres actions : `{"action":"rogner","id":2,"depuis":30,"duree":90}`, `{"action":"deplacer_clip","id":2,"rang":0}`, `{"action":"volume","id":2,"volume":0.5}`, `{"action":"fondre","id":2,"debut":15,"fin":30}` (vient du noir et y retourne ; pour une musique, du silence), `{"action":"dupliquer","id":2}`, `{"action":"coller","image":90,"morceaux":{"debut":0,"titres":[{...}]}}` (des éléments pris tels quels dans `lire` : `clips`, `titres`, `musiques`, `scenes`, `calques` ; ils reçoivent de nouveaux numéros, et `debut` est le moment qui tombera sur `image`). Avec `id`, `couper` coupe une musique.
 
 ## 3. Habiller
 ```
@@ -51,6 +51,18 @@ studio-cli faire "Film 1" '{"action":"regler_calque","id":5,"propriete":"x","val
 - Avec `image`, `regler_calque` pose un losange à ce moment du film. Deux losanges différents font un mouvement.
 - Texte ou couleur d'un calque : prends-le dans `lire`, change-le, renvoie-le entier avec `{"action":"modifier_calque","calque":{...}}`.
 - Couleur qui change dans le temps : ajoute au calque `"couleurs":[{"t":0,"couleur":[31,175,63]},{"t":30,"couleur":[242,84,45]}]`. `t` compte des images depuis le début du calque, dans l'ordre. Quand `couleurs` n'est pas vide, `couleur` ne sert plus.
+
+### Bruitages
+```
+studio-cli bruitages
+studio-cli bruitage "Film 1" souffle-court 30
+studio-cli bruitage "Film 1" pop 60 hauteur=1.2 variante=1
+studio-cli sons-en-ligne cloche
+```
+- `bruitages` donne la clé, la durée en images et l'usage de chacun. Studio les fabrique sans internet.
+- Un souffle quand un élément glisse, un pop quand il rebondit, un impact sous un titre fort. Peu de sons, bien placés.
+- Réglages : `hauteur` et `duree` de 0.5 à 2, `force` de 0.5 à 1.5, `variante` 0, 1, 2…
+- `sons-en-ligne` cherche dans 320 sons libres (CC0) sans rien envoyer. `studio-cli son-en-ligne "Film 1" "<nom exact>" 30` télécharge ce son et le pose.
 
 ## 4. Vérifier, puis exporter
 Un fichier déplacé par la personne ne se lit plus : `studio-cli retrouver "Film 1" 1 "nouveau dossier/video.mp4"` (1 est son `id` dans `medias`) le remplace, avec les autres fichiers manquants du même dossier. `{"action":"retirer_media","id":1}` oublie un fichier qui ne sert plus.
