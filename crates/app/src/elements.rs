@@ -30,11 +30,11 @@ const FORMES: usize = 9;
 const MODELES: [Modele; 18] = [
     Modele { nom: "Flèche", calque: r#"{"forme":"fleche","duree":90,"taille":0.25,"couleur":[249,200,14],"entree":{"effet":"gauche","duree":12},"sortie":{"effet":"fondu","duree":8}}"# },
     Modele { nom: "Cercle", calque: r#"{"forme":"anneau","nom":"Cercle","duree":90,"taille":0.4,"couleur":[242,84,45],"entree":{"effet":"grandit","duree":12},"sortie":{"effet":"fondu","duree":8}}"# },
-    Modele { nom: "Cadre", calque: r#"{"forme":"cadre","duree":90,"taille":0.4,"largeur":1.6,"couleur":[242,84,45],"entree":{"effet":"grandit","duree":12},"sortie":{"effet":"fondu","duree":8}}"# },
+    Modele { nom: "Cadre", calque: r#"{"forme":"cadre","duree":90,"epaisseur":0.08,"taille":0.4,"largeur":1.6,"couleur":[242,84,45],"entree":{"effet":"grandit","duree":12},"sortie":{"effet":"fondu","duree":8}}"# },
     Modele { nom: "Surligneur", calque: r#"{"forme":"carre","nom":"Surligneur","duree":90,"taille":0.12,"largeur":5,"opacite":0.45,"couleur":[249,200,14],"entree":{"effet":"deroule","duree":15},"sortie":{"effet":"fondu","duree":8}}"# },
     Modele { nom: "Rond", calque: r#"{"forme":"rond","duree":90,"taille":0.3,"couleur":[75,123,255],"entree":{"effet":"rebondit","duree":18},"sortie":{"effet":"fondu","duree":8}}"# },
     Modele { nom: "Rectangle", calque: r#"{"forme":"carre","nom":"Rectangle","duree":90,"taille":0.25,"largeur":2,"couleur":[242,84,45],"entree":{"effet":"grandit","duree":12},"sortie":{"effet":"fondu","duree":8}}"# },
-    Modele { nom: "Trait", calque: r#"{"forme":"trait","duree":90,"couleur":[255,255,255],"entree":{"effet":"deroule","duree":12},"sortie":{"effet":"fondu","duree":8}}"# },
+    Modele { nom: "Trait", calque: r#"{"forme":"trait","duree":90,"taille":0.8,"epaisseur":0.06,"couleur":[255,255,255],"entree":{"effet":"deroule","duree":12},"sortie":{"effet":"fondu","duree":8}}"# },
     Modele { nom: "Bulle", calque: r#"{"forme":"bulle","duree":90,"taille":0.35,"couleur":[255,255,255],"entree":{"effet":"rebondit","duree":18},"sortie":{"effet":"fondu","duree":8}}"# },
     Modele { nom: "Cœur", calque: r#"{"forme":"coeur","duree":90,"taille":0.3,"couleur":[214,40,57],"entree":{"effet":"rebondit","duree":18},"sortie":{"effet":"fondu","duree":8}}"# },
     Modele { nom: "Sourire", calque: r#"{"forme":"sourire"}"# },

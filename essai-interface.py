@@ -197,6 +197,7 @@ attendre("le fondu enchaîné est posé", lambda: film()["clips"][1]["enchaine"]
 time.sleep(0.5); capture("5a-enchaine")
 touche(CTRL, ord("Z"))
 attendre("Annuler l'enlève aussi", lambda: film()["clips"][1]["enchaine"] == 0)
+cliquer(34, 79)  # l'onglet des transitions s'était ouvert
 # Vitesse, taille puis place de l'image, sur le premier morceau.
 avant = film()
 cliquer(L // 4, H - 262); cliquer(260, H - 140)
@@ -220,6 +221,34 @@ attendre("plus rien ne suit", lambda: film()["tout_suit"] is False)
 time.sleep(0.5); capture("5a-rien-ne-suit")
 touche(CTRL, ord("Z"))
 attendre("Annuler rend « Tout suit »", lambda: film()["tout_suit"])
+
+# Onglet Éléments : une flèche posée d'un clic, tirée sur l'image, puis glissée dans la timeline ; un filtre et une transition.
+cliquer(177, 79)
+time.sleep(0.5); cliquer(51, 239)
+f = attendre("la flèche est posée", lambda: film()["scenes"] and film())
+assert f["scenes"][0]["element"] and f["calques"][0]["forme"] == "fleche", f["scenes"]
+time.sleep(1); capture("5b-element")
+milieu = (58 + H - 324 - 54) // 2
+cliquer(L // 2, milieu, vers=(L // 2 + 70, milieu))
+attendre("la flèche suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.55 and film()["clips"] == avant["clips"])
+time.sleep(0.5); capture("5b-element-tire")
+touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
+attendre("Annuler l'enlève", lambda: not film()["scenes"] and not film()["calques"])
+cliquer(51, 239, vers=(L * 2 // 3, H - 190))
+attendre("la flèche glissée tombe dans la timeline", lambda: film()["scenes"] and film()["scenes"][0]["element"] and film()["calques"][0]["debut"] > 100)
+time.sleep(0.5); capture("5b-element-glisse")
+touche(CTRL, ord("Z"))
+attendre("Annuler l'enlève aussi", lambda: not film()["scenes"])
+cliquer(197, 175); cliquer(135, 239)
+attendre("un clip est plus chaud", lambda: [c["filtre"]["style"] for c in film()["clips"] if c["filtre"]] == ["chaud"])
+time.sleep(1); capture("5b-filtre")
+touche(CTRL, ord("Z"))
+cliquer(72, 175); cliquer(51, 311)
+attendre("un clip monte à la place de l'autre", lambda: any(c["enchaine"] and c["transition"] == "monte" for c in film()["clips"]))
+time.sleep(0.5); capture("5b-transition")
+touche(CTRL, ord("Z"))
+attendre("Annuler rend les morceaux", lambda: film()["clips"] == avant["clips"])
+cliquer(34, 79)
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
 cliquer(643, 27)

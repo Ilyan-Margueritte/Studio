@@ -57,7 +57,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - Onglet Éléments : quatre boutons, Formes, Autocollants, Transitions, Filtres, puis neuf tuiles de 78 x 66, trois par rangée. Leur image vient du vrai moteur et ne bouge pas. Le filtre ou la transition en place est jaune ; « Aucun » l'enlève.
 - Un clic pose à la barre de lecture. Tout se glisse aussi dans la timeline, comme un titre, une scène ou un fichier : un trait rose montre où ça tombe, un cadre rose de 4 montre le clip qui recevrait le filtre.
 - Sur l'image, un élément a les mêmes poignées que dans Motion. À droite, la même fiche, sans losanges ni ordre des calques ; sa position est derrière « Avancé ».
-- Dans les réglages d'un clip, un bouton nomme le filtre et un autre la transition : ils ouvrent l'onglet, les tuiles n'existent qu'à un endroit.
+- Dans les réglages d'un clip, un bouton nomme le filtre et un autre la transition : ils ouvrent l'onglet, les tuiles n'existent qu'à un endroit. Tant que l'onglet montre les filtres ou les transitions, leur réglage passe en haut de la fiche.
 - Autocollants dessinés par Studio : aplats, contour blanc, aucune image ni police d'ailleurs.
 
 ## Accueil

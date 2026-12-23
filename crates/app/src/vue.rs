@@ -4,6 +4,7 @@ use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::apporter::Quoi;
+use crate::elements::Rayon;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
 use crate::confort::VIF;
 use crate::{accueil, apporter, confort, ecoute, fichiers, ia, maintenir, motion, parametres, timeline, versions};
@@ -353,7 +354,12 @@ pub fn reglages(s: &Etat) -> El {
         let x = lieu.clip;
         let (id, zoom, lumiere) = (x.id, x.zoom, x.lumiere);
         let m = p.media(x.media);
-        let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, x.media));
+        // Ce qu'on règle dans l'onglet Éléments passe en premier, sinon il faudrait faire défiler pour le trouver.
+        let ouvert = Some(s.elements).filter(|_| s.onglet == Onglet::Elements && s.page == Page::Montage);
+        let (mut filtre, mut transition) = (Some(crate::elements::reglage_du_filtre(s, x)), crate::enchainer::reglage(s, &lieu));
+        let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, x.media))
+            .children(filtre.take_if(|_| ouvert == Some(Rayon::Filtres)))
+            .children(transition.take_if(|_| ouvert == Some(Rayon::Transitions)));
         let c = if m.is_some_and(|m| m.a_du_son) { c.child(volume(s, id, x.volume)) } else { c };
         let c = c.children(m.filter(|m| m.genre != Genre::Image).map(|_| crate::vitesse::reglage(s, x)));
         c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, unite: Unite::Pourcent, repos: Some(1.0) }
@@ -361,8 +367,8 @@ pub fn reglages(s: &Etat) -> El {
             .child(crate::cadrer::reglage(s, x))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
                 .el(th, s.dedans(), move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
-            .child(crate::elements::reglage_du_filtre(s, x))
-            .children(crate::enchainer::reglage(s, &lieu))
+            .children(filtre)
+            .children(transition)
             // Du côté d'un fondu enchaîné, pas de noir.
             .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"], [lieu.entree == 0, lieu.sortie == 0]))
             .child(crate::cadrer::avance(s, x))

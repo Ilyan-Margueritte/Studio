@@ -15,6 +15,7 @@
 - Un agent modifie le film pendant qu'il est ouvert dans Studio, et « Annuler » enlève ses changements.
 - Remettre une vidéo déplacée avec « Retrouver ».
 - Poser un média à la barre de lecture, fondu enchaîné, vitesse d'un clip, cadrage à la souris, « Tout suit ».
+- Onglet Éléments : poser une flèche, la tirer sur l'image, la glisser dans la timeline, poser un filtre et une transition.
 - Garder une version du film, ouvrir les paramètres.
 - Fermer Studio pendant un export : il demande avant.
 - Installer un plugin livré avec Studio et créer un générique avec lui.
@@ -22,6 +23,7 @@
 
 ## Essayé sans l'interface (tests et ligne de commande)
 - Photo avec transparence dans un calque, 25 effets d'entrée et de sortie, 12 en continu, 14 formes, scènes déplacées et étirées.
+- Neuf formes prêtes, neuf autocollants animés dessinés par Studio, huit transitions, huit filtres de couleur à force réglable.
 - Fondus, musique coupée, éléments dupliqués, films renommés.
 - Photos, musique, vidéo verticale, export 9:16.
 - Volume, zoom, lumière, styles et animations des titres.
@@ -40,6 +42,7 @@
 
 ## Écrit, mais pas encore essayé avec l'interface
 - Glisser des fichiers depuis un dossier.
+- Glisser un titre, une scène, un filtre ou une transition dans la timeline (calcul testé, pas le geste).
 - Sélection multiple, copier et coller, zoom sous la souris (calcul testé, pas tous les gestes).
 - Appui de 3 secondes pour supprimer un film ou une scène, avec un vrai doigt qui hésite.
 - Importer une musique ou un bruitage, export en 720p, arrêt d'un export.
