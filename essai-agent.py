@@ -66,7 +66,8 @@ retirer = json.loads(re.search(r'`(\{"action":"retirer_media".*?\})`', texte)[1]
 cli("faire", "Film 1", json.dumps({**retirer, "id": film()["medias"][-1]["id"]}))
 f = film()
 assert sum(m["genre"] == "video" for m in f["medias"]) == 1
-assert sorted(m["debut"] for m in f["musiques"] if m["piste"] == "sons") == [30, 60], f["musiques"]
+# Posés à 30 et 60, les sons ont suivi leur image quand `rogner` a enlevé la première seconde du clip.
+assert sorted(m["debut"] for m in f["musiques"] if m["piste"] == "sons") == [0, 30], f["musiques"]
 
 # Film neuf : les numéros de l'exemple sont les vrais.
 for ligne in lire("animer-un-film")[1]:
