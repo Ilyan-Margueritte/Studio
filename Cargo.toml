@@ -19,6 +19,7 @@ maj = { path = "crates/maj" }
 ia = { path = "crates/ia" }
 parole = { path = "crates/parole" }
 partage = { path = "crates/partage" }
+plugins = { path = "crates/plugins" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87", features = ["native-file-dialog"] }
 rune-sha = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87" }
 rune-update = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87", default-features = false, features = ["ed25519"] }

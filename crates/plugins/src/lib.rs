@@ -1,0 +1,10 @@
+//! Les plugins de Studio : un fichier à installer, et des scripts qui ne touchent qu'au film.
+//! Voir README.md pour en écrire un.
+
+mod bac;
+mod fichier;
+mod magasin;
+
+pub use bac::{Composant, Demande, Panne, Reponse, Valeur, Valeurs, executer};
+pub use fichier::{Bouton, EXTENSION, Evenement, OCTETS_MAX, Ou, Palette, Plugin, ThemePlugin};
+pub use magasin::{Installe, Magasin};
