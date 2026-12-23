@@ -25,7 +25,7 @@ const DEPARTS: [(&str, &str, &str); 6] = [
 ];
 pub const PLUGIN: &str = "Crée un plugin pour les anniversaires : j'écris un prénom et un âge, et il fait une scène animée.";
 /// Largeur et hauteur de l'image d'une carte du plan.
-const CARTE: (f32, f32) = (124.0, 62.0);
+const CARTE: (f32, f32) = (124.0, 70.0);
 // shortcut: au-delà, la bande ne dit plus rien et coûte à dessiner ; le montage montre tout.
 const CARTES_MAX: usize = 60;
 
@@ -45,11 +45,13 @@ fn sans_assistant(s: &Etat) -> bool {
 
 pub fn page(s: &Etat, cx: &Cx<Etat>) -> El {
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch();
+    // Ce que l'en-tête laisse : de quoi centrer ce qui est plus petit.
+    let haut = cx.window_size().1 - 58.0;
     if sans_assistant(s) {
-        return corps.child(installer(s));
+        return corps.child(installer(s, haut));
     }
     let vide = s.vu().duree() == 0;
-    let film = if vide { depart(s) } else { ecran(s, cx).w_full() };
+    let film = if vide { depart(s, cx.window_size().0 - largeur(cx.window_size().0), haut) } else { ecran(s, cx).w_full() };
     let centre = col().grow(1.0).min_w(0.0).min_h(0.0).gap(4.0).child(film)
         .children(s.ia.proposition.is_some().then(|| barre(s, cx.window_size().0 >= 1170.0)))
         .children(plan(s));
@@ -57,20 +59,21 @@ pub fn page(s: &Etat, cx: &Cx<Etat>) -> El {
 }
 
 /// Le film est vide : de quoi commencer en un clic.
-fn depart(s: &Etat) -> El {
+fn depart(s: &Etat, large: f32, haut: f32) -> El {
     let th = &s.theme;
     let zone = col().key("ia/depart").w_full().grow(1.0).min_h(0.0).fill(th.ecran).scroll(ScrollSpec::default());
-    let fond = col().w_full().min_h(400.0).center().padding(16.0).gap(14.0);
+    let haut = if s.projet().scenes.is_empty() { haut } else { haut - 138.0 };
+    let fond = col().w_full().min_h(haut).center().padding(16.0).gap(14.0);
     if let Some((_, t)) = &s.ia.attente {
         return zone.child(fond
             .child(mot(format!("Votre film se prépare… {} s", t.seconde), 24.0, 800.0, th.encre).role("status"))
             .child(mot("Il s'affichera ici. Vous le regarderez avant de le garder.", 16.0, 500.0, th.attenue)));
     }
-    let l = 176.0;
+    let l = ((large - 60.0) / 3.0).min(((haut - 190.0) / 2.0 - 30.0) * 16.0 / 9.0).clamp(150.0, 240.0).floor();
     let tuiles = DEPARTS.into_iter().filter_map(|(prete, titre, demande)| {
         let i = PRETES.iter().position(|x| x.nom == prete)?;
         let e = col().w(l).pb(6.0).gap(6.0).fill(th.panneau)
-            .child(image(s, Sujet::Prete(i), l, 99.0))
+            .child(image(s, Sujet::Prete(i), l, l * 9.0 / 16.0))
             .child(row().px(8.0).child(mot(titre, 15.0, 600.0, th.encre)));
         Some(appuyable(e, &format!("ia/depart/{prete}"), titre, true, th, move |s: &mut Etat| _ = s.demander_a_l_ia(demande.into())).help(demande))
     });
@@ -182,7 +185,7 @@ fn plan(s: &Etat) -> Option<El> {
         let marque = propose.and_then(|_| marque(s.projet(), s.vu(), id)).map(|m| {
             row().absolute(0.0, 0.0).px(6.0).py(2.0).fill(th.choix).child(mot(m, 12.0, 700.0, th.sur_choix))
         });
-        let quand = if rangee { "À poser".into() } else { format!("{}, {:.1} s", temps(debut, false), duree as f32 / 30.0) };
+        let quand = if rangee { "À poser".into() } else { format!("{}, {:.1} s", temps(debut, false), duree as f32 / 30.0).replace('.', ",") };
         let e = col().w(CARTE.0).pb(6.0).gap(3.0).fill(fond)
             .child(el().size(CARTE.0, CARTE.1).child(c.image).children(marque))
             .child(row().w_full().px(6.0).gap(5.0).items_center()
@@ -239,17 +242,17 @@ fn construit(s: &Etat) -> El {
 }
 
 /// Aucun assistant sur ce PC : la page entière sert à en avoir un.
-fn installer(s: &Etat) -> El {
+fn installer(s: &Etat, haut: f32) -> El {
     let th = &s.theme;
     let i = &s.ia;
     let zone = col().key("ia/absent").grow(1.0).min_w(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default());
-    let fond = col().w_full().min_h(420.0).center().padding(24.0).gap(18.0);
+    let fond = col().w_full().min_h(haut).center().padding(24.0).gap(18.0);
     if let (Etape::Installe(o), Some(t)) = (i.etape, &i.installation) {
         return zone.child(fond.child(en_cours(th, o, t.seconde, &i.ligne.lock().expect("jamais empoisonné"))));
     }
     let carte = |o: Outil, fort: bool| {
         let titre = format!("Installer {}", o.nom());
-        col().w(320.0).padding(16.0).gap(12.0).fill(th.champ)
+        col().w(320.0).padding(16.0).gap(12.0).fill(th.ecran)
             .child(mot(o.nom(), 19.0, 800.0, th.encre))
             .child(phrase(th, compte(o)))
             .children((!o.recette().automatique).then(|| phrase(th, "Sur ce PC, il s'installe à la main : Studio vous montre comment.")))

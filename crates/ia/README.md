@@ -7,4 +7,7 @@ Le Studio IA, sans interface : prépare la demande, la confie à l'assistant ins
 - Aucun chemin, nom de fichier ni nom de film ne part. Un média est décrit par son numéro, son genre et sa durée.
 - `PERMISES` (dans `actions.rs`) est la liste des actions acceptées. Une action nouvelle n'y est pas tant qu'on ne l'ajoute pas. Les plugins passent par la même liste. Installer ou activer un plugin n'est pas une action : l'assistant ne peut pas le faire.
 - Les règles de montage et de mouvement viennent de `agent/*/SKILL.md` : une seule source.
+- `Reponse.plugin` : l'assistant peut aussi écrire un plugin. L'appelant donne de quoi l'essayer (`plugins::verifier`) ; l'erreur repart à l'assistant, deux fois au plus. Rien n'est installé ici.
+- `modeles.rs` demande à opencode ses modèles et leur prix. Ceux de Claude Code sont les noms courts de sa documentation.
+- opencode 1 réessaie pendant des heures, sans rien dire, quand le service refuse. `attente_sans_fin` lit son journal et arrête tout de suite sur une limite ou une connexion refusée.
 - `essai-assistants.py` essaie les vrais outils sur GitHub, avec un faux service sur la même machine.

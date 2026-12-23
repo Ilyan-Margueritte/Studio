@@ -72,12 +72,12 @@ pub fn discussion(s: &Etat) -> El {
     let choisi = nom_choisi(s).map(|n| format!("Que changer dans « {n} » ?"));
     let m = i.modele_choisi();
     let modele = i.nom_du_modele(m);
-    c.child(
+    c.child(col().w_full().shrink_by(0.0).fill(th.champ).child(
         TextArea::new(&i.champ).label("Votre demande").placeholder(choisi.as_deref().unwrap_or("Décrivez ce que vous voulez")).width(Some(dedans)).auto_grow(2, 5)
             .on_edit(|s: &mut Etat| &mut s.ia.champ)
             .on_submit(|s: &mut Etat, _: &mut Tx| s.envoyer())
             .build(&th.kit),
-    )
+    ))
     .child(row().w_full().shrink_by(0.0).gap(8.0)
         .child(bouton("ia/modele", None, &modele).aide("Choisir le modèle de l'IA").actif(i.actif().is_some())
             .el(th, |s: &mut Etat| s.ouvrir_les_modeles()).grow(1.0).min_w(0.0).clip_soft(0.0))

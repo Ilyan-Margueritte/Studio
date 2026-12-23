@@ -77,6 +77,16 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 - Un calque non déplié montre ses losanges en petit, en bas de sa barre.
 - Accueil, Annuler et Refaire perdent leur texte sous 1170 points de large, Lire sous 1000 ; « Enregistré » et la durée totale disparaissent.
 
+## Page IA
+- Un studio, pas un montage avec un panneau : ni timeline, ni onglets de fichiers. On crée en demandant, on regarde en grand, on garde ou on refuse.
+- Gauche, 28 % de la fenêtre, entre 280 et 380 : la discussion. En haut « Nouvelle discussion » et « Anciennes » ; en bas le champ, le modèle et « Envoyer ».
+- Centre : le film, le plus grand possible. Film vide : six départs en tuiles de 150 à 240, avec leur vraie image. Un clic envoie une demande bien écrite.
+- Proposition : une barre de 54 juste sous l'image, Avant / Après, « Une autre version », « Refuser », « Garder ». Ce qui change est dit dans la discussion.
+- Bas : le plan du film, une bande de cartes de 124 dans l'ordre du temps, scènes, clips, titres et sons. « Nouveau » et « Modifié » sur ce que la proposition touche.
+- Droite, 272 : seulement quand une carte est choisie. Une scène montre ses calques ; un calque ouvre la même fiche que Motion ; le reste, les mêmes réglages que le montage.
+- Modèles : une liste. Le nom, une phrase qui dit à quoi il sert, le choisi en jaune. Huit au plus, puis « Les N modèles » avec une recherche.
+- Aucun assistant : la page entière sert à en installer un.
+
 ## Plugins
 - Un plugin ne dessine rien : Studio montre son panneau avec ses propres boutons, curseurs et champs. L'onglet « Plugins » n'existe que si un plugin actif en a besoin.
 - Avant d'installer : ce qu'il fait, puis ce qu'il ne peut pas faire, puis « Installer » et « Ne pas installer ».
