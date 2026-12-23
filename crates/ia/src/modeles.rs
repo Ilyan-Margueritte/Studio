@@ -113,7 +113,7 @@ fn retenir(id: &str, fiche: &Value) -> Option<(bool, String, Modele)> {
 
 /// Ceux d'opencode d'abord (aucune clé à avoir), puis les plus récents.
 fn classes(mut v: Vec<(bool, String, Modele)>) -> Vec<Modele> {
-    v.sort_by(|a, b| (b.0, &b.1, &b.2.id).cmp(&(a.0, &a.1, &a.2.id)));
+    v.sort_by(|a, b| (b.0, &b.1).cmp(&(a.0, &a.1)));
     v.into_iter().map(|x| x.2).collect()
 }
 
