@@ -184,8 +184,7 @@ fn main() {
         if s.fenetre == Some(etat::Fenetre::EnCours) && !std::mem::replace(&mut s.export_prevenu, true) {
             return QuitResponse::Defer;
         }
-        if !s.enregistrer() && !std::mem::replace(&mut s.prevenu, true) {
-            s.dire("Le film n'est pas enregistré : le disque est plein ou bloqué. Fermez encore une fois pour quitter sans enregistrer.");
+        if !s.peut_fermer() {
             return QuitResponse::Defer;
         }
         s.arreter_export();

@@ -91,9 +91,25 @@ impl Etat {
                 _ => actions.extend(ordre.iter().enumerate().map(|(rang, id)| Action::DeplacerClip { id: *id, rang })),
             }
         }
-        let tenus = self.choisis().chain((!self.est_choisi(g.id)).then_some(g.id));
-        actions.extend(tenus.filter(|id| !self.est_un_clip(*id)).filter_map(|id| {
-            let debut = (i64::from(self.mesures(id)?.0) + g.ecart).max(0) as Images;
+        let tenus: Vec<_> = self.choisis().chain((!self.est_choisi(g.id)).then_some(g.id)).collect();
+        // Où seront les clips une fois rangés.
+        let mut apres = self.projet().clone();
+        for a in &actions {
+            // Un refus sera dit par `agir_tous`.
+            let _ = apres.appliquer(a.clone());
+        }
+        // Les clips tenus : début et durée avant, début après.
+        let portes: Vec<_> = self.projet().clips_places()
+            .filter(|(_, c)| tenus.contains(&c.id))
+            .filter_map(|(d, c)| Some((d, c.duree, apres.clips_places().find(|x| x.1.id == c.id)?.0)))
+            .collect();
+        actions.extend(tenus.iter().filter(|id| !self.est_un_clip(**id)).filter_map(|&id| {
+            let ici = self.mesures(id)?.0;
+            // Posé sur un clip tenu, il reste sur la même image de ce clip.
+            let debut = match portes.iter().rfind(|(d, l, _)| (*d..d + l).contains(&ici)) {
+                Some((d, _, n)) => n + (ici - d),
+                None => (i64::from(ici) + g.ecart).max(0) as Images,
+            };
             Some(Action::Deplacer { id, debut })
         }));
         self.agir_tous(actions);
@@ -256,6 +272,37 @@ mod tests {
         tirer(&mut s, c[0], Prise::Milieu, 400.0);
         s.lacher(false);
         assert_eq!(s.projet().clips.iter().map(|x| x.id).collect::<Vec<_>>(), [c[2], c[1], c[0]]);
+    }
+
+    #[test]
+    fn un_clip_rogne_au_debut_se_rallonge() {
+        let (mut s, c, _) = etat();
+        // Les deux débuts sont rognés : le second commence alors à 40, moins que les 60 à lui rendre.
+        for (rang, ecart) in [(0, 60), (1, 60), (1, -500), (0, -500)] {
+            s.prendre(c[rang], false);
+            tirer(&mut s, c[rang], Prise::Gauche, ecart as f32);
+            s.lacher(false);
+            let x = &s.projet().clips[rang];
+            assert_eq!((x.depuis, x.duree), if ecart > 0 { (60, [100, 200][rang] - 60) } else { (0, [100, 200][rang]) });
+        }
+    }
+
+    #[test]
+    fn un_clip_et_son_titre_tires_ensemble_restent_ensemble() {
+        for suit in [true, false] {
+            let (mut s, c, t) = etat();
+            s.agir(Action::Suivre { oui: suit });
+            // Le premier titre est à l'image 50 du premier clip, le second sur le troisième.
+            s.prendre(c[0], false);
+            s.prendre(t[0], true);
+            tirer(&mut s, c[0], Prise::Milieu, 20.0);
+            s.lacher(false);
+            assert_eq!(s.projet().titres[0].debut, 50, "le clip n'a pas changé de place : lui non plus");
+            tirer(&mut s, c[0], Prise::Milieu, 600.0);
+            s.lacher(false);
+            assert_eq!(s.projet().clips.iter().map(|x| x.id).collect::<Vec<_>>(), [c[1], c[2], c[0]]);
+            assert_eq!(s.projet().titres[0].debut, 550, "tout suit : {suit}");
+        }
     }
 
     #[test]

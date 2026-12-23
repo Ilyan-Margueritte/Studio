@@ -8,7 +8,7 @@ use crate::confort::VIF;
 use crate::{accueil, apporter, confort, ecoute, fichiers, ia, maintenir, motion, parametres, timeline, versions};
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
-use rune_kit::{Dialog, TextArea, TextInput, headless};
+use rune_kit::{Dialog, ScrollBar, ScrollBarStyle, TextArea, TextInput, headless};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -203,7 +203,9 @@ fn gauche(s: &Etat) -> El {
         .child(onglets)
         .child(
             confort::d_un_coup(col(), format!("gauche/liste/{rang}")).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
-                .child(contenu.w_full().padding(12.0).gap(12.0)),
+                .child(contenu.w_full().padding(12.0).gap(12.0))
+                // Toujours montrée quand ça dépasse : sinon rien ne dit qu'il y a autre chose plus bas.
+                .scroll_bar_styled(ScrollBarStyle::from_kit(&th.kit).thumb(th.attenue).thumb_hover(th.encre).thumb_press(th.encre).always_visible()),
         )
 }
 
@@ -292,7 +294,8 @@ pub fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let vide = rangee.map_or(s.vu().duree(), |x| s.projet().bornes(x).1) == 0;
     let zone = col().key("ecran/zone").w_full().grow(1.0).min_h(0.0).center().fill(th.ecran);
     let scene_vide = s.page == Page::Motion && !s.projet().calques.iter().any(|c| Some(c.scene) == s.scene);
-    let zone = if scene_vide && vide {
+    // Sans le film derrière, une scène vide ne montrerait que du noir.
+    let zone = if scene_vide && (vide || !s.derriere) {
         zone.gap(14.0)
             .child(mot("Créez une scène animée", 24.0, 800.0, th.encre))
             .child(mot("Ajoutez un fond, un texte, une forme ou une photo avec les boutons de gauche.", 16.0, 500.0, th.attenue))

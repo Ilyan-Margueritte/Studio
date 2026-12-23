@@ -241,7 +241,7 @@ impl Etat {
             tvc: [0.0; 3],
             guide: None,
             scene: None,
-            derriere: true,
+            derriere: false,
             fixe: None,
             retour: None,
             film: Historique::nouveau(Projet::nouveau(Format::Paysage)),
@@ -543,8 +543,17 @@ impl Etat {
             self.dire("Le film n'a pas pu être enregistré. Faites de la place sur le disque : Studio réessaie tout seul.");
             return false;
         }
-        (self.a_enregistrer, self.enregistrer_a) = (false, None);
+        (self.a_enregistrer, self.enregistrer_a, self.prevenu) = (false, None, false);
         true
+    }
+
+    /// Faux une fois par travail non enregistré : la fermeture attend, et la personne est prévenue.
+    pub fn peut_fermer(&mut self) -> bool {
+        if self.enregistrer() || std::mem::replace(&mut self.prevenu, true) {
+            return true;
+        }
+        self.dire("Le film n'est pas enregistré : le disque est plein ou bloqué. Fermez encore une fois pour quitter sans enregistrer.");
+        false
     }
 
     pub fn dire(&mut self, m: impl Into<String>) {
@@ -617,6 +626,8 @@ impl Etat {
         self.panneaux_a_revoir();
         self.a_enregistrer = true;
         self.enregistrer_a = None;
+        // Ce travail-là n'a pas encore été annoncé comme perdu.
+        self.prevenu = false;
         if self.scene.is_some_and(|x| !self.existe(x)) {
             self.scene = self.projet().scene_a(self.position).or(self.projet().scenes.last().map(|s| s.id));
             if self.page == Page::Motion {
@@ -999,8 +1010,8 @@ impl Etat {
         // Ce qui bouge ensemble ne se colle pas à soi-même.
         let autre = |id: Id| Some(id) != sauf && (sauf.is_none() || !self.est_choisi(id));
         let mut r = vec![0];
-        // Une scène qui n'est pas dans le montage n'a rien à voir avec ses clips.
-        let seule = self.page == Page::Motion && self.scene.is_some_and(|s| p.est_rangee(s));
+        // On ne se colle pas à ce qu'on ne voit pas : film caché, ou scène qui n'est pas dans le montage.
+        let seule = self.page == Page::Motion && (!self.derriere || self.scene.is_some_and(|s| p.est_rangee(s)));
         r.extend(p.clips_places().filter(|(_, c)| !seule && autre(c.id)).flat_map(|(d, c)| bouts(d, c.duree)));
         if self.page == Page::Motion {
             let (d, f) = self.limites();
@@ -1050,7 +1061,8 @@ impl Etat {
         let i = i64::from;
         let ecart = match g.prise {
             Prise::Milieu => e.max(-i(self.premier_tenu(g.id).unwrap_or(debut))),
-            Prise::Gauche => e.clamp(-i(depuis).min(i(debut)), i(duree) - i(DUREE_MIN)),
+            // Un clip suit la file : son début dans le film ne limite pas ce qu'on peut lui rendre.
+            Prise::Gauche => e.clamp(-if file { i(depuis) } else { i(depuis).min(i(debut)) }, i(duree) - i(DUREE_MIN)),
             Prise::Droite if total == TRES_LONG => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
             Prise::Droite => e.clamp(i(DUREE_MIN) - i(duree), (i(total) - i(depuis) - i(duree)).max(0)),
         };
@@ -1374,6 +1386,14 @@ pub mod tests {
         assert!(!s.enregistrer() && !s.enregistre(), "il reste à enregistrer");
         s.nouveau_film(Format::Paysage, Page::Montage);
         assert_eq!(s.nom, "Film 2", "on ne quitte pas un film non enregistré");
+        assert!(!s.peut_fermer() && s.peut_fermer(), "prévenu, puis on peut quitter");
+        s.agir(Action::ChangerFormat { format: Format::Portrait });
+        assert!(!s.peut_fermer(), "un nouveau travail : prévenu à nouveau");
+        std::fs::remove_dir(&panne).unwrap();
+        assert!(s.peut_fermer());
+        std::fs::create_dir(&panne).unwrap();
+        s.agir(Action::ChangerFormat { format: Format::Paysage });
+        assert!(!s.peut_fermer(), "le disque se remplit une seconde fois");
         std::fs::remove_dir(&panne).unwrap();
         assert!(s.enregistrer());
 
