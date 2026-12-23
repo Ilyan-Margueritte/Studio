@@ -1054,7 +1054,8 @@ impl Etat {
         let i = i64::from;
         let ecart = match g.prise {
             Prise::Milieu => e.max(-i(self.premier_tenu(g.id).unwrap_or(debut))),
-            Prise::Gauche => e.clamp(-i(depuis).min(i(debut)), i(duree) - i(DUREE_MIN)),
+            // Un clip suit la file : son début dans le film ne limite pas ce qu'on peut lui rendre.
+            Prise::Gauche => e.clamp(-if file { i(depuis) } else { i(depuis).min(i(debut)) }, i(duree) - i(DUREE_MIN)),
             Prise::Droite if total == TRES_LONG => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
             Prise::Droite => e.clamp(i(DUREE_MIN) - i(duree), (i(total) - i(depuis) - i(duree)).max(0)),
         };
