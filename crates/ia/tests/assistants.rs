@@ -1,0 +1,78 @@
+//! Le chemin complet avec un faux programme : trouver, verrouiller, demander, vérifier, arrêter.
+
+use ia::{Arret, Demande, Erreur, Outil, Reponse, Trouve};
+use projet::{Action, Format, Genre, Projet};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+/// Un dossier qui contient le faux programme sous les deux noms.
+fn installer(nom: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("studio-ia-essai-{nom}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    for n in ["claude", "opencode"] {
+        let f = d.join(format!("{n}{}", std::env::consts::EXE_SUFFIX));
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_faux-assistant"), f).unwrap();
+        #[cfg(not(unix))]
+        std::fs::copy(env!("CARGO_BIN_EXE_faux-assistant"), f).map(drop).unwrap();
+    }
+    d
+}
+
+fn film() -> Projet {
+    let mut p = Projet::nouveau(Format::Paysage);
+    p.appliquer(Action::Importer { chemin: "/secret/plage.mp4".into(), genre: Genre::Video, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None }).unwrap();
+    p
+}
+
+fn demander(t: &Trouve, texte: &str) -> Result<Reponse, Erreur> {
+    ia::demander(t, "", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte }, &Arret::default())
+}
+
+#[test]
+fn les_deux_assistants_repondent_verrouilles() {
+    let d = installer("tous");
+    let trouves = ia::chercher_dans(&[d.join("absent"), d.clone()], &Arret::default());
+    assert_eq!(trouves.iter().map(|t| (t.outil, t.majeure, t.connecte)).collect::<Vec<_>>(), [(Outil::ClaudeCode, 2, Some(true)), (Outil::OpenCode, 1, None)]);
+    for t in &trouves {
+        let r = demander(t, "titre").unwrap();
+        assert_eq!((r.message.as_str(), r.actions.len()), ("Voilà", 1));
+        assert_eq!(ia::resoudre(&film(), &r.actions).unwrap().1.titres[0].texte, "Salut");
+        assert!(demander(t, "relance").is_ok(), "la seconde réponse est bonne");
+        assert!(matches!(demander(t, "entete"), Err(Erreur::Autre(_))), "importer deux fois : refusé");
+        assert_eq!(demander(t, "outil"), Err(Erreur::PasVerrouille));
+        assert_eq!(demander(t, "connecte"), Err(Erreur::PasConnecte));
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn arreter_tue_aussi_les_enfants() {
+    let d = installer("arret");
+    let temoin = d.join("temoin");
+    let t = ia::chercher_dans(&[d.clone()], &Arret::default()).remove(0);
+    let arret = Arret::default();
+    let debut = Instant::now();
+    std::thread::scope(|s| {
+        let fil = s.spawn(|| ia::demander(&t, "", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte: "dors" }, &arret));
+        while !std::fs::read_to_string(&temoin).is_ok_and(|t| !t.is_empty()) {
+            assert!(debut.elapsed() < Duration::from_secs(20), "le faux programme n'a pas démarré");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        arret.arreter();
+        assert_eq!(fil.join().unwrap(), Err(Erreur::Arrete));
+    });
+    assert!(debut.elapsed() < Duration::from_secs(30), "l'arrêt n'a pas attendu la fin du sommeil");
+    // Tué puis relevé par le système : il disparaît, ou reste un mort que personne n'a encore relevé.
+    #[cfg(target_os = "linux")]
+    {
+        let pid = std::fs::read_to_string(&temoin).unwrap();
+        let mort = || std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |s| s.rsplit(')').next().is_some_and(|r| r.trim().starts_with('Z')));
+        while !mort() {
+            assert!(debut.elapsed() < Duration::from_secs(30), "l'enfant vit encore");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

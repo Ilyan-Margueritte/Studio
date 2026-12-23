@@ -15,6 +15,7 @@ media = { path = "crates/media" }
 audio = { path = "crates/audio" }
 film = { path = "crates/film" }
 maj = { path = "crates/maj" }
+ia = { path = "crates/ia" }
 parole = { path = "crates/parole" }
 partage = { path = "crates/partage" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "03db4bf2cc54aef910431b80d033448a70153e87", features = ["native-file-dialog"] }
