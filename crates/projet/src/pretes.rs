@@ -29,7 +29,7 @@ impl ScenePrete {
             for c in &mut calques {
                 for (p, centre, fois) in [(Propriete::X, 0.5, RAPPORT), (Propriete::Y, ancre, 1.0 / RAPPORT)] {
                     let l = p.limites();
-                    let place = |v: f64| (centre + (v - centre) * fois).clamp(*l.start(), *l.end());
+                    let place = |v: f64| ((centre + (v - centre) * fois).clamp(*l.start(), *l.end()) * 1e4).round() / 1e4;
                     let v = c.valeur_mut(p);
                     v.base = place(v.base);
                     v.cles.iter_mut().for_each(|k| k.valeur = place(k.valeur));

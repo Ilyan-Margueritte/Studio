@@ -286,7 +286,8 @@ mod tests {
         assert_eq!(s.projet().scenes_de_medias().len(), 1);
         // Suppr l'enlève du montage, pas de Médias.
         for reste in [2, 1, 0] {
-            s.choisir(s.projet().scenes_posees().next().map(|x| x.id));
+            let premiere = s.projet().scenes_posees().next().map(|x| x.id);
+            s.choisir(premiere);
             s.supprimer();
             assert_eq!((s.projet().scenes_posees().count(), s.projet().scenes_de_medias().len(), s.choix), (reste, 1, None));
         }
