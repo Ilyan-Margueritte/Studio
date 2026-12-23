@@ -7,7 +7,7 @@ mod panneaux;
 
 pub use calques::calques;
 pub use fiche::fiche;
-pub use panneaux::gauche;
+pub use panneaux::{gauche, onglets, tuile_effet};
 
 use crate::etat::{Etat, Fenetre, Page};
 use crate::theme::{Theme, aimanter, mot};
@@ -43,6 +43,10 @@ pub struct Motion {
     pub calme: Cell<bool>,
     /// Le nom qu'on tape dans la petite fenêtre.
     pub nom: rune::TextEdit,
+    /// Montre aussi les formes moins courantes.
+    pub formes: bool,
+    /// Montre toutes les animations d'un titre.
+    pub tous: bool,
     /// Poignée de la courbe tenue à la souris : la première ou la seconde.
     seconde: Option<bool>,
     /// Mesure les textes, pour le cadre de sélection. Créé au premier besoin.
@@ -51,7 +55,7 @@ pub struct Motion {
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, animation: false, apercu: Default::default(), calme: Cell::new(false), nom: Default::default(), seconde: None, moteur: RefCell::default() }
+        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, animation: false, apercu: Default::default(), calme: Cell::new(false), nom: Default::default(), formes: false, tous: false, seconde: None, moteur: RefCell::default() }
     }
 }
 
@@ -121,6 +125,12 @@ pub fn nom_calque(c: &Calque) -> &str {
         Forme::Etoile => "Étoile",
         Forme::Fleche => "Flèche",
         Forme::Image => "Photo",
+        Forme::Trait => "Trait",
+        Forme::Anneau => "Anneau",
+        Forme::Cadre => "Cadre",
+        Forme::Coeur => "Cœur",
+        Forme::Bulle => "Bulle",
+        Forme::Hexagone => "Hexagone",
     }
 }
 
@@ -271,6 +281,12 @@ impl Etat {
             Moment::Continu => (c.debut + entree, 75),
         };
         self.revoir(debut, duree.min(fin - 1 - debut), pose);
+    }
+
+    /// Le calque couvre toute l'image en ce moment.
+    fn plein(&self, c: &Calque) -> bool {
+        let [gauche, haut, droite, bas] = self.boite(c);
+        matches!(c.forme, Forme::Fond | Forme::Image) && gauche.max(haut) < 0.001 && droite.min(bas) > 0.999
     }
 
     /// Le passage réglé dans l'onglet ouvert.
@@ -830,6 +846,27 @@ mod tests {
         s.aimant = false;
         assert_eq!(glisser(&mut s, Prise::Milieu, 88.0), (88, None));
         assert_eq!(s.repere_pres(98, s.reperes(None)), None);
+    }
+
+    #[test]
+    fn tirer_le_bord_gauche_laisse_les_losanges_a_leur_moment() {
+        use crate::etat::{Glisse, Prise};
+        let mut s = etat();
+        s.modifier_calque("a", |c| {
+            (c.debut, c.duree) = (10, 100);
+            c.poser_cle(Propriete::X, 40, 0.2);
+        });
+        let id = s.choix.unwrap();
+        (s.echelle, s.aimant) = (2.0, false);
+        s.motion.cle = Some((Propriete::X, 40));
+        for (prise, images, attendu) in [(Prise::Gauche, 15.0, (25, 85, 25.0)), (Prise::Milieu, -5.0, (20, 85, 25.0))] {
+            s.glisse = Some(Glisse { id, prise, ecart: 0 });
+            s.glisser(images * 2.0);
+            s.lacher(false);
+            let c = s.calque_choisi().unwrap();
+            assert_eq!((c.debut, c.duree, c.x.cles[0].t), attendu);
+        }
+        assert!(s.motion.cle.is_none(), "le losange choisi a changé de moment");
     }
 
     #[test]

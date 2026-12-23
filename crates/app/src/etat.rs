@@ -595,13 +595,6 @@ impl Etat {
         }
     }
 
-    /// Joue le titre choisi depuis son début, le temps de voir son animation.
-    pub fn montrer_titre(&mut self) {
-        if let Some((debut, duree)) = self.titre_choisi().map(|t| (t.debut, t.duree)) {
-            self.revoir(debut, duree.min(crate::vue::REVOIR), self.position);
-        }
-    }
-
     /// Joue ce morceau, puis revient à `retour`.
     pub fn revoir(&mut self, debut: Images, duree: Images, retour: Images) {
         self.position = debut;
@@ -940,7 +933,13 @@ impl Etat {
             return;
         }
         if self.calque_choisi().is_some() {
-            self.modifier_calque("place", |c| (c.debut, c.duree) = (debut, duree));
+            if g.prise == Prise::Milieu {
+                self.modifier_calque("place", |c| c.debut = debut);
+            } else {
+                // Tiré par un bord, ses losanges gardent leur moment dans le film : leur numéro change.
+                self.modifier_calque("place", |c| c.rogner(debut, duree));
+                (self.motion.cle, self.motion.teinte) = (None, None);
+            }
             self.film.finir();
             return;
         }

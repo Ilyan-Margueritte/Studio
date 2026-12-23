@@ -1,5 +1,9 @@
 //! Mouvement : des fonctions pures du temps, sans dessin ni interface.
 
+mod effet;
+
+pub use effet::{Effet, Mouvement};
+
 use serde::{Deserialize, Serialize};
 
 /// Réponse d'un ressort qui va de 0 à 1, `t` secondes après le départ.
@@ -29,6 +33,10 @@ impl Courbe {
     pub const REBOND: Self = Self(0.34, 1.56, 0.64, 1.0);
     /// Recule un peu avant de partir.
     pub const ELAN: Self = Self(0.36, 0.0, 0.66, -0.4);
+    /// Pour partir : démarre doucement et sort à une allure régulière, sans saut à la dernière image.
+    pub const DEPART: Self = Self(0.45, 0.0, 0.75, 0.6);
+    /// La même, après un petit recul.
+    pub const RECUL: Self = Self(0.3, -0.6, 0.75, 0.6);
 
     pub fn valeur(self, x: f64) -> f64 {
         let x = x.clamp(0.0, 1.0);
@@ -43,6 +51,44 @@ impl Courbe {
             if b(x1, x2, s) < x { bas = s } else { haut = s }
         }
         b(self.1, self.3, (bas + haut) / 2.0)
+    }
+
+    /// Le morceau de la courbe entre `de` et `a`, ramené à une courbe de (0,0) à (1,1).
+    /// shortcut: un morceau qui dépasse beaucoup pour finir presque où il commence est aplati ;
+    /// poser une clé à son sommet si cela se voit un jour.
+    pub fn morceau(self, de: f64, a: f64) -> Self {
+        if de <= 0.0 && a >= 1.0 {
+            return self;
+        }
+        let xs = [0.0, self.0.clamp(0.0, 1.0), self.2.clamp(0.0, 1.0), 1.0];
+        let ys = [0.0, self.1, self.3, 1.0];
+        let mele = |p: f64, q: f64, s: f64| p + (q - p) * s;
+        // Forme polaire de la cubique : ses points de contrôle entre deux moments de la courbe.
+        let polaire = |c: [f64; 4], r: f64, s: f64, t: f64| {
+            let (a, b, d) = (mele(c[0], c[1], r), mele(c[1], c[2], r), mele(c[2], c[3], r));
+            mele(mele(a, b, s), mele(b, d, s), t)
+        };
+        let moment = |x: f64| {
+            let (mut bas, mut haut) = (0.0, 1.0);
+            for _ in 0..40 {
+                let s = (bas + haut) / 2.0;
+                if polaire(xs, s, s, s) < x { bas = s } else { haut = s }
+            }
+            (bas + haut) / 2.0
+        };
+        let (d, f) = (if de <= 0.0 { 0.0 } else { moment(de) }, if a >= 1.0 { 1.0 } else { moment(a) });
+        let points = |c| [polaire(c, d, d, d), polaire(c, d, d, f), polaire(c, d, f, f), polaire(c, f, f, f)];
+        let (px, py) = (points(xs), points(ys));
+        let ramene = |p: [f64; 4], i: usize, sinon: f64| {
+            let v = (p[i] - p[0]) / (p[3] - p[0]);
+            if v.is_finite() { v } else { sinon }
+        };
+        Self(
+            ramene(px, 1, 0.0).clamp(0.0, 1.0),
+            ramene(py, 1, 0.0).clamp(-3.0, 4.0),
+            ramene(px, 2, 1.0).clamp(0.0, 1.0),
+            ramene(py, 2, 1.0).clamp(-3.0, 4.0),
+        )
     }
 }
 
@@ -94,25 +140,27 @@ impl Animation {
     pub const TOUTES: [Self; 5] =
         [Self::Aucune, Self::Apparait, Self::Glisse, Self::Rebondit, Self::LettreParLettre];
 
-    pub fn nom(self) -> &'static str {
-        match self {
-            Self::Aucune => "Aucune",
-            Self::Apparait => "Apparaît",
-            Self::Glisse => "Glisse",
-            Self::Rebondit => "Rebondit",
-            Self::LettreParLettre => "Lettre par lettre",
-        }
-    }
-
     /// Pose de la lettre `rang` parmi `lettres`, `t` secondes après le début d'un titre qui dure
     /// `duree` secondes.
     pub fn pose(self, t: f64, duree: f64, rang: usize, lettres: usize) -> Pose {
-        if self == Self::Aucune {
-            return Pose::POSEE;
-        }
-        // Un titre très court garde toujours un moment où il est entièrement lisible.
-        let vitesse = (duree / 1.5).clamp(0.05, 1.0);
-        let e = t / vitesse;
+        let mut p = self.arrivee(t, duree, rang, lettres);
+        p.opacite *= self.depart(t, duree);
+        p
+    }
+
+    /// Un titre très court garde toujours un moment où il est entièrement lisible.
+    fn vitesse(duree: f64) -> f64 {
+        (duree / 1.5).clamp(0.05, 1.0)
+    }
+
+    /// Ce qui reste visible pendant le départ, de 1 à 0.
+    pub fn depart(self, t: f64, duree: f64) -> f64 {
+        if self == Self::Aucune { 1.0 } else { Courbe::DOUCE.valeur((duree - t) / (SORTIE * Self::vitesse(duree))) }
+    }
+
+    /// La même pose, sans le départ.
+    pub fn arrivee(self, t: f64, duree: f64, rang: usize, lettres: usize) -> Pose {
+        let e = t / Self::vitesse(duree);
         let mut p = Pose::POSEE;
         match self {
             Self::Aucune => {}
@@ -134,173 +182,7 @@ impl Animation {
                 p.opacite = (e / 0.12).clamp(0.0, 1.0);
             }
         }
-        let reste = (duree - t) / (SORTIE * vitesse);
-        p.opacite *= Courbe::DOUCE.valeur(reste);
         p
-    }
-}
-
-/// Effets d'un calque : comment il arrive, comment il part, ou ce qu'il fait sans s'arrêter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Effet {
-    Fondu,
-    Gauche,
-    Droite,
-    Haut,
-    Bas,
-    Rebondit,
-    Zoom,
-    Tourne,
-    Tombe,
-    Balance,
-    Etire,
-    Deroule,
-    Lettres,
-    Mots,
-    Machine,
-    // Sans s'arrêter.
-    Flotte,
-    Pulse,
-    Tremble,
-    TourneSansFin,
-    ZoomLent,
-    Berce,
-    Clignote,
-}
-
-/// Où se trouve un calque par rapport à sa place.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Mouvement {
-    /// En largeurs et hauteurs d'image. Pour un morceau de texte, en hauteurs de texte.
-    pub dx: f64,
-    pub dy: f64,
-    pub large: f64,
-    pub haut: f64,
-    /// En degrés.
-    pub rotation: f64,
-    pub opacite: f64,
-}
-
-impl Mouvement {
-    pub const POSE: Self = Self { dx: 0.0, dy: 0.0, large: 1.0, haut: 1.0, rotation: 0.0, opacite: 1.0 };
-
-    pub fn avec(self, b: Self) -> Self {
-        Self {
-            dx: self.dx + b.dx,
-            dy: self.dy + b.dy,
-            large: self.large * b.large,
-            haut: self.haut * b.haut,
-            rotation: self.rotation + b.rotation,
-            opacite: self.opacite * b.opacite,
-        }
-    }
-}
-
-/// Dépasse l'arrivée, revient, se pose.
-fn elastique(p: f64) -> f64 {
-    1.0 - (-7.0 * p).exp() * (p * 2.5 * std::f64::consts::PI).cos()
-}
-
-/// Tombe et rebondit au sol trois fois.
-fn chute(p: f64) -> f64 {
-    let (n, d) = (7.5625, 2.75);
-    match p * d {
-        x if x < 1.0 => n * p * p,
-        x if x < 2.0 => n * (p - 1.5 / d).powi(2) + 0.75,
-        x if x < 2.5 => n * (p - 2.25 / d).powi(2) + 0.9375,
-        _ => n * (p - 2.625 / d).powi(2) + 0.984375,
-    }
-}
-
-impl Effet {
-    /// Pour arriver ou partir. Les trois derniers découpent un texte.
-    pub const PASSAGES: [Self; 15] = [
-        Self::Fondu, Self::Gauche, Self::Droite, Self::Haut, Self::Bas, Self::Rebondit, Self::Zoom, Self::Tourne,
-        Self::Tombe, Self::Balance, Self::Etire, Self::Deroule, Self::Lettres, Self::Mots, Self::Machine,
-    ];
-    pub const SANS_FIN: [Self; 7] =
-        [Self::Flotte, Self::Pulse, Self::Tremble, Self::TourneSansFin, Self::ZoomLent, Self::Berce, Self::Clignote];
-
-    /// Anime le texte morceau par morceau.
-    pub fn decoupe(self) -> bool {
-        matches!(self, Self::Lettres | Self::Mots | Self::Machine)
-    }
-
-    /// Le calque entier. `p` va de 0 (absent) à 1 (posé). Au départ, `p` redescend.
-    pub fn passage(self, p: f64, depart: bool) -> Mouvement {
-        let m = Mouvement::POSE;
-        if p >= 1.0 {
-            return m;
-        }
-        let p = p.max(0.0);
-        let s = Courbe::SORTIE.valeur(p);
-        let vite = (p / 0.35).min(1.0);
-        match self {
-            Self::Fondu => Mouvement { opacite: Courbe::DOUCE.valeur(p), ..m },
-            Self::Gauche => Mouvement { dx: s - 1.0, ..m },
-            Self::Droite => Mouvement { dx: 1.0 - s, ..m },
-            Self::Haut => Mouvement { dy: s - 1.0, ..m },
-            Self::Bas => Mouvement { dy: 1.0 - s, ..m },
-            Self::Rebondit => {
-                // Au départ, un petit élan suffit.
-                let e = if depart { Courbe::REBOND.valeur(p) } else { elastique(p) }.max(0.0);
-                Mouvement { large: e, haut: e, ..m }
-            }
-            Self::Zoom => {
-                let e = 1.0 + (1.0 - s) * 1.5;
-                Mouvement { large: e, haut: e, opacite: vite, ..m }
-            }
-            Self::Tourne => Mouvement { rotation: (s - 1.0) * 180.0, large: s, haut: s, opacite: vite, ..m },
-            Self::Tombe if depart => Mouvement { dy: (1.0 - p).powi(2) * 1.2, ..m },
-            Self::Tombe => Mouvement { dy: chute(p) - 1.0, ..m },
-            Self::Balance => {
-                let r = 35.0 * (1.0 - p) * (-2.0 * p).exp() * (p * 3.0 * std::f64::consts::PI).cos();
-                Mouvement { rotation: r, opacite: vite, ..m }
-            }
-            Self::Etire => Mouvement { large: s, ..m },
-            Self::Deroule => Mouvement { haut: s, ..m },
-            _ => m,
-        }
-    }
-
-    /// Un morceau du texte : lettre ou mot numéro `rang` parmi `total`.
-    pub fn morceau(self, p: f64, rang: usize, total: usize) -> Mouvement {
-        let m = Mouvement::POSE;
-        if p >= 1.0 {
-            return m;
-        }
-        let part = rang as f64 / total.max(1) as f64;
-        // Chaque morceau part à son tour et prend la moitié du temps.
-        let l = (p - part * 0.5) / 0.5;
-        match self {
-            Self::Machine => Mouvement { opacite: if p > part { 1.0 } else { 0.0 }, ..m },
-            Self::Lettres => Mouvement { dy: (1.0 - Courbe::REBOND.valeur(l)) * 0.8, opacite: (l / 0.3).clamp(0.0, 1.0), ..m },
-            Self::Mots => Mouvement { dy: (1.0 - Courbe::SORTIE.valeur(l)) * 0.5, opacite: (l / 0.4).clamp(0.0, 1.0), ..m },
-            _ => m,
-        }
-    }
-
-    /// Sans s'arrêter : `t` en secondes depuis le début du calque, `part` de 0 à 1 sur sa durée.
-    pub fn sans_fin(self, t: f64, part: f64) -> Mouvement {
-        let m = Mouvement::POSE;
-        let onde = |periode: f64| (t / periode * std::f64::consts::TAU).sin();
-        match self {
-            Self::Flotte => Mouvement { dy: 0.018 * onde(2.6), ..m },
-            Self::Pulse => {
-                let e = 1.0 + 0.06 * onde(1.0);
-                Mouvement { large: e, haut: e, ..m }
-            }
-            Self::Tremble => Mouvement { dx: 0.004 * onde(0.11), dy: 0.006 * onde(0.083), rotation: 1.2 * onde(0.17), ..m },
-            Self::TourneSansFin => Mouvement { rotation: (t * 90.0) % 360.0, ..m },
-            Self::ZoomLent => {
-                let e = 1.0 + 0.2 * part;
-                Mouvement { large: e, haut: e, ..m }
-            }
-            Self::Berce => Mouvement { rotation: 6.0 * onde(2.2), ..m },
-            Self::Clignote => Mouvement { opacite: 0.6 + 0.4 * onde(0.8), ..m },
-            _ => m,
-        }
     }
 }
 
@@ -319,7 +201,7 @@ mod tests {
 
     #[test]
     fn les_courbes_passent_par_les_bouts_et_la_droite_est_droite() {
-        for c in [Courbe::DROITE, Courbe::SORTIE, Courbe::ENTREE, Courbe::DOUCE, Courbe::REBOND] {
+        for c in [Courbe::DROITE, Courbe::SORTIE, Courbe::ENTREE, Courbe::DOUCE, Courbe::REBOND, Courbe::DEPART, Courbe::RECUL] {
             assert!(c.valeur(0.0).abs() < 1e-6 && (c.valeur(1.0) - 1.0).abs() < 1e-6);
         }
         assert!((Courbe::DROITE.valeur(0.3) - 0.3).abs() < 1e-6);
@@ -356,24 +238,18 @@ mod tests {
     }
 
     #[test]
-    fn chaque_effet_part_de_loin_et_finit_en_place() {
-        for e in Effet::PASSAGES {
-            for depart in [false, true] {
-                assert_eq!(e.passage(1.0, depart), Mouvement::POSE);
-                assert_eq!(e.morceau(1.0, 3, 4), Mouvement::POSE);
-                // Juste avant la fin, aucun saut visible.
-                for m in [e.passage(0.99, depart), e.morceau(0.99, 3, 4)] {
-                    let ecart = [m.dx, m.dy, m.large - 1.0, m.haut - 1.0, m.rotation / 90.0, m.opacite - 1.0];
-                    assert!(ecart.iter().all(|x| x.abs() < 0.06), "{e:?} {m:?}");
+    fn un_morceau_de_courbe_garde_son_trace() {
+        for c in [Courbe::DROITE, Courbe::SORTIE, Courbe::ENTREE, Courbe::DOUCE, Courbe::REBOND, Courbe::ELAN] {
+            assert_eq!(c.morceau(0.0, 1.0), c);
+            for (de, a) in [(0.0, 0.3), (0.25, 1.0), (0.2, 0.9), (0.6, 1.0)] {
+                let (m, bas, haut) = (c.morceau(de, a), c.valeur(de), c.valeur(a));
+                assert!([m.0, m.2].iter().all(|x| (0.0..=1.0).contains(x)) && [m.1, m.3].iter().all(|y| (-3.0..=4.0).contains(y)));
+                for i in 0..=10 {
+                    let x = f64::from(i) / 10.0;
+                    let (ici, vrai) = (bas + (haut - bas) * m.valeur(x), c.valeur(de + (a - de) * x));
+                    assert!((ici - vrai).abs() < 0.01, "{c:?} {de} {a} {x} : {ici} {vrai}");
                 }
-                let m = if e.decoupe() { e.morceau(0.0, 0, 4) } else { e.passage(0.0, depart) };
-                let absent = m.opacite < 0.01 || m.large < 0.01 || m.haut < 0.01 || m.dx.abs() > 0.99 || m.dy.abs() > 0.99;
-                assert!(absent, "{e:?} {m:?}");
             }
-        }
-        for e in Effet::SANS_FIN {
-            assert_ne!(e.sans_fin(0.4, 0.5), Mouvement::POSE, "{e:?}");
-            assert!((0.0..=1.0).contains(&e.sans_fin(0.6, 0.5).opacite));
         }
     }
 }

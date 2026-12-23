@@ -1,6 +1,7 @@
 //! Les calques de la page Motion : un dessin dont chaque réglage peut changer avec le temps.
 
 use crate::action::{DUREE_MIN, Refus, TEMPS_MAX, TROP_COURT, TROP_LOIN};
+use crate::passages::{ENTREE, MAUVAIS_MOMENT, Passage, Passages, SORTIE};
 use crate::{IMAGES_PAR_SECONDE, Id, Images};
 use anim::{Cle, Courbe, Effet, Mouvement, valeur_a};
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,26 @@ pub enum Forme {
     Fleche,
     /// Une photo importée, avec sa transparence.
     Image,
+    /// Sa taille est sa longueur.
+    Trait,
+    Anneau,
+    Cadre,
+    Coeur,
+    /// Bulle de dialogue, la pointe en bas à gauche.
+    Bulle,
+    Hexagone,
+}
+
+impl Forme {
+    /// Épaisseur normale du bord, en part de la hauteur, pour les formes qui en ont un.
+    pub fn epaisseur(self) -> Option<f64> {
+        match self {
+            Self::Trait => Some(0.04),
+            Self::Anneau => Some(0.12),
+            Self::Cadre => Some(0.06),
+            _ => None,
+        }
+    }
 }
 
 /// Un réglage : fixe tant qu'il n'a pas d'image clé.
@@ -86,13 +107,6 @@ impl Moment {
     }
 }
 
-/// Une arrivée ou un départ.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Passage {
-    pub effet: Effet,
-    pub duree: Images,
-}
-
 /// Couleur prise par le calque à ce moment, compté depuis son début.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CleCouleur {
@@ -149,6 +163,9 @@ pub struct Calque {
     pub sortie: Option<Passage>,
     #[serde(default)]
     pub continu: Option<Effet>,
+    /// Épaisseur d'un trait, d'un anneau ou d'un cadre, en part de sa hauteur. 0 : celle de sa forme.
+    #[serde(default)]
+    pub epaisseur: f64,
 }
 
 impl Calque {
@@ -162,6 +179,12 @@ impl Calque {
             Forme::Etoile => ("", [249, 200, 14], 0.4),
             Forme::Fleche => ("", [255, 255, 255], 0.3),
             Forme::Image => ("", [255, 255, 255], 0.7),
+            Forme::Trait => ("", [255, 255, 255], 0.5),
+            Forme::Anneau => ("", [249, 200, 14], 0.4),
+            Forme::Cadre => ("", [255, 255, 255], 0.6),
+            Forme::Coeur => ("", [242, 84, 45], 0.4),
+            Forme::Bulle => ("", [255, 255, 255], 0.4),
+            Forme::Hexagone => ("", [75, 123, 255], 0.4),
         };
         Self {
             id,
@@ -185,6 +208,7 @@ impl Calque {
             entree: None,
             sortie: None,
             continu: None,
+            epaisseur: 0.0,
         }
     }
 
@@ -253,47 +277,56 @@ impl Calque {
 
     pub(crate) fn animer(&mut self, moment: Moment, effet: Option<Effet>, duree: Option<Images>) -> Result<(), Refus> {
         if effet.is_some_and(|e| !moment.effets().contains(&e)) {
-            return Err(Refus("Cet effet ne va pas à ce moment."));
+            return Err(MAUVAIS_MOMENT);
         }
-        let passage = |ancien: Option<Passage>, normale: Images| effet.map(|effet| Passage {
-            effet,
-            duree: duree.or(ancien.map(|p| p.duree)).unwrap_or(if effet.decoupe() { 27 } else { normale }),
-        });
+        let passage = |ancien, normale| effet.map(|e| Passage::choisir(e, ancien, duree, normale, &self.texte));
         match moment {
-            Moment::Entree => self.entree = passage(self.entree, 18),
-            Moment::Sortie => self.sortie = passage(self.sortie, 12),
+            Moment::Entree => self.entree = passage(self.entree, ENTREE),
+            Moment::Sortie => self.sortie = passage(self.sortie, SORTIE),
             Moment::Continu => self.continu = effet,
         }
         Ok(())
     }
 
-    /// Arrivée et départ en cours : effet, avancée de 0 (absent) à 1 (en place), et si c'est un départ.
-    fn passages(&self, t: Images) -> impl Iterator<Item = (Effet, f64, bool)> {
-        let part = |p: Passage, reste: Images| {
-            // Sur un calque très court, l'arrivée et le départ se partagent sa durée.
-            let duree = p.duree.min(self.duree / 2).max(1);
-            // Seul un texte se découpe.
-            let effet = if p.effet.decoupe() && self.forme != Forme::Texte { Effet::Fondu } else { p.effet };
-            (effet, f64::from(reste) / f64::from(duree))
-        };
-        let entree = self.entree.map(|p| part(p, t)).map(|(e, a)| (e, a, false));
-        let sortie = self.sortie.map(|p| part(p, self.duree.saturating_sub(t))).map(|(e, a)| (e, a, true));
-        entree.into_iter().chain(sortie)
+    /// Les effets qui se voient sur ce calque. `plein` : il couvre toute l'image, et ses bords ne
+    /// doivent pas se découvrir.
+    pub fn effets(&self, moment: Moment, plein: bool) -> impl Iterator<Item = Effet> {
+        use Effet::*;
+        let rond = matches!(self.forme, Forme::Rond | Forme::Anneau) && self.largeur.cles.is_empty() && self.largeur.base == 1.0;
+        let nombre = self.texte.contains(|c: char| c.is_ascii_digit());
+        let texte = self.forme == Forme::Texte;
+        moment.effets().iter().copied().filter(move |e| {
+            !(e.decoupe() && !texte
+                || *e == Compteur && !nombre
+                || rond && matches!(e, Tourne | Balance | TourneSansFin | Berce)
+                || plein && matches!(e, Rebondit | Tourne | Tombe | Balance | Gelatine | TourneSansFin | Saute | VaEtVient))
+        })
+    }
+
+    pub fn epaisseur(&self) -> f64 {
+        if self.epaisseur > 0.0 { self.epaisseur } else { self.forme.epaisseur().unwrap_or(0.0) }
+    }
+
+    pub fn passages(&self) -> Passages<'_> {
+        Passages { entree: self.entree, sortie: self.sortie, duree: self.duree, texte: (self.forme == Forme::Texte).then_some(self.texte.as_str()) }
+    }
+
+    /// Ce que son effet continu fait au calque entier, `t` images après son début.
+    pub fn continuer(&self, t: Images) -> Mouvement {
+        let temps = f64::from(t) / f64::from(IMAGES_PAR_SECONDE);
+        self.continu.map_or(Mouvement::POSE, |e| e.sans_fin(temps, f64::from(t) / f64::from(self.duree.max(1))))
     }
 
     /// Ce que ses effets font au calque entier, `t` images après son début.
     pub fn mouvement(&self, t: Images) -> Mouvement {
-        let temps = f64::from(t) / f64::from(IMAGES_PAR_SECONDE);
-        let continu = self.continu.map_or(Mouvement::POSE, |e| e.sans_fin(temps, f64::from(t) / f64::from(self.duree.max(1))));
-        self.passages(t).fold(continu, |m, (e, p, depart)| m.avec(e.passage(p, depart)))
+        self.continuer(t).avec(self.passages().mouvement(t))
     }
 
     /// Ce que ses effets font à une lettre : (son rang, le nombre de lettres), et pareil pour son mot.
     pub fn morceau(&self, t: Images, lettre: (usize, usize), mot: (usize, usize)) -> Mouvement {
-        self.passages(t).fold(Mouvement::POSE, |m, (e, p, _)| {
-            let (rang, total) = if e == Effet::Mots { mot } else { lettre };
-            m.avec(e.morceau(p, rang, total))
-        })
+        let temps = f64::from(t) / f64::from(IMAGES_PAR_SECONDE);
+        let continu = self.continu.map_or(Mouvement::POSE, |e| e.lettre_sans_fin(temps, lettre.0));
+        continu.avec(self.passages().morceau(t, lettre, mot))
     }
 
     /// Un fichier ou une action venue d'ailleurs ne doit jamais faire planter le dessin.
@@ -308,10 +341,12 @@ impl Calque {
         if self.texte.chars().count() > 500 {
             return Err(Refus("Ce texte est trop long."));
         }
-        if [self.entree, self.sortie].iter().flatten().any(|p| !(1..=TEMPS_MAX).contains(&p.duree) || !Effet::PASSAGES.contains(&p.effet))
-            || self.continu.is_some_and(|e| !Effet::SANS_FIN.contains(&e))
-        {
-            return Err(Refus("Cet effet ne va pas à ce moment."));
+        crate::passages::verifier([self.entree, self.sortie])?;
+        if self.continu.is_some_and(|e| !Effet::SANS_FIN.contains(&e)) {
+            return Err(MAUVAIS_MOMENT);
+        }
+        if !(0.0..=0.5).contains(&self.epaisseur) {
+            return Err(Refus("Cette épaisseur est trop grande ou trop petite."));
         }
         if self.couleurs.len() > CLES_MAX || self.couleurs.iter().any(|c| c.t > TEMPS_MAX) || !self.couleurs.is_sorted_by(|a, b| a.t < b.t) {
             return Err(Refus("Les couleurs de ce calque sont en désordre."));
@@ -395,8 +430,26 @@ mod tests {
         assert!(p.appliquer(animer(Moment::Entree, Some(Effet::Flotte))).is_err());
         p.appliquer(animer(Moment::Entree, Some(Effet::Mots))).unwrap();
         assert!(p.calques[0].mouvement(0).opacite < 0.01, "un rond ne se découpe pas : il apparaît");
+        p.appliquer(animer(Moment::Continu, Some(Effet::Vague))).unwrap();
+        assert_eq!(p.calques[0].mouvement(50), Mouvement::POSE);
         p.appliquer(animer(Moment::Entree, None)).unwrap();
         assert_eq!(p.calques[0].mouvement(0), Mouvement::POSE);
+    }
+
+    #[test]
+    fn on_ne_propose_que_les_effets_qui_se_voient() {
+        let propose = |c: &Calque, m, plein, e| c.effets(m, plein).any(|x| x == e);
+        let mut c = film(Forme::Rond).0.calques.remove(0);
+        assert!(!propose(&c, Moment::Continu, false, Effet::TourneSansFin) && propose(&c, Moment::Continu, false, Effet::Saute));
+        c.largeur.base = 2.0;
+        assert!(propose(&c, Moment::Continu, false, Effet::TourneSansFin), "un ovale qui tourne se voit");
+        let mut c = film(Forme::Texte).0.calques.remove(0);
+        assert!(propose(&c, Moment::Entree, false, Effet::Mots) && !propose(&c, Moment::Entree, false, Effet::Compteur));
+        c.texte = "250 films".into();
+        assert!(propose(&c, Moment::Entree, false, Effet::Compteur));
+        let c = film(Forme::Fond).0.calques.remove(0);
+        assert!(propose(&c, Moment::Continu, true, Effet::Flotte) && !propose(&c, Moment::Continu, true, Effet::Saute));
+        assert!(!c.effets(Moment::Entree, true).any(|e| e.decoupe()));
     }
 
     #[test]
@@ -409,6 +462,9 @@ mod tests {
             let mut c = avant.calques[0].clone();
             c.y.cles = cles;
             fous.push(Action::ModifierCalque { calque: c });
+        }
+        for epaisseur in [f64::NAN, 0.6] {
+            fous.push(Action::ModifierCalque { calque: Calque { epaisseur, ..avant.calques[0].clone() } });
         }
         fous.push(Action::ReglerCalque { id, propriete: Propriete::Opacite, valeur: 2.0, image: None });
         fous.push(Action::AjouterCalque { debut: u32::MAX, forme: Forme::Rond, scene: None, media: None });

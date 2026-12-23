@@ -112,8 +112,11 @@ fn scene(s: &Etat) -> El {
 }
 
 impl Etat {
-    /// L'effet du calque choisi, dans l'onglet ouvert.
+    /// L'effet du calque ou du titre choisi, dans l'onglet ouvert.
     pub fn effet_en_place(&self) -> Option<projet::Effet> {
+        if let Some(t) = self.titre_choisi() {
+            return t.effet(self.moment_titre());
+        }
         match self.motion.moment {
             projet::Moment::Continu => self.calque_choisi()?.continu,
             _ => self.passage().map(|p| p.effet),

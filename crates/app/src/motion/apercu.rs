@@ -63,18 +63,39 @@ pub fn encre(s: &Etat, e: Effet) -> Color {
 }
 
 /// Un carré de moitié `r`, posé en `x`, `y` et transformé par l'effet.
-fn carre(m: &Mouvement, [x, y]: [f32; 2], r: f32, fois: f32) -> Vec<[f32; 2]> {
+fn carre(m: &Mouvement, place: [f32; 2], r: f32, fois: f32) -> Vec<[f32; 2]> {
     let echelle = |v: f64| (1.0 + (v as f32 - 1.0) * fois).clamp(0.2, 1.35) * r;
-    let (a, b) = (echelle(m.large), echelle(m.haut));
-    let (sin, cos) = (m.rotation.to_radians() as f32).sin_cos();
-    [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(u, v)| [x + u * a * cos - v * b * sin, y + u * a * sin + v * b * cos]).to_vec()
+    bloc(m, place, [echelle(m.large), echelle(m.haut)])
 }
 
-fn lettres(e: Effet, p: f64, encre: Color) -> Shape {
-    (0..5).fold(Shape::new(), |f, i| {
-        let m = e.morceau(p, i, 5);
-        f.rect([MILIEU[0] - 29.0 + i as f32 * 12.0, MILIEU[1] - R + m.dy as f32 * 12.0, 9.0, 2.0 * R], encre.alpha(m.opacite.max(0.15) as f32))
-    })
+/// Un rectangle de moitiés `a` et `b`, tourné, réduit à sa bande visible.
+fn bloc(m: &Mouvement, [x, y]: [f32; 2], [a, b]: [f32; 2]) -> Vec<[f32; 2]> {
+    let (sin, cos) = (m.rotation.to_radians() as f32).sin_cos();
+    let (g, d) = (m.bande.0 as f32 * 2.0 - 1.0, m.bande.1 as f32 * 2.0 - 1.0);
+    [(g, -1.0), (d, -1.0), (d, 1.0), (g, 1.0)].map(|(u, v)| [x + u * a * cos - v * b * sin, y + u * a * sin + v * b * cos]).to_vec()
+}
+
+/// Cinq lettres, `t` secondes après le début.
+fn lettres(e: Effet, p: f64, sortie: bool, t: f64, encre: Color) -> Shape {
+    let [cx, cy] = MILIEU;
+    if e == Effet::Compteur {
+        // Trois barres qui montent.
+        return [8.0, 15.0, 24.0].into_iter().enumerate().fold(Shape::new(), |f, (i, haut)| {
+            let long = haut * (0.2 + 0.8 * p as f32);
+            f.rect([cx - 17.0 + i as f32 * 13.0, cy + 12.0 - long, 9.0, long], encre)
+        });
+    }
+    let forme = (0..5).fold(Shape::new(), |f, i| {
+        let m = e.morceau(p, sortie, i, 5).avec(e.lettre_sans_fin(t, i * 2));
+        let place = [cx - 24.0 + i as f32 * 12.0 + m.dx as f32 * 5.0, cy + (m.dy * 24.0).clamp(-12.0, 8.0) as f32];
+        f.fill(bloc(&m, place, [m.large as f32 * 4.5, m.haut as f32 * R]), encre.alpha(m.opacite.max(0.15) as f32))
+    });
+    if e != Effet::Curseur {
+        return forme;
+    }
+    // Le curseur suit la dernière lettre tapée.
+    let tapees = (p * 5.0).ceil().clamp(0.0, 5.0) as f32;
+    forme.rect([cx - 30.0 + tapees * 12.0, cy - 10.0, 3.0, 20.0], encre)
 }
 
 /// Un effet continu est discret : la tuile l'exagère.
@@ -90,11 +111,11 @@ fn continu(e: Effet, t: f64, part: f64) -> (Mouvement, [f32; 2]) {
 pub fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
     let [cx, cy] = MILIEU;
     if e.decoupe() {
-        return lettres(e, 0.6, encre);
+        return lettres(e, if e == Effet::Compteur { 1.0 } else { 0.6 }, moment == Moment::Sortie, 0.9, encre);
     }
     let sortie = moment == Moment::Sortie;
     let loin = if moment == Moment::Continu { Mouvement::POSE } else { e.passage(0.0, sortie) };
-    let (dx, dy) = (loin.dx as f32, loin.dy as f32);
+    let (dx, dy) = (loin.hors.0 as f32, loin.hors.1 as f32);
     if dx.abs().max(dy.abs()) > 0.5 {
         // Il traverse l'image : un contour là où il n'est pas encore, une flèche, et le carré plein.
         let (sx, sy) = if dx.abs() > dy.abs() { (dx.signum() * 20.0, 0.0) } else { (0.0, dy.signum() * 10.5) };
@@ -105,7 +126,10 @@ pub fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
         let vers = if sortie { 1.0 } else { -1.0 };
         let (ux, uy) = (sx.signum() * f32::from(sx != 0.0) * vers, sy.signum() * f32::from(sy != 0.0) * vers);
         let pointe = |le: f32, tr: f32| [cx + ux * le - uy * tr, cy + uy * le + ux * tr];
+        // « Tombe » se pose sur un sol : c'est ce qui le distingue de « Du haut ».
+        let sol = if e == Effet::Tombe { 1.5 } else { 0.0 };
         return Shape::new()
+            .rect([cx - 11.0, cy + 15.0, 22.0, sol], encre)
             .stroke([[x - c, y - c], [x + c, y - c], [x + c, y + c], [x - c, y + c], [x - c, y - c], [x + c, y - c]], 2.0, encre.alpha(0.6))
             .fill(vec![pointe(4.0, 0.0), pointe(-3.0, 5.0), pointe(-3.0, -5.0)], encre)
             .fill(carre(&Mouvement::POSE, dedans, r, 1.0), encre);
@@ -119,31 +143,39 @@ fn sur_place(e: Effet, moment: Moment) -> [(Vec<[f32; 2]>, f32); 3] {
     std::array::from_fn(|rang| {
         let i = if sortie { 2 - rang } else { rang };
         let p = [0.12, 0.4, 1.0][i];
-        let (m, y, fois) = if moment == Moment::Continu {
-            let (m, d) = continu(e, [0.05, 0.3, 0.65][i], p);
-            (m, d[1], 4.0)
+        let (m, [x, y], fois) = if moment == Moment::Continu {
+            let t = if e == Effet::Battement { [0.0, 0.42, 0.17] } else { [0.05, 0.3, 0.65] }[i];
+            let (m, [x, y]) = continu(e, t, p);
+            (m, [x / 2.0, y], 4.0)
         } else {
-            (e.passage(p, sortie), 0.0, 1.0)
+            let m = e.passage(p, sortie);
+            // « Grandit » est discret : la tuile l'exagère.
+            (m, [0.0, glisse(&m)], if e == Effet::Grandit { 3.0 } else { 1.0 })
         };
-        (carre(&m, [MILIEU[0] + (rang as f32 - 1.0) * 23.0, MILIEU[1] + y], R, fois), m.opacite.max(0.2) as f32)
+        (carre(&m, [MILIEU[0] + (rang as f32 - 1.0) * 23.0 + x, MILIEU[1] + y], R, fois), m.opacite.max(0.2) as f32)
     })
+}
+
+/// Le petit glissé de « Monte », en points.
+fn glisse(m: &Mouvement) -> f32 {
+    (m.dy as f32 * 150.0).clamp(-8.0, 8.0)
 }
 
 /// L'effet `passe` secondes après le début de l'aperçu.
 fn instant(e: Effet, moment: Moment, passe: f64, encre: Color) -> Shape {
     let [cx, cy] = MILIEU;
-    if moment == Moment::Continu {
+    let (sans_fin, sortie) = (moment == Moment::Continu, moment == Moment::Sortie);
+    let p = (passe % TOUR / PASSAGE).min(1.0);
+    let p = if sans_fin { 1.0 } else if sortie { 1.0 - p } else { p };
+    if e.decoupe() {
+        return lettres(e, p, sortie, passe, encre);
+    }
+    if sans_fin {
         let (m, [x, y]) = continu(e, passe, passe / (2.0 * TOUR));
         return Shape::new().fill(carre(&m, [cx + x, cy + y], R, 4.0), encre.alpha(m.opacite as f32));
     }
-    let sortie = moment == Moment::Sortie;
-    let p = (passe % TOUR / PASSAGE).min(1.0);
-    let p = if sortie { 1.0 - p } else { p };
-    if e.decoupe() {
-        return lettres(e, p, encre);
-    }
     let m = e.passage(p, sortie);
-    let (x, y) = (cx + m.dx as f32 * (TUILE / 2.0 + R), cy + m.dy as f32 * (cy + R));
+    let (x, y) = (cx + m.hors.0 as f32 * (TUILE / 2.0 + R), cy + m.hors.1 as f32 * (cy + R) + glisse(&m));
     Shape::new().fill(carre(&m, [x, y], R, 1.0), encre.alpha(m.opacite.clamp(0.0, 1.0) as f32))
 }
 
