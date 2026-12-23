@@ -159,7 +159,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("motion-continu", |s| {
         motion(s);
         s.choisir(s.projet().calques.last().map(|c| c.id));
-        s.motion.moment = Moment::Continu;
+        (s.motion.cle, s.motion.animation, s.motion.moment) = (None, true, Moment::Continu);
         s.gouts.bas = 0.7;
     }),
     ("titre-animations", |s| {
