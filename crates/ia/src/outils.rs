@@ -330,7 +330,12 @@ fn attente_sans_fin(ligne: &str, essais: &mut u32) -> Option<Erreur> {
     if ligne.contains("ProviderModelNotFoundError") {
         return Some(Erreur::ModeleAbsent);
     }
-    let cause = ligne.split_once("message=\"stream error\"")?.1.split_once("error.error=")?.1;
+    let suite = ligne.split_once("message=\"stream error\"")?.1;
+    // Un autre agent d'opencode (celui des titres) peut échouer sans que notre demande échoue.
+    if suite.split_once(" agent=").is_some_and(|x| x.1.split_whitespace().next() != Some(AGENT)) {
+        return None;
+    }
+    let cause = suite.split_once("error.error=")?.1;
     *essais += 1;
     let e = classer(cause);
     let bas = cause.to_lowercase();
@@ -391,6 +396,8 @@ mod tests {
         assert_eq!(attente_sans_fin(&ligne("Your balance is empty, this model is billed"), &mut 0), Some(Erreur::Payant));
         assert_eq!(attente_sans_fin(&ligne("Invalid API key"), &mut 0), Some(Erreur::PasConnecte));
         assert_eq!(attente_sans_fin("level=ERROR message=\"autre chose\" quota", &mut 0), None);
+        let titre = ligne("Your balance is empty").replace("agent=studio-film", "agent=title");
+        assert_eq!(attente_sans_fin(&titre, &mut 0), None);
         let mut essais = 0;
         assert!((0..3).all(|_| attente_sans_fin(&ligne("Rate limit, retry in 2s"), &mut essais).is_none()));
         assert!(matches!(attente_sans_fin(&ligne("Overloaded"), &mut essais), Some(Erreur::Autre(_))));

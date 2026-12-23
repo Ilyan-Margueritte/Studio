@@ -48,8 +48,11 @@ fn neuf(s: &Etat) -> El {
             .child(mot(phrase, 15.0, 600.0, encre));
         appuyable(e, &format!("neuf/{titre}"), titre, true, th, move |s: &mut Etat| {
             // La page IA s'ouvre comme par son onglet : elle cherche alors l'assistant.
-            s.nouveau_film(s.format_neuf, if page == Page::Ia { Page::Montage } else { page });
-            s.ouvrir_page(page);
+            s.nouveau_film(s.format_neuf, page);
+            // Le film n'a pas pu être créé : on reste sur l'accueil.
+            if page == Page::Ia && !s.accueil {
+                s.ouvrir_page(page);
+            }
         })
     };
     let contenu = col().w_full().padding(20.0).gap(14.0)
@@ -153,7 +156,7 @@ fn a_essayer(s: &Etat) -> El {
     let th = &s.theme;
     let deja = s.plugins.magasin.liste();
     let restants = A_ESSAYER.iter().filter(|(p, _)| deja.iter().all(|i| i.id != p.id));
-    let gerer = if deja.is_empty() { "Installer un fichier".to_owned() } else { format!("Mes plugins ({})", deja.len()) };
+    let gerer = if deja.is_empty() { "Tous les plugins".to_owned() } else { format!("Mes plugins ({})", deja.len()) };
     let tuiles = restants.map(|(p, texte)| {
         col().w(PLUGIN).h(170.0).padding(12.0).gap(6.0).fill(th.champ)
             .child(row().w_full().gap(8.0).items_center()

@@ -126,7 +126,7 @@ fn boutons(s: &Etat, p: &Plugin, ou: Ou) -> Vec<El> {
 pub fn onglet(s: &Etat) -> El {
     let th = &s.theme;
     let deja = s.plugins.magasin.liste();
-    let gerer = if deja.is_empty() { "Installer un fichier" } else { "Gérer mes plugins" };
+    let gerer = if deja.is_empty() { "Tous les plugins" } else { "Gérer mes plugins" };
     let mut c = col().gap(20.0).child(bouton("onglet/plugins/gerer", Some(&ic::PLUGIN), gerer).el(th, |s: &mut Etat| s.voir_les_plugins()).w_full());
     let mut outils = false;
     for p in s.plugins.magasin.actifs() {
