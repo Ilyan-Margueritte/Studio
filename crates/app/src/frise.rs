@@ -13,10 +13,10 @@ const BORD: f32 = 28.0;
 const TIC: Duration = Duration::from_millis(30);
 
 impl Etat {
-    /// Images à parcourir. En Montage, une musique peut dépasser la fin du film.
+    /// Images à parcourir. Hors de Motion, une musique peut dépasser la fin du film.
     fn longueur(&self) -> Images {
         let (debut, mut fin) = self.limites();
-        if self.page == Page::Montage {
+        if self.page != Page::Motion {
             fin = self.projet().musiques.iter().map(|m| m.debut + m.duree).fold(fin, Images::max);
         }
         self.fin_tenue().map_or(fin, |f| fin.max(f)).saturating_sub(debut)

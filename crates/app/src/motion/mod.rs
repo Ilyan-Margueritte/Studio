@@ -160,6 +160,9 @@ impl Etat {
                 // La scène sous la tête de lecture, sinon la dernière ouverte.
                 self.scene = self.projet().scene_a(self.position).or(self.scene).or(self.projet().scenes.first().map(|s| s.id));
             }
+            if p == Page::Ia {
+                self.ouvrir_ia();
+            }
             self.voir_tout();
             self.aller(self.position);
         }

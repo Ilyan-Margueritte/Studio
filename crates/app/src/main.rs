@@ -10,6 +10,7 @@ mod ecoute;
 mod etat;
 mod fichiers;
 mod frise;
+mod ia;
 mod icones;
 mod lecture;
 mod mesures;
@@ -79,7 +80,7 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(t) if t == " " => s.jouer(!s.joue),
         // Sur la page Motion, rien ne doit toucher à un clip qu'on ne voit pas.
         Key::Delete | Key::Backspace if s.page == Page::Motion && (s.motion.cle.is_some() || s.motion.teinte.is_some()) => s.enlever_cle(),
-        Key::Text(t) if s.page == Page::Montage && !e.mods.cmd && t.eq_ignore_ascii_case("c") => s.couper(),
+        Key::Text(t) if s.page != Page::Motion && !e.mods.cmd && t.eq_ignore_ascii_case("c") => s.couper(),
         Key::Delete | Key::Backspace => s.supprimer(),
         Key::Escape if s.choix.is_some() => s.choisir(None),
         // Sur la page Motion, les flèches poussent l'objet choisi.
@@ -149,6 +150,7 @@ fn main() {
         }
         s.arreter_export();
         s.ecoute.arreter();
+        s.ia.quitter();
         // Leurs ffmpeg s'arrêtent avec eux.
         (s.lecture, s.fixe) = (None, None);
         if let Some(t) = &s.travaux {

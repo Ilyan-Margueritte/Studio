@@ -2,6 +2,7 @@
 
 use crate::etat::{Etat, Fenetre, Fichier, Glisse, Miniature, Onglet, Page, Prise};
 use crate::fichiers::Copie;
+use crate::ia::demo as ia;
 use crate::motion::Souris;
 use crate::planches;
 use crate::theme::Theme;
@@ -133,6 +134,15 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         }
     }),
     ("accueil-vide", |s| s.accueil = true),
+    ("ia-sans-assistant", ia::sans_assistant),
+    ("ia-vide", ia::vide),
+    ("ia-attente", ia::attente),
+    ("ia-proposition", ia::proposition),
+    ("ia-clair", ia::clair),
+    ("ia-erreur", ia::erreur),
+    ("ia-assistants", ia::assistants),
+    ("ia-installer", ia::installer),
+    ("ia-zoom", ia::zoom),
     ("effets-1", planches::effets_1),
     ("effets-2", planches::effets_2),
     ("effets-texte", planches::effets_texte),
@@ -253,7 +263,7 @@ fn peindre(s: &mut Etat) {
     s.figer();
 }
 
-fn montage(s: &mut Etat) {
+pub fn montage(s: &mut Etat) {
     let noms = [("Plage du matin avec les enfants.mp4", Genre::Video, 420, [70, 130, 180]), ("Marché.mp4", Genre::Video, 300, [190, 110, 60]), ("Photo de groupe.jpg", Genre::Image, 0, [90, 140, 90])];
     for (i, (nom, genre, duree, c)) in noms.into_iter().enumerate() {
         s.agir(Action::Importer { chemin: nom.into(), genre, duree, a_du_son: genre == Genre::Video, bruitage: None, proportion: 0.0, calque: None });
