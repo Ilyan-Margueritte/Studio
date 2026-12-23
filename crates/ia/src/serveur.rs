@@ -3,7 +3,7 @@
 
 use crate::outils::{AGENT, DELAI, DELAI_COURT, Passage, classer, opencode, pour_de_bon};
 use crate::processus::{Arret, discret, tuer};
-use crate::{Erreur, Modele, Trouve, guide, modeles};
+use crate::{Erreur, Modele, Trouve, guide};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -273,7 +273,7 @@ fn discuter(a: &Acces, id: &str, message: Value, arret: &Arret) -> Result<String
 
 /// Les modèles gratuits que ce serveur propose.
 pub(crate) fn modeles(t: &Trouve, arret: &Arret) -> Result<Vec<Modele>, Erreur> {
-    Ok(modeles::du_serveur(&lire(&acces(t, arret)?, "GET", "/config/providers", None)?))
+    Ok(crate::modeles::du_serveur(&lire(&acces(t, arret)?, "GET", "/config/providers", None)?))
 }
 
 #[cfg(test)]
