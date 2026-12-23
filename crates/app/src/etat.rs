@@ -164,8 +164,11 @@ pub struct Etat {
     pub defile: f32,
     /// Largeur visible des pistes, connue quand la vue se dessine.
     pub largeur: Cell<f32>,
-    /// Bord gauche des pistes dans la fenêtre.
+    /// Bord gauche et haut de la timeline dans la fenêtre.
     pub gauche_frise: f32,
+    pub haut_frise: f32,
+    /// Fichier qu'on glisse vers la timeline.
+    pub apporte: Option<crate::apporter::Apporte>,
     /// « Tout voir » est en place : il suit la largeur jusqu'au prochain zoom.
     pub tout: bool,
     /// Taille et échelle de la fenêtre, pour le diagnostic.
@@ -249,6 +252,8 @@ impl Etat {
             defile: 0.0,
             largeur: Cell::new(1190.0),
             gauche_frise: 0.0,
+            haut_frise: f32::MAX,
+            apporte: None,
             tout: true,
             ecran: RefCell::default(),
             prevenu: false,
@@ -718,7 +723,7 @@ impl Etat {
     pub fn poser(&mut self, media: Id, piste: Piste) {
         let debut = if piste == Piste::Video { 0 } else { self.position };
         let id = self.agir(Action::Poser { media, debut, piste });
-        self.choisir(id);
+        self.montrer_l_arrivee(id);
     }
 
     fn recevoir(&mut self, f: Fait) {

@@ -137,6 +137,16 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.glisse = Some(Glisse { id, prise: Prise::Milieu, ecart: 0 });
         s.glisser(520.0);
     }),
+    ("apporter", |s| {
+        montage(s);
+        crate::apporter::demo(s, 2, 430);
+    }),
+    ("apporter-son", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        s.onglet = Onglet::Sons;
+        crate::apporter::demo(s, 4, 500);
+    }),
     ("long-film", |s| {
         montage(s);
         for _ in 0..60 {

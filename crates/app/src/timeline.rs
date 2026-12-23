@@ -87,7 +87,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
                     ids.push(c.id);
                     clips.push(clip(s, c.id, d, l, place(0), th.bouton, th.encre, &m.map_or_else(String::new, |m| nom(&m.chemin)), fond));
                 }
-                if let Some(t) = s.trait_d_insertion() {
+                if let Some(t) = s.trait_d_insertion().or(s.trait_d_arrivee()) {
                     voiles.push(el().absolute(s.x(t) - 2.0, y).size(4.0, h).fill(th.motion));
                 }
             }

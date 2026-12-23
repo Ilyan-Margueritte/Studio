@@ -55,7 +55,7 @@ impl Projet {
             (0, image)
         } else {
             let suivant = p.clips_places().enumerate().find(|(_, (d, _))| *d >= image).map(|(i, (d, _))| (i, d));
-            suivant.unwrap_or_else(|| (p.clips.len(), p.clips.iter().map(|c| c.duree).sum()))
+            suivant.unwrap_or_else(|| (p.clips.len(), p.fin_des_clips()))
         };
         let place = |d: Images| d.saturating_sub(m.debut).saturating_add(ici);
         for (i, c) in m.clips.into_iter().enumerate() {

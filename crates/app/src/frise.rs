@@ -163,7 +163,8 @@ pub fn tirer_la_barre(s: &mut Etat, d: &mut Drag, tx: &mut Tx) {
 /// Prépare une règle : elle mesure la place des pistes, qui bougent de haut en bas et pas elle.
 pub fn regle_vive(e: El) -> El {
     e.grow(1.0).min_w(0.0).clip_soft(0.0).cursor(Cursor::Pointer)
-        .on_layout_tx(|s: &mut Etat, [x, _, l, _], tx| {
+        .on_layout_tx(|s: &mut Etat, [x, y, l, _], tx| {
+            s.haut_frise = y;
             if !s.mesurer_frise(x, l) {
                 tx.live_only();
             }

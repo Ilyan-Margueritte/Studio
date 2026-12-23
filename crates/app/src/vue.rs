@@ -4,7 +4,7 @@ use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
-use crate::{accueil, ecoute, fichiers, ia, motion, timeline};
+use crate::{accueil, apporter, ecoute, fichiers, ia, motion, timeline};
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
 use rune_kit::{Dialog, TextArea, headless};
@@ -64,7 +64,7 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
         .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
     let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
     let bas = col().w_full().shrink_by(0.0).child(bas).child(separation(s, "zone/bas", "Hauteur de la timeline", Cote::Bas).absolute(0.0, 0.0).w_full().h(8.0));
-    let page = page.child(corps).child(bas)
+    let page = page.child(corps).child(bas).children(apporter::fantome(s))
         .on_drop_files(|s: &mut Etat, f: &[PathBuf], _| s.importer(f));
     let mut dessus = vec![];
     fenetre(s, &mut dessus);
@@ -212,10 +212,11 @@ fn medias(s: &Etat) -> El {
             .child(mot(duree, 13.0, 500.0, th.attenue));
         let aide = format!("Remettre {} à la fin du film", nom(&m.chemin));
         let tuile = appuyable(e, &format!("media/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Video));
-        grille = grille.child(col().w(L).gap(4.0).child(tuile).children(fichiers::boutons(s, m, L)));
+        let ici = (!s.absent(m)).then(|| apporter::bouton_ici(s, id, L));
+        grille = grille.child(col().w(L).gap(4.0).child(apporter::attrapable(tuile, id)).children(ici).children(fichiers::boutons(s, m, L)));
     }
     c = c.child(grille);
-    c.child(mot("Cliquez sur un fichier pour le remettre à la fin du film.", 14.0, 500.0, th.attenue).wrap())
+    c.child(mot("« Poser ici » le met à la barre de lecture. Vous pouvez aussi le glisser dans la timeline. Un clic sur l'image le met à la fin.", 14.0, 500.0, th.attenue).wrap())
 }
 
 fn titres(s: &Etat) -> El {
@@ -252,7 +253,7 @@ fn sons(s: &Etat) -> El {
             .child(mot(if s.absent(m) { "Introuvable".into() } else { temps(m.duree, false) }, 13.0, 500.0, th.attenue));
         let aide = format!("Poser {} à la tête de lecture", nom(&m.chemin));
         let poser = appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id)));
-        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(poser))
+        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(apporter::attrapable(poser, id)))
             .children(fichiers::boutons(s, m, 118.0));
     }
     c

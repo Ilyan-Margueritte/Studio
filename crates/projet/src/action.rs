@@ -38,6 +38,9 @@ pub enum Action {
     /// Pose une nouvelle fois un fichier déjà importé : à la fin du film pour une vidéo ou une
     /// image, à `debut` pour un son.
     Poser { media: Id, debut: Images, piste: Piste },
+    /// Pose une vidéo ou une photo déjà importée à cette image du film. Au milieu d'un clip, il est
+    /// coupé en deux.
+    Inserer { media: Id, image: Images },
     /// Remplace un fichier déplacé par `chemin`. Tout ce qui s'en sert suit.
     RetrouverMedia {
         id: Id,
@@ -135,7 +138,7 @@ impl std::fmt::Display for Refus {
 }
 impl std::error::Error for Refus {}
 
-const INTROUVABLE: Refus = Refus("Cet élément n'existe plus.");
+pub(crate) const INTROUVABLE: Refus = Refus("Cet élément n'existe plus.");
 pub(crate) const TROP_COURT: Refus = Refus("Ce morceau serait trop court.");
 pub(crate) const TROP_LOIN: Refus = Refus("Ce moment est trop loin dans le film.");
 
@@ -203,6 +206,7 @@ impl Projet {
                 return self.poser(media, bruitage.unwrap_or(0), piste).map(Some);
             }
             Action::Poser { media, debut, piste } => return self.poser(media, debut, piste).map(Some),
+            Action::Inserer { media, image } => return self.inserer(media, image).map(Some),
             Action::RetrouverMedia { id, chemin, genre, duree, a_du_son, proportion } => {
                 let rang = self.medias.iter().position(|m| m.id == id).ok_or(INTROUVABLE)?;
                 if genre != self.medias[rang].genre {
@@ -491,7 +495,7 @@ impl Projet {
         Ok(neuf)
     }
 
-    fn poser(&mut self, media: Id, debut: Images, piste: Piste) -> Result<Id, Refus> {
+    pub(crate) fn poser(&mut self, media: Id, debut: Images, piste: Piste) -> Result<Id, Refus> {
         let m = self.media(media).ok_or(INTROUVABLE)?;
         let (genre, duree) = (m.genre, m.duree);
         if debut > TEMPS_MAX {

@@ -30,6 +30,7 @@ Supprimer ou raccourcir un clip rapproche les clips suivants, mais les titres, l
 # Les actions
 {"action":"changer_format","format":"portrait"} — ou "paysage"
 {"action":"poser","media":1,"debut":0,"piste":"video"} — pistes : "video" (à la fin du film), "sons", "musique"
+{"action":"inserer","media":1,"image":90} — pose une vidéo ou une photo à ce moment du film. Au milieu d'un clip, il est coupé en deux : le numéro créé est celui du clip posé
 {"action":"couper","image":90} — coupe la vidéo ; avec "id", coupe un son
 {"action":"deplacer_clip","id":2,"rang":0}
 {"action":"rogner","id":2,"depuis":30,"duree":90}

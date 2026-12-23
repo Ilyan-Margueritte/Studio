@@ -98,7 +98,7 @@ impl Etat {
         let dans_un_calque = matches!(a, Action::Importer { calque: Some(_), .. });
         let premier = self.projet().duree() == 0;
         let id = self.agir(a);
-        self.choisir(id);
+        self.montrer_l_arrivee(id);
         let sur_motion = self.page == crate::etat::Page::Motion;
         if dans_un_calque && sur_motion {
             self.suivre_la_scene();

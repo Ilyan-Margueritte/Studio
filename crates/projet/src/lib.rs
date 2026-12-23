@@ -7,6 +7,7 @@ mod action;
 mod calque;
 mod coller;
 mod historique;
+mod inserer;
 mod passages;
 mod rogner;
 
@@ -336,9 +337,14 @@ impl Projet {
     /// Longueur du film. Une musique plus longue que les images est coupée à la fin du film ;
     /// un titre ou un calque peut le prolonger, sur fond noir.
     pub fn duree(&self) -> Images {
-        let clips = self.clips.iter().map(|c| c.duree).sum::<Images>();
+        let clips = self.fin_des_clips();
         let titres = self.titres.iter().map(|t| t.debut + t.duree);
         titres.chain(self.calques.iter().map(|c| c.debut + c.duree)).fold(clips, Images::max)
+    }
+
+    /// Là où finit la suite des clips.
+    pub fn fin_des_clips(&self) -> Images {
+        self.clips_places().last().map_or(0, |(d, c)| d + c.duree)
     }
 
     /// Les clips avec l'image du film où chacun commence.
