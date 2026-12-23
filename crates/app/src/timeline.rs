@@ -228,9 +228,9 @@ fn outils(s: &Etat, large: bool) -> El {
         .px(12.0)
         .gap(8.0)
         .items_center()
-        .child(bouton("outil/couper", Some(&ic::CISEAUX), "Couper ici").actif(!vide).el(th, |s: &mut Etat| s.couper()))
-        .child(bouton("outil/supprimer", Some(&ic::CORBEILLE), "Supprimer").actif(s.choix.is_some()).el(th, |s: &mut Etat| s.supprimer()))
-        .child(bouton("outil/dupliquer", Some(&ic::COPIER), "Dupliquer").actif(s.choix.is_some()).el(th, |s: &mut Etat| s.dupliquer()))
+        .child(bouton("outil/couper", Some(&ic::CISEAUX), "Couper ici").touches(&["C"]).actif(!vide).el(th, |s: &mut Etat| s.couper()))
+        .child(bouton("outil/supprimer", Some(&ic::CORBEILLE), "Supprimer").touches(&["Suppr"]).actif(s.choix.is_some()).el(th, |s: &mut Etat| s.supprimer()))
+        .child(bouton("outil/dupliquer", Some(&ic::COPIER), "Dupliquer").touches(&["Ctrl", "D"]).actif(s.choix.is_some()).el(th, |s: &mut Etat| s.dupliquer()))
         .child(bouton("outil/titre", Some(&ic::TEXTE), "Ajouter un titre").actif(!vide).el(th, |s: &mut Etat| s.ajouter_titre(StyleTitre::Simple)))
         .child(spacer())
         .child(
@@ -269,7 +269,7 @@ fn entete(s: &Etat, piste: Piste, titre: &'static str, icone: &'static rune::Ico
         .child(spacer())
         .child(appuyable(bascule, &format!("piste/{titre}"), &aide, true, th, move |s: &mut Etat| {
             s.agir(Action::CouperPiste { piste, coupee: s.projet().active(piste) });
-        }))
+        }).help(&*aide))
 }
 
 /// Graduations : un repère tous les 90 points au moins, sur un nombre rond de secondes.

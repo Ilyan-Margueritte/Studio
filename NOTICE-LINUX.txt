@@ -3,6 +3,10 @@ STUDIO SOUS LINUX
 1. Décompressez Studio-Linux.tar.gz (clic droit, « Extraire ici »).
 2. Clic droit dans le dossier Studio, « Ouvrir dans un terminal », puis tapez :  ./studio
 
+3. Pour avoir Studio et son icône dans votre menu, tapez une seule fois au même
+   endroit :  ./ajouter-au-menu.sh   (rien n'est installé pour les autres
+   personnes de ce PC ; « ./ajouter-au-menu.sh enlever » fait l'inverse).
+
 Le reste du mode d'emploi est dans NOTICE.txt.
 Seule différence : sous Linux, Studio ne se met pas à jour tout seul. Il faut
 télécharger la nouvelle version. Vos films sont gardés, ils sont rangés dans
