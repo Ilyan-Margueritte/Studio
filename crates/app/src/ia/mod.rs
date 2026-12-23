@@ -551,6 +551,8 @@ mod tests {
     fn etat() -> Etat {
         crate::etat::tests::dossier_d_essai();
         let mut s = Etat::nouveau(Arc::default());
+        // Ses discussions ne se mêlent pas à celles des essais qui créent des films.
+        s.nom = "Essai de la page IA".into();
         s.agir(Action::Importer { chemin: "a.mp4".into(), genre: Genre::Video, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None });
         s.ouvrir_page(Page::Ia);
         s
