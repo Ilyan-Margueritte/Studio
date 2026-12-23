@@ -44,9 +44,13 @@ pub struct Prete {
     dossier: PathBuf,
 }
 
-/// Cherche à `adresse` (l'adresse de `maj.json`) une version plus récente que `actuelle`, et la
-/// prépare dans `travail`. Rend `None` si le programme est à jour. Peut durer plusieurs minutes.
-pub fn chercher(adresse: &str, actuelle: &str, travail: &Path, programme: &Path) -> Result<Option<Prete>, String> {
+/// Le numéro de la version signée plus récente que `actuelle`, sans rien télécharger d'autre : pour
+/// les installations qu'on ne peut pas remplacer soi-même, comme le paquet `.deb`.
+pub fn annoncee(adresse: &str, actuelle: &str, travail: &Path) -> Result<Option<String>, String> {
+    Ok(lire_annonce(adresse, actuelle, travail)?.map(|a| a.version))
+}
+
+fn lire_annonce(adresse: &str, actuelle: &str, travail: &Path) -> Result<Option<Annonce>, String> {
     let dire = |e: io::Error| e.to_string();
     let _ = std::fs::remove_dir_all(travail);
     std::fs::create_dir_all(travail).map_err(dire)?;
@@ -54,9 +58,14 @@ pub fn chercher(adresse: &str, actuelle: &str, travail: &Path, programme: &Path)
     telecharger(adresse, &annonce, 60)?;
     let a: Annonce = serde_json::from_slice(&std::fs::read(&annonce).map_err(dire)?).map_err(|e| e.to_string())?;
     a.verifier()?;
-    if !plus_recente(&a.version, actuelle) {
-        return Ok(None);
-    }
+    Ok(plus_recente(&a.version, actuelle).then_some(a))
+}
+
+/// Cherche à `adresse` (l'adresse de `maj.json`) une version plus récente que `actuelle`, et la
+/// prépare dans `travail`. Rend `None` si le programme est à jour. Peut durer plusieurs minutes.
+pub fn chercher(adresse: &str, actuelle: &str, travail: &Path, programme: &Path) -> Result<Option<Prete>, String> {
+    let dire = |e: io::Error| e.to_string();
+    let Some(a) = lire_annonce(adresse, actuelle, travail)? else { return Ok(None) };
     let zip = travail.join("maj.zip");
     let (base, _) = adresse.rsplit_once('/').ok_or("adresse sans dossier")?;
     telecharger(&format!("{base}/{}", a.fichier), &zip, 3600)?;
@@ -211,6 +220,20 @@ mod tests {
         a.fichier = "x.zip".into();
         a.version = "0.3.0".into();
         assert!(a.verifier().is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn une_version_est_annoncee_sans_rien_telecharger_d_autre() {
+        let base = std::env::temp_dir().join(format!("studio-maj-annonce-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let signature = "DS1mMSb+Dqaesc5Y+XOaJzx007tbXwzVU0C6Uv6BYd1QcSDK3PpbOroGrH4MzwltrtfLskJFrQjd18zd3RgsAA==";
+        let json = serde_json::json!({"version": "0.2.0", "empreinte": "abcd", "signature": signature, "fichier": "absent.zip"});
+        std::fs::write(base.join("maj.json"), json.to_string()).unwrap();
+        let (adresse, travail) = (format!("file://{}/maj.json", base.display()), base.join("travail"));
+        assert_eq!(annoncee(&adresse, "0.1.0", &travail), Ok(Some("0.2.0".into())));
+        assert_eq!(annoncee(&adresse, "0.2.0", &travail), Ok(None));
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

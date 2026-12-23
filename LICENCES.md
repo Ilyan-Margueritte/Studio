@@ -10,6 +10,7 @@
 | Sons de l'onglet « En ligne » | CC0 1.0 (domaine public) | Pas dans le paquet : chaque son est téléchargé à la demande depuis [SFX Kit](https://huggingface.co/datasets/wyzowl/sfx-kit), par Wyzowl. Seule la liste (noms, durées, empreintes) est dans `crates/bruitages`. |
 | `msvcp140`, `vcruntime140`, `vcruntime140_1`, `vcomp140` | Fichiers redistribuables de Microsoft Visual C++ | Windows seulement, à côté de Whisper |
 | Polices Inter, Jost, Bebas Neue, DM Serif Display et Caveat Brush | SIL Open Font License 1.1 | Textes dans `crates/rendu/polices/` |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) 6 | [Licence Inno Setup](https://jrsoftware.org/files/is/license.txt), de type BSD modifiée | Fabrique `Studio-Installer.exe` et son désinstallateur. L'auteur demande une licence payante, au choix, pour un usage commercial. |
 | Icônes Lucide | ISC, et MIT pour celles venues de Feather | Interface, `crates/app/src/icones.rs` |
 
 ## Bibliothèques Rust
