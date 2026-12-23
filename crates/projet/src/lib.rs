@@ -7,12 +7,15 @@ mod action;
 mod calque;
 mod coller;
 mod historique;
+mod passages;
+mod rogner;
 
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
 pub use anim::Effet;
-pub use calque::{Calque, Forme, Moment, Passage, Propriete, Valeur};
+pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
 pub use coller::Morceaux;
 pub use historique::Historique;
+pub use passages::{Passage, Passages};
 
 use anim::Animation;
 use serde::{Deserialize, Serialize};
@@ -135,7 +138,12 @@ pub struct Titre {
     pub taille: f32,
     /// Centre du texte, en part de la largeur et de la hauteur.
     pub position: (f32, f32),
+    /// L'animation d'origine. `entree` et `sortie`, quand elles existent, passent devant.
     pub animation: Animation,
+    #[serde(default)]
+    pub entree: Option<Passage>,
+    #[serde(default)]
+    pub sortie: Option<Passage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

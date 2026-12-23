@@ -3,6 +3,7 @@
 use crate::etat::{Etat, Fenetre, Fichier, Glisse, Miniature, Onglet, Page, Prise};
 use crate::fichiers::Copie;
 use crate::motion::Souris;
+use crate::planches;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
 use rune::{Phase, Pixels};
@@ -132,6 +133,40 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         }
     }),
     ("accueil-vide", |s| s.accueil = true),
+    ("effets-1", planches::effets_1),
+    ("effets-2", planches::effets_2),
+    ("effets-texte", planches::effets_texte),
+    ("effets-titres", planches::effets_titres),
+    ("continus", planches::continus),
+    ("formes", planches::formes),
+    ("motion-formes", |s| {
+        motion(s);
+        s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Cadre, scene: None, media: None });
+        s.choisir(s.projet().calques.last().map(|c| c.id));
+        s.motion.formes = true;
+        peindre(s);
+    }),
+    ("motion-continu", |s| {
+        motion(s);
+        s.choisir(s.projet().calques.last().map(|c| c.id));
+        s.motion.moment = Moment::Continu;
+        s.gouts.bas = 0.7;
+    }),
+    ("titre-animations", |s| {
+        montage(s);
+        s.choisir(s.projet().titres.first().map(|t| t.id));
+        s.motion.tous = true;
+        s.gouts.bas = 0.7;
+    }),
+    ("titre-sortie", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        let id = s.projet().titres[0].id;
+        s.agir(Action::AnimerCalque { id, moment: Moment::Sortie, effet: Some(Effet::Monte), duree: None });
+        s.choisir(Some(id));
+        s.motion.moment = Moment::Sortie;
+        s.figer();
+    }),
     ("introuvable", introuvable),
     ("introuvable-clair", |s| {
         introuvable(s);
@@ -206,9 +241,14 @@ fn motion(s: &mut Etat) {
     s.motion.cle = Some((Propriete::Y, 15));
     s.position = 36;
     s.voir_tout();
+    peindre(s);
+}
+
+/// Dessine la scène à la place du curseur.
+fn peindre(s: &mut Etat) {
     let (l, h) = Format::Paysage.taille_apercu();
     let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
-    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), 36, &mut image);
+    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), s.position, &mut image);
     s.image.set(l, h, image);
     s.figer();
 }

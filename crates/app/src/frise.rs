@@ -2,7 +2,7 @@
 
 use crate::etat::{Etat, Page};
 use projet::Images;
-use rune::{Cursor, Drag, El, Phase, PointerButton, Tx, WheelEvent, el};
+use rune::{Cursor, Drag, El, Phase, PointerButton, ScrollPos, ScrollSpec, Tx, WheelEvent, col, el};
 use std::time::Duration;
 
 const ECHELLES: (f32, f32) = (0.02, 12.0);
@@ -200,6 +200,32 @@ pub fn barre(s: &Etat, cle: &'static str) -> El {
         })
         .child(el().absolute(0.0, 4.0).w_full().h(8.0).fill(th.piste))
         .child(el().absolute(x, 4.0).size(long, 8.0).fill(if max > 0.0 { th.attenue } else { th.ligne }))
+}
+
+/// Une liste de pistes qui défile de haut en bas : `h` points visibles sur `tout`. Si elle dépasse,
+/// une barre reste affichée dans la marge, à `x` points du bord gauche.
+pub fn liste(s: &Etat, cle: &'static str, x: f32, h: f32, tout: f32, contenu: El) -> El {
+    let th = &s.theme;
+    let max = if tout > h + 1.0 { tout - h } else { 0.0 };
+    let place = s.pouce_haut.clone();
+    let liste = col().key(cle).w_full().h(h).scroll(ScrollSpec::default())
+        .on_scroll_offset(move |p: ScrollPos| place.snap([0.0, pouce(p.viewport[1], p.offset[1], p.max[1]).0]))
+        .child(contenu);
+    let long = pouce(h, 0.0, max).1;
+    let barre = el().key(format!("{cle}/barre")).role("scrollbar").label("Voir les autres pistes")
+        .absolute(x, 0.0).size(12.0, h).cursor(Cursor::Grab)
+        .on_drag(move |s: &mut Etat, d: &mut Drag, tx: &mut Tx| {
+            if d.phase == Phase::Down {
+                let y = s.pouce_haut.get()[1];
+                d.data = if (y..y + long).contains(&d.y) { d.y - y } else { long / 2.0 };
+            }
+            if d.phase != Phase::Up {
+                tx.scroll_to_instant(cle, 0.0, ((d.y - d.data) / (h - long).max(1.0)).clamp(0.0, 1.0) * max);
+            }
+        })
+        .child(el().absolute(2.0, 0.0).size(8.0, h).fill(th.piste))
+        .child(el().absolute(2.0, 0.0).size(8.0, long).fill(th.attenue).live_offset(&s.pouce_haut));
+    col().w_full().h(h).shrink_by(0.0).child(liste).children((max > 0.0).then_some(barre))
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@
 use super::panneaux::teinte;
 use super::{cle_a, losange, nom, nom_calque};
 use crate::etat::Etat;
-use crate::frise::{BARRE, attrapable, barre, roue, tirer_la_barre};
+use crate::frise::{BARRE, attrapable, barre, liste, roue, tirer_la_barre};
 use crate::icones as ic;
 use crate::theme::{Allure, appuyable, bouton, mot, temps};
 use crate::timeline::{REGLE, bandeau, clip, guide};
@@ -88,8 +88,7 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         .child(col().grow(1.0).min_w(0.0).min_h(0.0).px(12.0).fill(th.timeline)
             .child(outils)
             .child(regle)
-            .child(col().key("motion/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
-                .child(row().w_full().child(noms).child(pistes)))
+            .child(liste(s, "motion/liste", NOMS + s.largeur.get(), haut - 54.0 - REGLE - BARRE, h, row().w_full().child(noms).child(pistes)))
             .child(row().w_full().h(BARRE).shrink_by(0.0).child(el().w(NOMS).shrink_by(0.0)).child(barre(s, "motion/barre"))))
         .child(courbe(s))
 }

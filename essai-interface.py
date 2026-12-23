@@ -147,6 +147,15 @@ attendre("les deux morceaux sont enlevés", lambda: not film()["clips"])
 touche(CTRL, ord("Z"))
 attendre("un seul Annuler les remet", lambda: len(film()["clips"]) == 2)
 
+# Copier, coller, puis Échap : plus rien n'est choisi, Suppr n'enlève rien.
+cliquer(260, H - 120)
+touche(CTRL, ord("C")); touche(CTRL, ord("V"))
+attendre("le morceau est collé", lambda: len(film()["clips"]) == 3)
+touche(0x1B); touche(SUPPR); time.sleep(1.5); capture("5a-colle")
+assert len(film()["clips"]) == 3, "Échap n'a pas désélectionné"
+touche(CTRL, ord("Z"))
+attendre("Annuler enlève la copie", lambda: len(film()["clips"]) == 2)
+
 # De tout près, on se balade dans le film : la barre de défilement mène à la fin, la molette au début.
 molette(L // 2, H - 262, 8, ctrl=True)
 cliquer(L // 2, H - 8, vers=(L - 20, H - 8))
@@ -170,6 +179,9 @@ time.sleep(4); capture("5b-motion")
 milieu = 58 + (H - 54 - min(max(H * 0.4, 200), 310) - 8 - 54) / 2
 cliquer(682, round(milieu), vers=(782, round(milieu)))
 attendre("le rond suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.6)
+avant_x = film()["calques"][0]["x"]["base"]
+touche(0x27)
+attendre("la flèche pousse le rond", lambda: 0.001 < film()["calques"][0]["x"]["base"] - avant_x < 0.005)
 cliquer(1333, 271)
 attendre("un losange est posé", lambda: len(film()["calques"][0]["x"]["cles"]) == 1)
 capture("5c-losange")

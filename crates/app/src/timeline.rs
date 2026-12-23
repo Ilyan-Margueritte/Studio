@@ -1,13 +1,13 @@
 //! La timeline : outils, règle, pistes et clips.
 
 use crate::etat::{Etat, Glisse, Prise, nom};
-use crate::frise::{BARRE, attrapable, barre, regle_vive, roue, tirer_la_barre};
+use crate::frise::{BARRE, attrapable, barre, liste, regle_vive, roue, tirer_la_barre};
 use crate::icones as ic;
 use crate::motion::nom_calque;
 use crate::theme::{Theme, appuyable, bouton, mot, temps};
 use crate::vue::{IMAGE, part_du_bas};
 use projet::{Action, Genre, Id, Images, Piste, StyleTitre};
-use rune::{Cursor, Cx, Drag, El, Phase, ScrollSpec, Shape, SurfaceFit, Tx, col, el, icon, row, spacer};
+use rune::{Cursor, Cx, Drag, El, Phase, Shape, SurfaceFit, Tx, col, el, icon, row, spacer};
 
 const NOMS: f32 = 172.0;
 pub const REGLE: f32 = 24.0;
@@ -135,8 +135,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         .fill(th.timeline)
         .child(outils(s, cx.window_size().0 >= 1100.0))
         .child(row().w_full().child(vide()).child(bandeau(s, "timeline/regle", REGLE + ECART)))
-        .child(col().key("timeline/liste").w_full().h(montre + ECART * 4.0).scroll(ScrollSpec::default())
-            .child(row().w_full().gap(ECART).child(noms).child(zone)))
+        .child(liste(s, "timeline/liste", NOMS + ECART + s.largeur.get(), montre + ECART * 4.0, y, row().w_full().gap(ECART).child(noms).child(zone)))
         .child(row().w_full().child(vide()).child(barre(s, "timeline/barre")))
 }
 
