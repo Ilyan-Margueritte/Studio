@@ -15,7 +15,8 @@ impl Etat {
     pub fn voir_versions(&mut self) {
         self.confort.versions = versions::liste(&self.nom);
         // Prêt à taper un nom : Entrée garde la version.
-        self.confort.texte = TextEdit { focused: true, ..TextEdit::default() };
+        self.confort.texte = TextEdit::default();
+        self.confort.texte.focused = true;
         self.ouvrir_fenetre(Fenetre::Versions);
     }
 
