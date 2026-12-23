@@ -196,6 +196,29 @@ attendre("le fondu enchaîné est posé", lambda: film()["clips"][1]["enchaine"]
 time.sleep(0.5); capture("5a-enchaine")
 touche(CTRL, ord("Z"))
 attendre("Annuler l'enlève aussi", lambda: film()["clips"][1]["enchaine"] == 0)
+# Vitesse, taille puis place de l'image, sur le premier morceau.
+avant = film()
+cliquer(L // 4, H - 262); cliquer(260, H - 140)
+cliquer(L - 107, 263)
+f = attendre("le morceau va deux fois plus vite", lambda: film()["clips"][0]["vitesse"] == 2 and film())
+assert abs(f["clips"][0]["duree"] * 2 - avant["clips"][0]["duree"]) <= 1, f["clips"]
+assert f["titres"][0]["debut"] == f["clips"][0]["duree"], "le titre suit le morceau d'après"
+time.sleep(1); capture("5a-vitesse")
+touche(CTRL, ord("Z"))
+attendre("Annuler rend la vitesse et la place du titre", lambda: film()["clips"] == avant["clips"] and film()["titres"] == avant["titres"])
+cliquer(L - 193, 360, vers=(L - 120, 360))
+attendre("l'image est agrandie", lambda: film()["clips"][0]["zoom"] > 1.2)
+cliquer(L // 2, 200, vers=(L // 2 - 60, 200))
+attendre("l'image suit la souris", lambda: film()["clips"][0]["cadre"][0] > 0.55 and film()["clips"][0]["cadre"][1] == 0.5)
+time.sleep(1); capture("5a-cadrage")
+touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
+attendre("Annuler remet l'image", lambda: film()["clips"] == avant["clips"])
+# « Tout suit » s'arrête d'un clic.
+cliquer(L - 417, H - 301)
+attendre("plus rien ne suit", lambda: film()["tout_suit"] is False)
+time.sleep(0.5); capture("5a-rien-ne-suit")
+touche(CTRL, ord("Z"))
+attendre("Annuler rend « Tout suit »", lambda: film()["tout_suit"])
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
 cliquer(587, 27)

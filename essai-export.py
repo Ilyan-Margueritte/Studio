@@ -168,7 +168,7 @@ cli("faire", projet, json.dumps({"action": "enchainer", "id": lire()["clips"][1]
 
 
 def couleur(*source):
-    r = subprocess.run([programmes / "outils" / f"ffmpeg{exe}", "-v", "error", *map(str, source), "-frames:v", "1", "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True)
+    r = subprocess.run([programmes / "outils" / f"ffmpeg{exe}", "-v", "error", *map(str, source), "-frames:v", "1", "-vf", "scale=1:1:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True)
     assert len(r.stdout) == 3, r.stderr
     return list(r.stdout)
 
