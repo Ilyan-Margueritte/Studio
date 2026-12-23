@@ -169,7 +169,7 @@ fn anciennes(s: &Etat) -> El {
 pub fn compte(o: Outil) -> &'static str {
     match o {
         Outil::ClaudeCode => "Fait par Anthropic. Il demande un compte payant chez eux (Pro, Max, Team…) : le compte gratuit ne suffit pas.",
-        Outil::OpenCode => "Logiciel libre et gratuit, relié au service d'IA de votre choix. Ce service demande un compte, souvent payant à l'usage.",
+        Outil::OpenCode => "Logiciel libre et gratuit. Studio n'utilise que ses modèles gratuits, avec une limite d'utilisation.",
     }
 }
 
@@ -262,14 +262,11 @@ impl Ia {
     }
 }
 
-/// Une courte sélection pour qui débute : les plus récents de chaque prix.
+/// Une courte sélection pour qui débute : les plus récents de chaque sorte.
 fn courte(tous: &[Modele]) -> Vec<&Modele> {
     let mut phrases: Vec<&str> = vec![];
     tous.iter().for_each(|m| if !phrases.contains(&m.phrase) { phrases.push(m.phrase) });
     let par_phrase = if phrases.len() == 1 { 8 } else { 2 };
-    if phrases.len() > 1 {
-        phrases.retain(|p| !p.starts_with("Très cher") && !p.starts_with("Son prix"));
-    }
     phrases.into_iter().flat_map(|p| tous.iter().filter(move |m| m.phrase == p).take(par_phrase)).take(8).collect()
 }
 
@@ -293,7 +290,7 @@ fn choix_du_modele(s: &Etat) -> El {
     };
     let defaut = match outil {
         Outil::ClaudeCode => "Claude Code choisit selon votre compte. Bien pour commencer.",
-        Outil::OpenCode => "opencode choisit, souvent un modèle gratuit dont la limite arrive vite.",
+        Outil::OpenCode => "Studio prend le premier modèle gratuit de la liste.",
     };
     let mut c = col().w_full().gap(10.0).child(ligne("", "Par défaut", "", defaut));
     match i.liste.as_ref().filter(|l| l.0 == outil).map(|l| &l.1) {
@@ -319,10 +316,14 @@ fn choix_du_modele(s: &Etat) -> El {
         }
         None => c = c.child(mot(format!("Lecture des modèles de {}…", outil.nom()), 15.0, 500.0, th.attenue)),
     }
-    let taper = TextInput::new(&i.modele).label("Un autre modèle").placeholder("Son nom exact").width(Some(LARGE - 90.0)).on_edit(|s: &mut Etat| &mut s.ia.modele)
-        .on_submit(|s: &mut Etat, _: &mut Tx| s.utiliser_le_modele_tape());
-    c.child(bloc(th, "Un autre, si vous connaissez son nom", row().w_full().gap(8.0).child(taper.build(&th.kit))
-            .child(bouton("ia/modele/taper", None, "Utiliser").el(th, |s: &mut Etat| s.utiliser_le_modele_tape()))))
+    // shortcut: pas de nom tapé à la main pour opencode, il pourrait être payant ; à rouvrir avec une clé payante.
+    c = c.children((outil == Outil::ClaudeCode).then(|| {
+        let taper = TextInput::new(&i.modele).label("Un autre modèle").placeholder("Son nom exact").width(Some(LARGE - 90.0)).on_edit(|s: &mut Etat| &mut s.ia.modele)
+            .on_submit(|s: &mut Etat, _: &mut Tx| s.utiliser_le_modele_tape());
+        bloc(th, "Un autre, si vous connaissez son nom", row().w_full().gap(8.0).child(taper.build(&th.kit))
+            .child(bouton("ia/modele/taper", None, "Utiliser").el(th, |s: &mut Etat| s.utiliser_le_modele_tape())))
+    }));
+    c
         .child(row().w_full().gap(8.0).items_center()
             .child(mot(format!("Assistant : {}", outil.nom()), 15.0, 500.0, th.attenue)).child(spacer())
             .child(bouton("ia/changer-assistant", None, "Changer d'assistant").el(th, |s: &mut Etat| s.ouvrir_les_assistants())))

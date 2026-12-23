@@ -31,7 +31,7 @@ fn les_vrais_repondent_sans_outil() {
     let debut = std::time::Instant::now();
     let r = demander("limite");
     println!("{r:?} en {:?}", debut.elapsed());
-    assert_eq!(r, Err(ia::Erreur::Limite));
+    assert!(matches!(r, Err(ia::Erreur::Limite(_))), "{r:?}");
     assert!(debut.elapsed().as_secs() < 90, "la limite se dit tout de suite");
     let r = ia::modeles(&trouves[0], &Arret::default());
     println!("{:?}", r.as_ref().map(|m| m.len()));

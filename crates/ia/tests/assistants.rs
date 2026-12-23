@@ -60,7 +60,7 @@ fn une_limite_atteinte_se_dit_tout_de_suite() {
     let d = installer("limite");
     let debut = Instant::now();
     for t in ia::chercher_dans(&[d.clone()], &Arret::default()).iter().filter(|t| t.outil == Outil::OpenCode) {
-        assert_eq!(demander(t, "limite"), Err(Erreur::Limite));
+        assert_eq!(demander(t, "limite"), Err(Erreur::Limite("Free usage limit reached.".into())));
     }
     assert!(debut.elapsed() < Duration::from_secs(30), "{:?}", debut.elapsed());
     let _ = std::fs::remove_dir_all(d);

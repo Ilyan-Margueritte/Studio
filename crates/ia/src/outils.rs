@@ -283,7 +283,8 @@ impl Lecture {
                 self.coupures = if v["error_status"].is_null() { self.coupures + 1 } else { 0 };
                 match v["error"].as_str().unwrap_or_default() {
                     "authentication_failed" | "oauth_org_not_allowed" | "account_on_hold" => return Err(Erreur::PasConnecte),
-                    "rate_limit" | "billing_error" => return Err(Erreur::Limite),
+                    "rate_limit" => return Err(Erreur::Limite(String::new())),
+                    "billing_error" => return Err(Erreur::Payant),
                     _ if self.coupures >= 3 => return Err(Erreur::PasDeReseau),
                     _ => {}
                 }
@@ -334,14 +335,22 @@ fn attente_sans_fin(ligne: &str, essais: &mut u32) -> Option<Erreur> {
     let e = classer(cause);
     let bas = cause.to_lowercase();
     let pour_de_bon = match e {
-        Erreur::PasConnecte => true,
-        Erreur::Limite => ["usage limit", "quota", "credit", "balance", "billing", "payment"].iter().any(|m| bas.contains(m)),
+        Erreur::PasConnecte | Erreur::Payant => true,
+        Erreur::Limite(_) => ["usage limit", "usagelimit", "quota"].iter().any(|m| bas.contains(m)),
         _ => false,
     };
     (pour_de_bon || *essais >= 4).then_some(e)
 }
 
+/// La phrase du service seule : d'un journal entier, on ne garde que la dernière cause. Courte.
+fn message_du_service(texte: &str) -> String {
+    let cause = texte.rsplit_once("error.error=").map_or(texte, |x| x.1.lines().next().unwrap_or_default()).trim().trim_matches('"');
+    let cause = cause.strip_prefix("AI_APICallError: ").unwrap_or(cause);
+    cause.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect()
+}
+
 /// Les outils ne donnent qu'une phrase en anglais : on y cherche la cause.
+/// « limit » seul ne suffit pas : une demande trop longue dépasse aussi une « limite ».
 fn classer(texte: &str) -> Erreur {
     let t = texte.to_lowercase();
     let a = |mots: &[&str]| mots.iter().any(|m| t.contains(m));
@@ -349,12 +358,14 @@ fn classer(texte: &str) -> Erreur {
         Erreur::ModeleAbsent
     } else if a(&["log in", "logged in", "login", "authenticat", "auth error", "providerauth", "api key", "api-key", "unauthorized", "credential", "sign in"]) {
         Erreur::PasConnecte
-    } else if a(&["limit", "credit", "billing", "balance", "quota", "payment", "too many requests"]) {
-        Erreur::Limite
+    } else if a(&["billing", "billed", "credit balance", "insufficient balance", "insufficient credit", "insufficient_quota", "out of credits", "payment required"]) {
+        Erreur::Payant
+    } else if a(&["rate limit", "rate_limit", "rate-limit", "ratelimit", "usage limit", "usagelimit", "session limit", "weekly limit", "daily limit", "hour limit", "request limit", "hit your limit", "quota", "too many requests"]) {
+        Erreur::Limite(message_du_service(texte))
     } else if a(&["unable to connect", "can't reach", "couldn't connect", "no internet", "connection", "network", "fetch failed", "timed out", "enotfound", "socket", "dns"]) {
         Erreur::PasDeReseau
     } else {
-        let court: String = texte.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+        let court = message_du_service(texte);
         Erreur::Autre(if court.is_empty() { "L'assistant s'est arrêté sans répondre.".into() } else { format!("L'assistant a répondu : {court}") })
     }
 }
@@ -376,7 +387,8 @@ mod tests {
     #[test]
     fn une_limite_dite_seulement_au_journal_arrete_l_attente() {
         let ligne = |e: &str| format!("timestamp=2026-12-23T13:18:13.824Z level=ERROR run=75c38953 message=\"stream error\" providerID=opencode modelID=big-pickle agent=studio-film error.error=\"AI_APICallError: {e}\"");
-        assert_eq!(attente_sans_fin(&ligne("Free usage limit reached. Free models work in OpenCode"), &mut 0), Some(Erreur::Limite));
+        assert_eq!(attente_sans_fin(&ligne("Free usage limit reached. Free models work in OpenCode"), &mut 0), Some(Erreur::Limite("Free usage limit reached. Free models work in OpenCode".into())));
+        assert_eq!(attente_sans_fin(&ligne("Your balance is empty, this model is billed"), &mut 0), Some(Erreur::Payant));
         assert_eq!(attente_sans_fin(&ligne("Invalid API key"), &mut 0), Some(Erreur::PasConnecte));
         assert_eq!(attente_sans_fin("level=ERROR message=\"autre chose\" quota", &mut 0), None);
         let mut essais = 0;
@@ -386,17 +398,25 @@ mod tests {
 
     #[test]
     fn les_erreurs_connues_sont_reconnues() {
+        let limite = |t: &str| Erreur::Limite(t.into());
         for (t, e) in [
             ("Not logged in · Please run /login", Erreur::PasConnecte),
             ("ProviderAuthError Anthropic API key is missing", Erreur::PasConnecte),
-            ("You've hit your session limit · resets 3pm", Erreur::Limite),
-            ("Credit balance is too low", Erreur::Limite),
+            ("You've hit your session limit · resets 3pm", limite("You've hit your session limit · resets 3pm")),
+            ("429 Too Many Requests", limite("429 Too Many Requests")),
+            ("Credit balance is too low", Erreur::Payant),
+            ("Your balance is empty. This model is billed from your balance.", Erreur::Payant),
             ("Unable to connect to API (ENOTFOUND)", Erreur::PasDeReseau),
             ("Model unavailable: opencode/x", Erreur::ModeleAbsent),
             ("There's an issue with the selected model (x). It may not exist or you may not have access to it.", Erreur::ModeleAbsent),
         ] {
             assert_eq!(classer(t), e, "{t}");
         }
+        // Une « limite » qui n'est pas un quota : on montre la phrase du service.
+        for t in ["context limit exceeded", "Input exceeds the context window limit", "max_tokens is above the limit for this model"] {
+            assert!(matches!(classer(t), Erreur::Autre(m) if m.contains(t)), "{t}");
+        }
+        assert_eq!(message_du_service("timestamp=x level=ERROR error.error=\"AI_APICallError: Boom\"\n"), "Boom");
         assert!(matches!(classer("Opus is experiencing high load"), Erreur::Autre(t) if t.contains("high load")));
     }
 }

@@ -13,7 +13,7 @@ pub use actions::resoudre;
 pub use film::decrire;
 pub use guide::film_d_exemple;
 pub use installation::{Recette, connecter, installer};
-pub use modeles::{Modele, modeles};
+pub use modeles::{Modele, modele_gratuit, modeles};
 pub use outils::{Outil, Trouve, chercher, chercher_dans};
 pub use processus::Arret;
 pub use resume::{moment, resume};
@@ -31,7 +31,10 @@ const FIL: usize = 6;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Erreur {
     PasConnecte,
-    Limite,
+    /// Quota ou débit dépassé, avec la réponse du service (vide s'il n'en donne pas).
+    Limite(String),
+    /// Modèle payant, et le compte n'a pas de quoi le payer.
+    Payant,
     PasDeReseau,
     /// Le modèle choisi n'existe plus, ou pas pour ce compte.
     ModeleAbsent,
@@ -47,14 +50,18 @@ impl std::fmt::Display for Erreur {
         if let Self::AMettreAJour(o) = self {
             return write!(f, "{} est trop ancien pour Studio. Mettez-le à jour, puis réessayez.", o.nom());
         }
+        if let Self::Limite(service) = self {
+            f.write_str("La limite de ce modèle est atteinte. Choisissez-en un autre, ou réessayez plus tard.")?;
+            return if service.is_empty() { Ok(()) } else { write!(f, " Le service répond : {service}") };
+        }
         f.write_str(match self {
             Self::PasConnecte => "L'assistant n'est pas connecté à votre compte.",
-            Self::Limite => "La limite de ce modèle est atteinte. Choisissez-en un autre, ou réessayez plus tard.",
+            Self::Payant => "Ce modèle est payant, et votre compte n'a pas de quoi le payer. Choisissez un modèle gratuit.",
             Self::PasDeReseau => "L'assistant n'arrive pas à joindre Internet. Vérifiez la connexion, puis réessayez.",
             Self::ModeleAbsent => "Ce modèle n'est plus proposé à votre compte. Choisissez-en un autre.",
             Self::TropLong => "L'assistant n'a pas répondu en 5 minutes. Essayez une demande plus simple.",
             Self::Arrete => "Arrêté.",
-            Self::AMettreAJour(_) => unreachable!("écrit juste avant"),
+            Self::AMettreAJour(_) | Self::Limite(_) => unreachable!("écrit juste avant"),
             Self::PasVerrouille => "L'assistant voulait utiliser ses propres outils sur ce PC. Studio l'a arrêté et n'a rien changé.",
             Self::Autre(t) => t,
         })

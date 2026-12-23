@@ -32,7 +32,7 @@ fn main() {
     }
     if a("models") {
         exiger(a("--pure") && std::env::var_os("OPENCODE_CONFIG_DIR").is_some(), "liste demandée avec les réglages de la personne");
-        return println!("essai/opus\n{{\n  \"name\": \"Opus d'essai\",\n  \"cost\": {{ \"output\": 20 }}\n}}");
+        return println!("essai/opus\n{{\n  \"name\": \"Opus d'essai\",\n  \"cost\": {{ \"input\": 0, \"output\": 0 }}\n}}");
     }
     let ici = std::env::current_dir().unwrap();
     exiger(std::fs::read_dir(&ici).unwrap().next().is_none(), "le dossier de travail n'est pas vide");

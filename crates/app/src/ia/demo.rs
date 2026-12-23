@@ -71,16 +71,14 @@ pub fn installation(s: &mut Etat) {
 pub fn limite(s: &mut Etat) {
     depart(s);
     s.ia.champ = TextEdit::new("Crée une intro animée");
-    s.ia.erreur = Some(Erreur::Limite.to_string());
+    s.ia.erreur = Some(Erreur::Limite("Free usage limit reached.".into()).to_string());
     s.ia.changer_de_modele = true;
 }
 
 pub fn modeles(s: &mut Etat) {
     depart(s);
-    let un = |id: &str, nom: &str, phrase| Modele { id: id.into(), nom: nom.into(), phrase };
-    let (gratuit, peu, cher) = ("Gratuit, avec une limite. Bien pour essayer.", "Peu cher. Pour couper, déplacer, changer un texte.", "Plus cher. Pour un film animé entier ou un plugin.");
-    s.ia.liste = Some((Outil::OpenCode, Ok(vec![un("opencode/a", "Exemple gratuit", gratuit), un("opencode/b", "Autre gratuit", gratuit), un("opencode/c", "Troisième gratuit", gratuit),
-        un("service/d", "Exemple rapide", peu), un("opencode/e", "Exemple soigné", cher)])));
+    let un = |id: &str, nom: &str| Modele { id: id.into(), nom: nom.into(), phrase: "Gratuit, avec une limite d'utilisation." };
+    s.ia.liste = Some((Outil::OpenCode, Ok(vec![un("opencode/a", "Exemple gratuit"), un("opencode/b", "Autre gratuit"), un("opencode/c", "Troisième gratuit"), un("service/d", "Exemple d'un service")])));
     s.ia.modeles.insert(Outil::OpenCode.cle(), "service/d".into());
     s.ia.etape = Etape::Modele;
     s.fenetre = Some(Fenetre::Ia);

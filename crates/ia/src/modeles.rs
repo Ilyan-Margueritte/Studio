@@ -1,5 +1,5 @@
 //! Les modèles qu'on peut choisir, avec une phrase simple pour chacun. Rien n'est inventé : ceux de Claude Code
-//! sont les noms courts de sa documentation, ceux d'opencode viennent d'opencode, avec leur prix.
+//! sont les noms courts de sa documentation, ceux d'opencode viennent d'opencode : les gratuits seulement.
 
 use crate::outils::{DELAI_COURT, Passage, opencode};
 use crate::processus::{Arret, executer};
@@ -22,6 +22,8 @@ const CLAUDE: [(&str, &str, &str); 4] = [
     ("fable", "Fable", "Pour les demandes très difficiles. Lent, et parfois payé en plus de l'abonnement."),
 ];
 
+const GRATUIT: &str = "Gratuit, avec une limite d'utilisation.";
+
 /// Demande à l'outil ce que ce compte peut utiliser. Aucune question ne part vers un modèle.
 pub fn modeles(t: &Trouve, arret: &Arret) -> Result<Vec<Modele>, Erreur> {
     if t.outil == Outil::ClaudeCode {
@@ -38,7 +40,16 @@ pub fn modeles(t: &Trouve, arret: &Arret) -> Result<Vec<Modele>, Erreur> {
         Ok(())
     })?;
     let lus = lire(&lignes);
-    if reussi && !lus.is_empty() { Ok(lus) } else { Err(Erreur::Autre("opencode n'a pas donné ses modèles.".into())) }
+    if !reussi {
+        return Err(Erreur::Autre("opencode n'a pas donné ses modèles.".into()));
+    }
+    if lus.is_empty() { Err(Erreur::Autre("opencode ne propose aucun modèle gratuit sur ce PC.".into())) } else { Ok(lus) }
+}
+
+/// Le choix gardé s'il est dans la liste, sinon le premier : jamais celui d'opencode, qui peut être payant.
+pub fn modele_gratuit(liste: &[Modele], choisi: &str) -> String {
+    let garde = liste.iter().find(|m| m.id == choisi);
+    garde.or(liste.first()).map_or_else(String::new, |m| m.id.clone())
 }
 
 /// Une ligne « service/modèle », suivie de sa fiche en JSON dans la version 1.
@@ -64,26 +75,23 @@ fn lire(sortie: &str) -> Vec<Modele> {
         if !(peut("toolcall") && peut("input/text") && peut("output/text")) {
             continue;
         }
-        let prix = fiche.pointer("/cost/output").and_then(Value::as_f64);
+        // Sans fiche (version 2), seuls les noms qu'opencode réserve à ses modèles gratuits comptent.
+        let prix = |sens: &str| fiche.pointer(&format!("/cost/{sens}")).and_then(Value::as_f64);
+        let gratuit = if fiche.is_null() {
+            id == "opencode/big-pickle" || id.starts_with("opencode/") && id.ends_with("-free") && !id.starts_with("opencode/jev-")
+        } else {
+            prix("input") == Some(0.0) && prix("output") == Some(0.0)
+        };
+        if !gratuit {
+            continue;
+        }
         let nom = fiche["name"].as_str().unwrap_or(id.split_once('/').map_or(id, |x| x.1)).to_owned();
         let date = fiche["release_date"].as_str().unwrap_or_default().to_owned();
-        v.push((prix == Some(0.0), date, Modele { id: id.to_owned(), nom, phrase: phrase(prix) }));
+        v.push((id.starts_with("opencode/"), date, Modele { id: id.to_owned(), nom, phrase: GRATUIT }));
     }
-    // Les gratuits d'abord, puis les plus récents.
+    // Ceux d'opencode d'abord (aucune clé à avoir), puis les plus récents.
     v.sort_by(|a, b| (b.0, &b.1).cmp(&(a.0, &a.1)));
     v.into_iter().map(|x| x.2).collect()
-}
-
-/// `prix` : dollars pour un million de mots écrits, environ. C'est tout ce qu'opencode dit de comparable.
-fn phrase(prix: Option<f64>) -> &'static str {
-    match prix {
-        None => "Son prix n'est pas donné. Regardez-le chez opencode.",
-        Some(0.0) => "Gratuit, avec une limite. Bien pour essayer.",
-        Some(p) if p < 3.0 => "Peu cher. Pour couper, déplacer, changer un texte.",
-        Some(p) if p < 15.0 => "Prix moyen. Pour une scène animée ou un petit montage.",
-        Some(p) if p <= 60.0 => "Plus cher. Pour un film animé entier ou un plugin.",
-        Some(_) => "Très cher. Rarement utile pour un film.",
-    }
 }
 
 #[cfg(test)]
@@ -93,14 +101,14 @@ mod tests {
     #[test]
     fn la_liste_d_opencode_se_lit_avec_ou_sans_fiches() {
         let fiche = |nom: &str, prix: f64, date: &str, outils: bool| {
-            format!("{{\n\"name\": \"{nom}\",\n\"cost\": {{ \"output\": {prix} }},\n\"release_date\": \"{date}\",\n\"capabilities\": {{ \"toolcall\": {outils}, \"output\": {{ \"text\": true }} }}\n}}\n")
+            format!("{{\n\"name\": \"{nom}\",\n\"cost\": {{ \"input\": {prix}, \"output\": {prix} }},\n\"release_date\": \"{date}\",\n\"capabilities\": {{ \"toolcall\": {outils}, \"output\": {{ \"text\": true }} }}\n}}\n")
         };
-        let v1 = format!("une ligne de bruit\nopencode/cher\n{}opencode/libre\n{}nvidia/qwen/image\n{}opencode/neuf\n{}", fiche("Cher", 200.0, "2026-01-01", true), fiche("Libre", 0.0, "2025-01-01", true), fiche("Image", 0.0, "2026-01-01", false), fiche("Neuf", 2.0, "2026-12-01", true));
+        let v1 = format!("une ligne de bruit\nopencode/cher\n{}opencode/libre\n{}nvidia/qwen/image\n{}nvidia/neuf\n{}", fiche("Cher", 2.0, "2026-01-01", true), fiche("Libre", 0.0, "2025-01-01", true), fiche("Image", 0.0, "2026-01-01", false), fiche("Neuf", 0.0, "2026-12-01", true));
         let lus = lire(&v1);
-        assert_eq!(lus.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["opencode/libre", "opencode/neuf", "opencode/cher"]);
-        assert!(lus[0].nom == "Libre" && lus[0].phrase.starts_with("Gratuit") && lus[2].phrase.starts_with("Très cher"));
-        let v2 = lire("nvidia/z-ai/glm-5.3-flash\nopencode/big-pickle\n");
-        assert_eq!((v2.len(), v2[0].nom.as_str()), (2, "z-ai/glm-5.3-flash"));
+        assert_eq!(lus.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["opencode/libre", "nvidia/neuf"]);
+        assert_eq!((modele_gratuit(&lus, "nvidia/neuf"), modele_gratuit(&lus, "opencode/cher")), ("nvidia/neuf".into(), "opencode/libre".into()));
+        let v2 = lire("anthropic/opus\nopencode/gpt-5.4-nano\nopencode/big-pickle\nopencode/hy4-flash-free\nopencode/jev-1.13-free\n");
+        assert_eq!(v2.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["opencode/big-pickle", "opencode/hy4-flash-free"]);
         assert!(lire("Erreur : rien\n").is_empty());
     }
 }

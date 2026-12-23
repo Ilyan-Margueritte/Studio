@@ -175,7 +175,13 @@ impl Ia {
 
     /// Le modèle choisi pour l'assistant utilisé. Vide : l'assistant décide.
     fn modele_choisi(&self) -> &str {
-        self.actif().and_then(|t| self.modeles.get(t.outil.cle())).map_or("", String::as_str)
+        let Some(t) = self.actif() else { return "" };
+        let m = self.modeles.get(t.outil.cle()).map_or("", String::as_str);
+        // Un ancien choix payant d'opencode ne compte plus, une fois la liste lue.
+        match &self.liste {
+            Some((o, Ok(l))) if *o == t.outil && t.outil == Outil::OpenCode && l.iter().all(|x| x.id != m) => "",
+            _ => m,
+        }
     }
 
     fn travaux(&self) -> impl Iterator<Item = &Travail> {
@@ -314,7 +320,16 @@ impl Etat {
         self.ia.numero += 1;
         let (numero, arret, modele) = (self.ia.numero, travail.arret.clone(), self.ia.modele_choisi().to_owned());
         let (film, curseur, choisi, fil, demande) = (self.projet().clone(), self.position, self.choix, self.ia.fil.clone(), texte.clone());
+        // Sans liste déjà lue, elle est demandée ici : opencode ne doit jamais choisir lui-même.
+        let connus = self.ia.liste.as_ref().filter(|l| l.0 == outil.outil).and_then(|l| l.1.clone().ok());
         t.a_part(move || {
+            let mut modele = modele;
+            if outil.outil == Outil::OpenCode {
+                match connus.map_or_else(|| ia::modeles(&outil, &arret), Ok) {
+                    Ok(liste) => modele = ia::modele_gratuit(&liste, &modele),
+                    Err(e) => return Fait::Ia(Nouvelle::Reponse(numero, Err(e))),
+                }
+            }
             let d = Demande { film: &film, curseur, choisi, fil: &fil, texte: &demande, verifier: &|p| plugins::verifier(p.as_bytes(), &film).map(drop) };
             Fait::Ia(Nouvelle::Reponse(numero, ia::demander(&outil, &modele, &d, &arret)))
         });
@@ -393,7 +408,7 @@ impl Etat {
                         // Le genre d'erreur seulement : le reste peut parler du film.
                         crate::dossier::noter(&format!("assistant : {}", format!("{e:?}").split('(').next().unwrap_or_default()));
                         self.ia.deconnecte = e == Erreur::PasConnecte;
-                        self.ia.changer_de_modele = matches!(e, Erreur::Limite | Erreur::ModeleAbsent);
+                        self.ia.changer_de_modele = matches!(e, Erreur::Limite(_) | Erreur::Payant | Erreur::ModeleAbsent);
                         self.ia.erreur = Some(e.to_string());
                         if self.ia.champ.text.is_empty() {
                             self.ia.champ = TextEdit::new(demande);
@@ -615,7 +630,7 @@ mod tests {
         s.proposer("un titre".into(), reponse());
         s.ranger_proposition();
         s.ia.attente = Some(("autre".into(), Travail::nouveau()));
-        s.ia_recue(Nouvelle::Reponse(s.ia.numero, Err(Erreur::Limite)));
+        s.ia_recue(Nouvelle::Reponse(s.ia.numero, Err(Erreur::Limite(String::new()))));
         assert!(s.ia.changer_de_modele && s.vu().titres.len() == 1 && s.ia.fil.len() == 1);
         s.refuser();
         s.ia.attente = Some(("autre".into(), Travail::nouveau()));
