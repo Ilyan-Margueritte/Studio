@@ -540,8 +540,17 @@ impl Etat {
             self.dire("Le film n'a pas pu être enregistré. Faites de la place sur le disque : Studio réessaie tout seul.");
             return false;
         }
-        (self.a_enregistrer, self.enregistrer_a) = (false, None);
+        (self.a_enregistrer, self.enregistrer_a, self.prevenu) = (false, None, false);
         true
+    }
+
+    /// Faux une fois par travail non enregistré : la fermeture attend, et la personne est prévenue.
+    pub fn peut_fermer(&mut self) -> bool {
+        if self.enregistrer() || std::mem::replace(&mut self.prevenu, true) {
+            return true;
+        }
+        self.dire("Le film n'est pas enregistré : le disque est plein ou bloqué. Fermez encore une fois pour quitter sans enregistrer.");
+        false
     }
 
     pub fn dire(&mut self, m: impl Into<String>) {
@@ -614,6 +623,8 @@ impl Etat {
         self.panneaux_a_revoir();
         self.a_enregistrer = true;
         self.enregistrer_a = None;
+        // Ce travail-là n'a pas encore été annoncé comme perdu.
+        self.prevenu = false;
         if self.scene.is_some_and(|x| !self.existe(x)) {
             self.scene = self.projet().scene_a(self.position).or(self.projet().scenes.last().map(|s| s.id));
             if self.page == Page::Motion {
@@ -1363,6 +1374,14 @@ pub mod tests {
         assert!(!s.enregistrer() && !s.enregistre(), "il reste à enregistrer");
         s.nouveau_film(Format::Paysage, Page::Montage);
         assert_eq!(s.nom, "Film 2", "on ne quitte pas un film non enregistré");
+        assert!(!s.peut_fermer() && s.peut_fermer(), "prévenu, puis on peut quitter");
+        s.agir(Action::ChangerFormat { format: Format::Portrait });
+        assert!(!s.peut_fermer(), "un nouveau travail : prévenu à nouveau");
+        std::fs::remove_dir(&panne).unwrap();
+        assert!(s.peut_fermer());
+        std::fs::create_dir(&panne).unwrap();
+        s.agir(Action::ChangerFormat { format: Format::Paysage });
+        assert!(!s.peut_fermer(), "le disque se remplit une seconde fois");
         std::fs::remove_dir(&panne).unwrap();
         assert!(s.enregistrer());
 
