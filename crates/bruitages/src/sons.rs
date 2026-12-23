@@ -101,8 +101,8 @@ fn impact(a: &mut Atelier) -> Son {
     let (h, d, mut v) = (a.h, a.d, vec![]);
     onde(&mut v, 0.0, 1.5 * d, rond, |t| (h * (44.0 + 95.0 * (-t / 0.05).exp()), 1.6 * (t / 0.002).min(1.0) * (-t / (0.26 * d)).exp()));
     // Un peu écrasé : ses harmoniques s'entendent même sur un petit haut-parleur.
-    v.iter_mut().for_each(|s| *s = s.tanh());
-    a.eclat(&mut v, 0.0, 420.0 * h, 0.6, 0.055 * d, 0.9);
+    v.iter_mut().for_each(|s| *s = (2.5 * *s).tanh());
+    a.eclat(&mut v, 0.0, 420.0 * h, 0.6, 0.055 * d, 1.4);
     a.eclat(&mut v, 0.0, 2400.0 * h, 0.7, 0.008, 0.6);
     salle(&mut v, 0.3, 0.9 * d);
     v
@@ -155,9 +155,9 @@ fn battement(a: &mut Atelier) -> Son {
     let (h, d, mut v) = (a.h, a.d, vec![]);
     for (debut, f, force) in [(0.0, 62.0, 1.0), (0.27, 52.0, 0.75)] {
         onde(&mut v, debut * d, 0.5, rond, |t| (h * (f + 55.0 * (-t / 0.02).exp()), 1.5 * force * (t / 0.004).min(1.0) * (-t / 0.065).exp()));
-        a.eclat(&mut v, debut * d, 170.0 * h, 0.8, 0.03, 0.8 * force);
+        a.eclat(&mut v, debut * d, 170.0 * h, 0.8, 0.03, 1.2 * force);
     }
-    v.iter_mut().for_each(|s| *s = s.tanh());
+    v.iter_mut().for_each(|s| *s = (2.5 * *s).tanh());
     v
 }
 
