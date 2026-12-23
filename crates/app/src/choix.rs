@@ -277,15 +277,13 @@ mod tests {
     #[test]
     fn un_clip_rogne_au_debut_se_rallonge() {
         let (mut s, c, _) = etat();
-        // Le premier commence à 0, le second à 40 : moins que ce qu'on leur a enlevé.
-        for (rang, enleve) in [(0, 60), (1, 60)] {
-            for ecart in [enleve, -500] {
-                s.prendre(c[rang], false);
-                tirer(&mut s, c[rang], Prise::Gauche, ecart as f32);
-                s.lacher(false);
-                let x = &s.projet().clips[rang];
-                assert_eq!((x.depuis, x.duree), if ecart > 0 { (60, [100, 200][rang] - 60) } else { (0, [100, 200][rang]) });
-            }
+        // Les deux débuts sont rognés : le second commence alors à 40, moins que les 60 à lui rendre.
+        for (rang, ecart) in [(0, 60), (1, 60), (1, -500), (0, -500)] {
+            s.prendre(c[rang], false);
+            tirer(&mut s, c[rang], Prise::Gauche, ecart as f32);
+            s.lacher(false);
+            let x = &s.projet().clips[rang];
+            assert_eq!((x.depuis, x.duree), if ecart > 0 { (60, [100, 200][rang] - 60) } else { (0, [100, 200][rang]) });
         }
     }
 
