@@ -1,7 +1,7 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
 use crate::apporter::Quoi;
-use crate::elements::Volet;
+use crate::elements::Rayon;
 use crate::etat::{Etat, Fenetre, Fichier, Glisse, Miniature, Onglet, Page, Prise};
 use crate::fichiers::Copie;
 use crate::ia::demo as ia;
@@ -215,24 +215,24 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.agir(Action::Enchainer { id, duree: 60 });
         s.choisir(Some(id));
     }),
-    ("elements", |s| elements(s, Volet::Formes)),
+    ("elements", |s| elements(s, Rayon::Formes)),
     ("elements-clair", |s| {
-        elements(s, Volet::Formes);
+        elements(s, Rayon::Formes);
         s.theme = Theme::nouveau(false);
     }),
     ("autocollants", |s| {
-        elements(s, Volet::Autocollants);
+        elements(s, Rayon::Autocollants);
         s.motion.animation = true;
         crate::apporter::demo(s, Quoi::Element(12), 500);
     }),
     ("autocollants-clair", |s| {
-        elements(s, Volet::Autocollants);
+        elements(s, Rayon::Autocollants);
         s.theme = Theme::nouveau(false);
         s.choisir(None);
     }),
     ("transitions", |s| {
         montage(s);
-        s.voir_les_elements(Volet::Transitions);
+        s.voir_les_elements(Rayon::Transitions);
         let id = s.projet().clips[1].id;
         s.poser_transition(Some(Transition::Volet), Some(id));
         s.figer();
@@ -240,25 +240,25 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("transitions-clair", |s| {
         montage(s);
         s.theme = Theme::nouveau(false);
-        s.voir_les_elements(Volet::Transitions);
+        s.voir_les_elements(Rayon::Transitions);
         crate::apporter::demo(s, Quoi::Transition(Some(Transition::Rond)), 500);
     }),
     ("filtres", |s| {
         montage(s);
-        s.voir_les_elements(Volet::Filtres);
+        s.voir_les_elements(Rayon::Filtres);
         s.poser_filtre(Some(StyleFiltre::Ancien), None);
         s.figer();
     }),
     ("filtres-clair", |s| {
         montage(s);
         s.theme = Theme::nouveau(false);
-        s.voir_les_elements(Volet::Filtres);
+        s.voir_les_elements(Rayon::Filtres);
         crate::apporter::demo(s, Quoi::Filtre(Some(StyleFiltre::Froid)), 600);
     }),
     ("elements-plugins", |s| {
         montage(s);
         crate::plugins::demo(s, true);
-        s.voir_les_elements(Volet::Formes);
+        s.voir_les_elements(Rayon::Formes);
     }),
     ("planche-autocollants", planches::autocollants),
     ("vitesse", |s| {
@@ -494,9 +494,9 @@ fn fichier<'a>(s: &'a mut Etat, nom: &str) -> &'a mut Fichier {
 }
 
 /// Des éléments posés sur le film, une flèche choisie.
-fn elements(s: &mut Etat, volet: Volet) {
+fn elements(s: &mut Etat, rayon: Rayon) {
     montage(s);
-    s.voir_les_elements(volet);
+    s.voir_les_elements(rayon);
     let mut poser = |rang, x, y| {
         s.ajouter_element(rang, 90);
         s.modifier_calque("démo", |c| (c.x.base, c.y.base) = (x, y));

@@ -1,6 +1,6 @@
 //! La transition entre deux clips, dans la timeline et dans les réglages.
 
-use crate::elements::{Volet, reglage_de_la_transition};
+use crate::elements::{Rayon, reglage_de_la_transition};
 use crate::etat::Etat;
 use crate::icones as ic;
 use crate::theme::{Curseur, Unite, appuyable, mot};
@@ -23,7 +23,7 @@ impl Etat {
         }
         self.choisir(Some(id));
         // De quoi en changer, juste à côté.
-        self.voir_les_elements(Volet::Transitions);
+        self.voir_les_elements(Rayon::Transitions);
     }
 }
 

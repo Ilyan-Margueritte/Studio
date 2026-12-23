@@ -192,7 +192,7 @@ pub struct Etat {
     /// Fichier qu'on glisse vers la timeline.
     pub apporte: Option<crate::apporter::Apporte>,
     /// Ce que montre l'onglet Éléments.
-    pub elements: crate::elements::Volet,
+    pub elements: crate::elements::Rayon,
     /// Clip dont on tire l'image dans l'aperçu, et sa place avant.
     pub cadrage: Option<(Id, (f32, f32))>,
     /// « Tout voir » est en place : il suit la largeur jusqu'au prochain zoom.

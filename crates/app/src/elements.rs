@@ -11,7 +11,7 @@ use rune::{Color, El, Icon, Pixels, SurfaceFit, col, el, icon, row};
 
 /// Ce que montre l'onglet.
 #[derive(Clone, Copy, Default, PartialEq)]
-pub enum Volet {
+pub enum Rayon {
     #[default]
     Formes,
     Autocollants,
@@ -162,8 +162,8 @@ impl Etat {
         }
     }
 
-    pub fn voir_les_elements(&mut self, volet: Volet) {
-        (self.onglet, self.elements) = (Onglet::Elements, volet);
+    pub fn voir_les_elements(&mut self, rayon: Rayon) {
+        (self.onglet, self.elements) = (Onglet::Elements, rayon);
     }
 }
 
@@ -254,23 +254,23 @@ pub fn image(s: &Etat, quoi: Quoi, (l, h): (f32, f32)) -> El {
 /// L'onglet Éléments de la colonne de gauche.
 pub fn panneau(s: &Etat) -> El {
     let th = &s.theme;
-    let volets: [(Volet, &'static str, &'static Icon); 4] = [
-        (Volet::Formes, "Formes", &ic::FLECHE), (Volet::Autocollants, "Autocollants", &ic::SOURIRE),
-        (Volet::Transitions, "Transitions", &ic::ENCHAINE), (Volet::Filtres, "Filtres", &ic::GOUTTE),
+    let rayons: [(Rayon, &'static str, &'static Icon); 4] = [
+        (Rayon::Formes, "Formes", &ic::FLECHE), (Rayon::Autocollants, "Autocollants", &ic::SOURIRE),
+        (Rayon::Transitions, "Transitions", &ic::ENCHAINE), (Rayon::Filtres, "Filtres", &ic::GOUTTE),
     ];
     let large = (s.cotes.get().0 - MARGES - 6.0) / 2.0;
-    let choix = row().w_full().flex_wrap().gap(6.0).children(volets.into_iter().map(|(v, nom, icone)| {
+    let choix = row().w_full().flex_wrap().gap(6.0).children(rayons.into_iter().map(|(v, nom, icone)| {
         bouton(&format!("elements/{nom}"), Some(icone), nom).fort_si(s.elements == v)
             .el(th, move |s: &mut Etat| s.elements = v).w(large).px(0.0).role("tab").checked(s.elements == v)
     }));
     let vide = s.projet().duree() == 0;
     let (aide, tuiles): (_, Vec<El>) = match s.elements {
-        v @ (Volet::Formes | Volet::Autocollants) => {
-            let rangs = if v == Volet::Formes { 0..FORMES } else { FORMES..MODELES.len() };
+        v @ (Rayon::Formes | Rayon::Autocollants) => {
+            let rangs = if v == Rayon::Formes { 0..FORMES } else { FORMES..MODELES.len() };
             let poser = |i: usize| tuile(s, Quoi::Element(i), MODELES[i].nom, false, !vide, move |s: &mut Etat| s.ajouter_element(i, s.position));
             ("Cliquez pour le poser à la barre de lecture, ou glissez-le dans la timeline.", rangs.map(poser).collect())
         }
-        Volet::Transitions => {
+        Rayon::Transitions => {
             let la = s.jointure_visee().and_then(|id| s.projet().place_du_clip(id)).filter(|p| p.entree > 0).map(|p| p.clip.transition);
             let toutes = std::iter::once(None).chain(Transition::TOUTES.into_iter().map(Some));
             ("Entre deux clips. Cliquez, ou glissez-la sur la jointure.", toutes.map(|t| {
@@ -280,7 +280,7 @@ pub fn panneau(s: &Etat) -> El {
                 })
             }).collect())
         }
-        Volet::Filtres => {
+        Rayon::Filtres => {
             let la = s.clip_du_filtre().and_then(|id| s.projet().clips.iter().find(|c| c.id == id)).and_then(|c| c.filtre).map(|f| f.style);
             let tous = std::iter::once(None).chain(StyleFiltre::TOUS.into_iter().map(Some));
             ("Sur le clip choisi. Cliquez, ou glissez-le sur un clip.", tous.map(|f| {
@@ -312,7 +312,7 @@ pub fn reglage_du_filtre(s: &Etat, c: &Clip) -> El {
     let id = c.id;
     let nom = c.filtre.map_or("Choisir un filtre", |f| nom_filtre(f.style));
     let choisir = bouton("reglage/filtre", Some(&ic::GOUTTE), nom).aide("Voir les filtres de couleur, à gauche")
-        .el(th, |s: &mut Etat| s.voir_les_elements(Volet::Filtres)).w_full();
+        .el(th, |s: &mut Etat| s.voir_les_elements(Rayon::Filtres)).w_full();
     let force = c.filtre.map(|f| {
         Curseur { cle: "reglage/filtre-force", nom: "Force du filtre", valeur: f.force, min: 0.0, max: 1.0, unite: Unite::Pourcent, repos: Some(1.0) }
             .el(th, s.dedans(), move |s: &mut Etat, force: f32, fini| s.regler(id, "filtre", Action::Filtrer { id, style: Some(f.style), force }, fini))
@@ -324,7 +324,7 @@ pub fn reglage_du_filtre(s: &Etat, c: &Clip) -> El {
 pub fn reglage_de_la_transition(s: &Etat, p: &Place) -> El {
     let nom = if p.entree > 0 { nom_transition(p.clip.transition) } else { "Choisir une transition" };
     let choisir = bouton("reglage/transition", Some(&ic::ENCHAINE), nom).aide("Voir les transitions, à gauche")
-        .el(&s.theme, |s: &mut Etat| s.voir_les_elements(Volet::Transitions)).w_full();
+        .el(&s.theme, |s: &mut Etat| s.voir_les_elements(Rayon::Transitions)).w_full();
     bloc(&s.theme, "Transition avec le clip d'avant", choisir)
 }
 
