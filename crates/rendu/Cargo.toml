@@ -8,4 +8,5 @@ publish.workspace = true
 anim.workspace = true
 projet.workspace = true
 parley = { version = "0.14", default-features = false, features = ["std"] }
-vello_cpu = "0.5"
+# `f32_pipeline` : additionner les copies d'un flou de mouvement sans perdre de couleur.
+vello_cpu = { version = "0.5", features = ["f32_pipeline"] }

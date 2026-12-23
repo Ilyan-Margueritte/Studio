@@ -53,7 +53,7 @@ impl Modele {
         let court = serde_json::from_str(self.calque).expect("vérifié par un essai");
         let mut c = Calque::lire_court(court).expect("vérifié par un essai");
         if Forme::AUTOCOLLANTS.contains(&c.forme) {
-            let passage = |effet, duree| Some(projet::Passage { effet, duree });
+            let passage = |effet, duree| Some(projet::Passage { effet, duree, courbe: None });
             (c.duree, c.taille.base) = (90, 0.35);
             (c.entree, c.sortie) = (passage(projet::Effet::Rebondit, 18), passage(projet::Effet::Fondu, 8));
         }

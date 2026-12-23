@@ -44,6 +44,14 @@ jobs:
           cache-on-failure: true
       - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p parole -p ia -p bruitages -p plugins -p cli
       - run: cargo build --locked --release -p cli
+      - name: Mesurer le dessin et garder des images
+        run: |
+          mkdir -p images
+          cargo run --locked --release -p rendu --example mesure -- images | tee images/mesures.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images-motion
+          path: images
       - name: Vérifier les plugins du site
         run: for f in site/plugins/*.studioplugin; do target/release/studio-cli plugin verifier "$f"; done
       - name: Exporter un film et le vérifier
@@ -82,10 +90,10 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide modele ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene scenes scenes-clair scenes-seules scenes-pretes scenes-pretes-clair scene-a-poser fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-depart ia-limite ia-modeles ia-film ia-construit ia-calque ia-anciennes ia-plugin ia-installation montage-zoom motion-zoom insertion apporter apporter-son enchaine elements elements-clair autocollants autocollants-clair transitions transitions-clair filtres filtres-clair elements-plugins vitesse cadrage long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres parametres-maj versions renommer annonce annonce-accueil; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide modele ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-camera motion-distance motion-vitesse motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene scenes scenes-clair scenes-seules scenes-pretes scenes-pretes-clair scene-a-poser fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-depart ia-limite ia-modeles ia-film ia-construit ia-calque ia-anciennes ia-plugin ia-installation montage-zoom motion-zoom insertion apporter apporter-son enchaine elements elements-clair autocollants autocollants-clair transitions transitions-clair filtres filtres-clair elements-plugins vitesse cadrage long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres parametres-maj versions renommer annonce annonce-accueil; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
-          for s in effets-1 effets-2 effets-texte effets-titres continus formes planche-autocollants pretes-large pretes-haut pretes-haut-2; do
+          for s in effets-1 effets-2 effets-texte effets-titres continus formes matiere planche-autocollants pretes-large pretes-haut pretes-haut-2; do
             target/debug/studio --snap captures/$s.png --scene $s --size 2300x1500 --at 1
           done
           for s in titre-animations motion-texte scenes; do
@@ -93,7 +101,7 @@ jobs:
           done
           target/debug/studio --snap captures/titre-petit.png --scene titre-animations --size 900x540 --at 1
           for s in bruitages sons-en-ligne sons-hors-ligne; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x540 --at 1; done
-          for s in bruitages sons-en-ligne sons-en-ligne-clair motion; do target/debug/studio --snap captures/$s-haut.png --scene $s --size 1366x1700 --at 1; done
+          for s in bruitages sons-en-ligne sons-en-ligne-clair motion motion-camera motion-distance motion-vitesse; do target/debug/studio --snap captures/$s-haut.png --scene $s --size 1366x1700 --at 1; done
           for s in elements transitions filtres; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x540 --at 1; done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
           target/debug/studio --snap captures/introuvable-petit.png --scene introuvable --size 900x540 --at 1
@@ -442,6 +450,8 @@ jobs:
           Mesurer 'enchaine' @{} 'exemple-1.mp4 exemple-2.mp4 --fondu 300'
           # Pareil, avec un filtre sur chaque clip, un passage en zoom et des autocollants animés.
           Mesurer 'elements' @{} 'exemple-1.mp4 exemple-2.mp4 --fondu 300 --elements'
+          # Les scènes toutes prêtes de Motion : caméra, ombres, halos, flous.
+          Mesurer 'motion' @{} 'exemple-1.mp4 exemple-2.mp4 --motion'
           # Juste après l'import, la copie légère se fait pendant la lecture. La fois d'après, elle sert.
           Mesurer 'telephone-importe' @{} 'exemple-telephone.mp4'
           Get-ChildItem "$env:LOCALAPPDATA/Studio/copies" -ErrorAction Continue | Format-Table Name, Length

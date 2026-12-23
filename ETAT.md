@@ -1,4 +1,4 @@
-# Où on en est (23 décembre 2026, version 0.5.0)
+# Où on en est (23 décembre 2026, version 0.5.1)
 
 ## Essayé pour de vrai sous Windows, avec souris et clavier (`essai-interface.py`)
 - Importer une vidéo, la couper, déplacer un morceau, le raccourcir, annuler.
@@ -22,7 +22,7 @@
 - Écran de 1366 x 768.
 
 ## Essayé sans l'interface (tests et ligne de commande)
-- Photo avec transparence dans un calque, 25 effets d'entrée et de sortie, 12 en continu, 14 formes, scènes déplacées et étirées.
+- Photo avec transparence dans un calque, 26 effets d'entrée et de sortie, 12 en continu, 14 formes, scènes déplacées et étirées.
 - Neuf formes prêtes, neuf autocollants animés dessinés par Studio, huit transitions, huit filtres de couleur à force réglable.
 - Fondus, musique coupée, éléments dupliqués, films renommés.
 - Photos, musique, vidéo verticale, export 9:16.
@@ -43,6 +43,7 @@
 ## Écrit, mais pas encore essayé avec l'interface
 - IA : opencode limité à ses modèles gratuits (testé sans compte réel) ; saisie au centre sur un film vide.
 - Bloc « IA » et tuiles de plugins de l'accueil, onglet « Plugins » toujours là (captures, pas les gestes).
+- Motion : caméra et distance des calques, ombre, halo, flou, dégradé, contour, coins ronds, vitesse d'un effet (dessin et boutons testés, pas tous les gestes).
 - Accueil : modèles (Intro, Réel vertical, Anniversaire), « Plugins à essayer », « Voir tous mes films ».
 - Sons en ligne préparés d'avance : jamais essayés avec le réseau dans Studio.
 - Catalogue de plugins en ligne : jamais essayé avec le vrai site (la liste n'est publiée qu'une fois la branche dans `travail`).
@@ -59,7 +60,7 @@
 - Fenêtre « Régler l'écoute », et les sous-titres lancés avec le bouton.
 
 ## Pas encore dans l'app
-- Vidéo dans un calque, détourage automatique d'une photo, flou.
+- Vidéo dans un calque, détourage automatique d'une photo.
 - Sélection en traçant un rectangle.
 - Effets et animations écrits par un plugin.
 

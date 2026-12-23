@@ -1,6 +1,7 @@
 //! Ce que montrent les colonnes de la page Motion : ajouter, régler, animer.
 
 use super::apercu::{self, HAUT, TUILE, pastille};
+use super::matiere;
 use super::{cle_a, losange, mettre, nom, oter_cle, oter_couleur};
 use crate::etat::{Etat, Page};
 use crate::icones as ic;
@@ -40,6 +41,8 @@ fn nom_effet(e: Effet, m: Moment) -> &'static str {
         Effet::Gelatine => "Gélatine",
         Effet::Devoile if part => "Se cache",
         Effet::Devoile => "Se dévoile",
+        Effet::Flou if part => "Se trouble",
+        Effet::Flou => "Se précise",
         Effet::Lettres => "Lettres",
         Effet::Mots => "Mots",
         Effet::Machine if part => "S'efface",
@@ -81,35 +84,35 @@ pub fn tuile_effet(s: &Etat, e: Effet, moment: Moment, choisi: bool, action: fn(
         .on_focus_change(move |s: &mut Etat, dedans, tx: &mut Tx| apercu::survoler(s, e, moment, dedans && tx.focus_visible()))
 }
 
-/// Les formes moins courantes, derrière « Plus… ».
-static AUTRES: [(Forme, &str, &Icon); 7] = [
-    (Forme::Fleche, "Flèche", &ic::FLECHE), (Forme::Trait, "Trait", &ic::TRAIT), (Forme::Anneau, "Anneau", &ic::ANNEAU),
-    (Forme::Cadre, "Cadre", &ic::CADRE), (Forme::Coeur, "Cœur", &ic::COEUR), (Forme::Bulle, "Bulle", &ic::BULLE),
-    (Forme::Hexagone, "Hexagone", &ic::HEXAGONE),
+static FORMES: [(Forme, &str, &Icon); 12] = [
+    (Forme::Rond, "Rond", &ic::ROND), (Forme::Carre, "Carré", &ic::CARRE), (Forme::Triangle, "Triangle", &ic::TRIANGLE),
+    (Forme::Etoile, "Étoile", &ic::ETOILE), (Forme::Fleche, "Flèche", &ic::FLECHE), (Forme::Trait, "Trait", &ic::TRAIT),
+    (Forme::Anneau, "Anneau", &ic::ANNEAU), (Forme::Cadre, "Cadre", &ic::CADRE), (Forme::Coeur, "Cœur", &ic::COEUR),
+    (Forme::Bulle, "Bulle", &ic::BULLE), (Forme::Hexagone, "Hexagone", &ic::HEXAGONE), (Forme::Lueur, "Lueur", &ic::LUEUR),
 ];
 
 pub fn gauche(s: &Etat) -> El {
     let th = &s.theme;
     let tuile = |titre: &'static str, icone| {
-        col().size(TUILE, 62.0).fill(th.bouton).center().gap(4.0).child(icon(icone, 22.0).color(th.encre)).child(mot(titre, 14.0, 600.0, th.encre))
+        col().size(TUILE, HAUT).fill(th.bouton).center().gap(3.0).child(icon(icone, 20.0).color(th.encre)).child(mot(titre, 14.0, 600.0, th.encre))
     };
-    let ajouter = |forme: Forme, titre: &'static str, icone| {
-        appuyable(tuile(titre, icone), titre, titre, true, th, move |s: &mut Etat| s.ajouter_calque(forme))
+    let ajouter = |forme: Forme, titre: &'static str, icone, aide: &'static str| {
+        appuyable(tuile(titre, icone), titre, aide, true, th, move |s: &mut Etat| s.ajouter_calque(forme))
     };
     let photo = appuyable(tuile("Photo", &ic::PHOTO), "Photo", "Photo", true, th, |s: &mut Etat, tx: &mut Tx| s.demander_fichiers(Piste::Motion, tx));
-    let (titre, icone, aide) = if s.motion.formes { ("Moins", &ic::HAUT, "Moins de formes") } else { ("Plus…", &ic::BAS, "Plus de formes") };
-    let plus = appuyable(tuile(titre, icone), "Plus de formes", aide, true, th, |s: &mut Etat| s.motion.formes = !s.motion.formes);
-    let contenu = col().w_full().padding(12.0).gap(12.0)
+    let camera = appuyable(
+        row().w_full().h(44.0).gap(8.0).center().fill(th.bouton).child(icon(&ic::CAMERA, 20.0).color(th.encre)).child(mot("Caméra", 15.0, 600.0, th.encre)),
+        "Caméra", "Caméra : la scène prend de la profondeur", true, th, |s: &mut Etat| s.ajouter_calque(Forme::Camera),
+    );
+    let contenu = col().w_full().padding(12.0).gap(10.0)
         .child(grand_titre(th, "Ajouter"))
         .child(row().w_full().flex_wrap().gap(6.0)
-            .child(ajouter(Forme::Texte, "Texte", &ic::TEXTE)).child(photo)
-            .child(ajouter(Forme::Fond, "Fond", &ic::FOND)).child(ajouter(Forme::Rond, "Rond", &ic::ROND))
-            .child(ajouter(Forme::Carre, "Carré", &ic::CARRE)).child(ajouter(Forme::Triangle, "Triangle", &ic::TRIANGLE))
-            .child(ajouter(Forme::Etoile, "Étoile", &ic::ETOILE)).child(plus)
-            .children(if s.motion.formes { &AUTRES[..] } else { &[] }.iter().map(|(forme, titre, icone)| ajouter(*forme, *titre, *icone))))
-        .child(mot("Cliquez : il se pose au milieu de l'image, à la tête de lecture.", 14.0, 500.0, th.attenue).wrap())
+            .child(ajouter(Forme::Texte, "Texte", &ic::TEXTE, "Texte")).child(photo).child(ajouter(Forme::Fond, "Fond", &ic::FOND, "Fond"))
+            .children(FORMES.iter().map(|(forme, titre, icone)| ajouter(*forme, titre, *icone, titre))))
+        .child(camera)
         .child(bouton("motion/pretes", Some(&ic::ANIMATION), "Scènes toutes prêtes").el(th, |s: &mut Etat| s.voir_les_pretes()).w_full())
-        .children(crate::plugins::boutons_motion(s));
+        .children(crate::plugins::boutons_motion(s))
+        .child(mot("Cliquez : il se pose au milieu de l'image, à la tête de lecture.", 14.0, 500.0, th.attenue).wrap());
     col().key("motion/gauche").w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 
@@ -160,7 +163,7 @@ pub fn animations(s: &Etat) -> El {
                 }
             }));
     }
-    c.children(crate::sons::bouton_effet(s))
+    c.children(matiere::vitesse(s)).children(crate::sons::bouton_effet(s))
 }
 
 // ---- réglages
@@ -188,7 +191,7 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
                 })
             })));
     }
-    if k.forme != Forme::Image {
+    c = c.child(matiere::teintes(s, k, || {
         let i = k.couleurs.iter().position(|c| c.t == t);
         let losange = bouton_losange(s, "Couleur", i.is_some(), move |s: &mut Etat| {
             s.modifier_calque("losange", |c| match i {
@@ -200,11 +203,11 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
             let pose = s.calque_choisi().and_then(|c| c.couleurs.iter().position(|k| k.t == t));
             (s.motion.cle, s.motion.teinte) = (None, pose);
         });
-        c = c.child(couleurs(s, k.teinte(t), (!montage).then_some(losange), |s, rvb| {
+        couleurs(s, k.teinte(t), (!montage).then_some(losange), |s, rvb| {
             let Some(t) = s.calque_choisi().map(|c| s.moment(c)) else { return };
             s.modifier_calque("couleur", |c| if c.couleurs.is_empty() { c.couleur = rvb } else { c.poser_couleur(t, rvb) });
-        }));
-    }
+        })
+    }));
     if let Some(normale) = k.forme.epaisseur() {
         let curseur = Curseur { cle: "epaisseur", nom: "Épaisseur", valeur: k.epaisseur() as f32, min: 0.01, max: 0.5, unite: Unite::Pourcent, repos: Some(normale as f32) };
         c = c.child(curseur.el(th, s.dedans(), |s: &mut Etat, v: f32, fini| {
@@ -215,13 +218,15 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
         }));
     }
     // L'étirement et la transparence servent moins : derrière « Avancé ».
+    // Sans caméra, la distance ne change rien. Un fond reste au loin.
+    let filme = !montage && k.forme != Forme::Fond && s.projet().camera(k.scene).is_some();
     let rare = |p: &Propriete| matches!(p, Propriete::Largeur | Propriete::Opacite) || montage && matches!(p, Propriete::X | Propriete::Y);
-    let (rares, courants): (Vec<_>, Vec<_>) = Propriete::TOUTES.into_iter().partition(rare);
+    let (rares, courants): (Vec<_>, Vec<_>) = Propriete::TOUTES.into_iter().filter(|p| *p != Propriete::Profondeur || filme).partition(rare);
     let avance = bouton("motion/avance", Some(if s.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.avance = !s.avance);
-    let mut avance = Some(col().w_full().gap(14.0).items_start().child(avance).children(polices.filter(|_| s.avance)));
+    let mut avance = Some(col().w_full().gap(14.0).items_start().child(avance).children(polices.filter(|_| s.avance)).children(matiere::trainee(s, k).filter(|_| s.avance)));
     for p in courants.into_iter().chain(rares.into_iter().filter(|_| s.avance)) {
-        if rare(&p) {
-            c = c.children(avance.take());
+        if rare(&p) && avance.is_some() {
+            c = matiere::lumiere(s, k, c).children(avance.take());
         }
         let (min, max, repos) = match p {
             Propriete::X | Propriete::Y => (-0.5, 1.5, Some(0.5)),
@@ -229,6 +234,7 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
             Propriete::Largeur => (0.1, 4.0, Some(1.0)),
             Propriete::Rotation => (-180.0, 180.0, Some(0.0)),
             Propriete::Opacite => (0.0, 1.0, Some(1.0)),
+            Propriete::Profondeur => (-0.7, 3.0, Some(0.0)),
         };
         let unite = if p == Propriete::Rotation { Unite::Degres } else { Unite::Pourcent };
         let curseur = Curseur { cle: nom(p), nom: nom(p), valeur: k.valeur(p).a(t) as f32, min, max, unite, repos }
@@ -248,7 +254,7 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
         });
         c = c.child(row().w_full().gap(8.0).items_end().child(curseur).children((!montage).then_some(bouton)));
     }
-    c.children(avance)
+    if avance.is_some() { matiere::lumiere(s, k, c).children(avance) } else { c }
 }
 
 /// Pose ou enlève une image clé à la tête de lecture.

@@ -77,11 +77,17 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Page Motion
 - Une scène à la fois : règle à zéro, lecture limitée à la scène. « Film derrière » montre ou cache le montage dessous ; il est caché au départ, et l'aimant ne colle alors pas aux clips.
 - Dans le montage, une scène est un bloc rose sur la piste Motion. Double-clic : elle s'ouvre.
-- Gauche : ajouter (Texte, Photo, Fond, formes). Boutons d'ajout de 78 x 62, trois par rangée.
+- Les films ont de la profondeur, des ombres et des dégradés ; l'interface reste à plat.
+- Gauche : ajouter. Quinze tuiles de 78 x 54, trois par rangée, toutes visibles, sans « Plus ». La caméra a son bouton de toute la largeur : elle agit sur la scène, pas sur un calque.
+- Caméra : un calque de la timeline, sans cadre sur l'image. Sa fiche n'a pas d'onglets : six mouvements en tuiles, leur force, « Étager les calques », puis les flous et le grain. L'ajouter étage les calques et fait avancer doucement ; un seul « Annuler » enlève tout.
+- « Distance » n'est dans la fiche d'un calque que si la scène a une caméra.
 - Droite : une seule fiche pour l'objet choisi, son nom en haut, puis deux onglets, Réglages et Animation (Entrée, Sortie, En continu et la courbe du losange choisi). Sans calque choisi, la fiche est celle de la scène. Tuiles d'effet de 78 x 54, trois par rangée : trois instants de l'effet, calculés par le vrai moteur. L'effet en place est jaune.
 - Réglages : un clic sur une valeur changée la remet comme au départ. Losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
 - Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. Un trait de 5 en bas d'une barre rose montre l'entrée et la sortie. La courbe se tire par ses deux carrés.
 - Couleur : en premier dans les réglages, douze couleurs prêtes, « Autre… » ouvre trois curseurs avec leurs nuances en blocs à plat. Son losange fait changer la couleur dans le temps ; dans la timeline, il est rempli de sa couleur.
+- Couleur, Dégradé, Contour : trois onglets fins au-dessus d'une seule palette. Un point dit lequel est posé.
+- Lumière : Coins ronds, Ombre, Halo, Flou, de 0 à 100 %, après la place et avant « Avancé ». Une forme neuve a une ombre légère, un fond neuf un dégradé.
+- Vitesse d'une entrée ou d'une sortie : six allures en tuiles, puis la courbe à tirer quand l'une est choisie. Un second clic rend à l'effet la sienne.
 - Losanges : `Shape` à plat de 14 points, blancs ; orange `#f2542d` quand il est choisi. Jamais un carré tourné.
 - Sur l'image : trait de 2 bleu `#1e8bff`, huit poignées blanches de 12, une poignée ronde pour tourner. La rotation colle à 0, 45, 90°. Un trait rose trace son chemin.
 - Points d'ancrage : pendant qu'on tire un calque, des ronds roses marquent les coins, les milieux et le centre des autres. Il s'y colle à 8 points, et un trait rose de 2 montre où. Même trait dans la timeline, pour les bords, les losanges et la tête. Le bouton Aimant coupe tout.

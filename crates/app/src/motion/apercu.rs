@@ -151,7 +151,7 @@ fn sur_place(e: Effet, moment: Moment) -> [(Vec<[f32; 2]>, f32); 3] {
         } else {
             let m = e.passage(p, sortie);
             // « Grandit » est discret : la tuile l'exagère.
-            (m, [0.0, glisse(&m)], if e == Effet::Grandit { 3.0 } else { 1.0 })
+            (m, [0.0, glisse(&m)], match e { Effet::Grandit => 3.0, Effet::Flou => 5.0, _ => 1.0 })
         };
         (carre(&m, [MILIEU[0] + (rang as f32 - 1.0) * 23.0 + x, MILIEU[1] + y], R, fois), m.opacite.max(0.2) as f32)
     })
@@ -177,7 +177,7 @@ fn instant(e: Effet, moment: Moment, passe: f64, encre: Color) -> Shape {
     }
     let m = e.passage(p, sortie);
     let (x, y) = (cx + m.hors.0 as f32 * (TUILE / 2.0 + R), cy + m.hors.1 as f32 * (cy + R) + glisse(&m));
-    Shape::new().fill(carre(&m, [x, y], R, 1.0), encre.alpha(m.opacite.clamp(0.0, 1.0) as f32))
+    Shape::new().fill(carre(&m, [x, y], R, if e == Effet::Flou { 5.0 } else { 1.0 }), encre.alpha(m.opacite.clamp(0.0, 1.0) as f32))
 }
 
 /// Dit d'un coup d'œil qu'un onglet contient quelque chose.

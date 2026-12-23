@@ -3,6 +3,7 @@
 pub mod apercu;
 mod calques;
 mod fiche;
+mod matiere;
 mod panneaux;
 
 pub use calques::calques;
@@ -11,7 +12,7 @@ pub use panneaux::{gauche, onglets, tuile_effet};
 
 use crate::etat::{Etat, Fenetre, Page};
 use crate::theme::{Theme, aimanter, mot};
-use projet::{Action, Calque, Effet, Format, Forme, Id, Images, Moment, Passage, Piste, Propriete};
+use projet::{Action, Calque, Effet, Format, Forme, Id, Images, Moment, Passage, Piste, Propriete, Vue};
 use rendu::Moteur;
 use rune::{Color, Cursor, Cx, Drag, El, Phase, Shape, Tx, el, row};
 use std::cell::{Cell, RefCell};
@@ -43,8 +44,8 @@ pub struct Motion {
     pub calme: Cell<bool>,
     /// Le nom qu'on tape dans la petite fenêtre.
     pub nom: rune::TextEdit,
-    /// Montre aussi les formes moins courantes.
-    pub formes: bool,
+    /// Ce que change la palette de la fiche.
+    pub cible: matiere::Cible,
     /// Montre toutes les animations d'un titre.
     pub tous: bool,
     /// Poignée de la courbe tenue à la souris : la première ou la seconde.
@@ -57,7 +58,7 @@ pub struct Motion {
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, animation: false, apercu: Default::default(), calme: Cell::new(false), nom: Default::default(), formes: false, tous: false, seconde: None, montage: 0, moteur: RefCell::default() }
+        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, animation: false, apercu: Default::default(), calme: Cell::new(false), nom: Default::default(), cible: Default::default(), tous: false, seconde: None, montage: 0, moteur: RefCell::default() }
     }
 }
 
@@ -111,6 +112,7 @@ fn nom(p: Propriete) -> &'static str {
         Propriete::Largeur => "Étirement",
         Propriete::Rotation => "Rotation",
         Propriete::Opacite => "Opacité",
+        Propriete::Profondeur => "Distance",
     }
 }
 
@@ -142,6 +144,8 @@ pub fn nom_calque(c: &Calque) -> &str {
         Forme::Coche => "Coche",
         Forme::Croix => "Croix",
         Forme::Etincelles => "Étincelles",
+        Forme::Lueur => "Lueur",
+        Forme::Camera => "Caméra",
     }
 }
 
@@ -279,14 +283,14 @@ impl Etat {
     pub fn attrapables(&self) -> impl Iterator<Item = &Calque> {
         let p = self.projet();
         p.calques.iter().filter(move |c| {
-            c.visible && (c.debut..c.debut + c.duree).contains(&self.position)
+            c.visible && c.forme != Forme::Camera && (c.debut..c.debut + c.duree).contains(&self.position)
                 && if self.page == Page::Montage { p.active(Piste::Motion) && p.element(c.scene).is_some() } else { Some(c.scene) == self.scene }
         })
     }
 
     /// Le calque choisi, si son cadre a sa place sur l'image.
     fn calque_encadre(&self) -> Option<&Calque> {
-        self.calque_choisi().filter(|c| self.page != Page::Montage || self.attrapables().any(|a| a.id == c.id))
+        self.calque_choisi().filter(|c| c.forme != Forme::Camera && (self.page != Page::Montage || self.attrapables().any(|a| a.id == c.id)))
     }
 
     pub fn modifier_calque(&mut self, quoi: &'static str, f: impl FnOnce(&mut Calque)) {
@@ -295,16 +299,31 @@ impl Etat {
         self.ajuster(calque.id, quoi, Action::ModifierCalque { calque });
     }
 
-    fn ajouter_calque(&mut self, forme: Forme) {
+    pub(crate) fn ajouter_calque(&mut self, forme: Forme) {
+        if forme == Forme::Camera && let Some(id) = self.scene.and_then(|s| self.projet().calques.iter().find(|c| c.scene == s && c.forme == forme)).map(|c| c.id) {
+            return self.choisir(Some(id));
+        }
         if self.scene.is_none() {
             // La scène et son premier calque s'annulent ensemble.
             let r = self.film.ajuster(0, "première scène", Action::CreerScene { nom: String::new(), calques: vec![], debut: None });
             (self.scene, self.position) = (self.apres(r, false), 0);
         }
-        let ajout = Action::AjouterCalque { debut: self.position, forme, scene: self.scene, media: None };
+        // Une caméra filme toute sa scène.
+        let bornes = self.scene.map(|s| self.projet().bornes(s)).filter(|b| forme == Forme::Camera && b.1 > 0);
+        let ajout = Action::AjouterCalque { debut: bornes.map_or(self.position, |b| b.0), forme, scene: self.scene, media: None };
         let r = self.film.ajuster(0, "première scène", ajout);
-        self.film.finir();
         let id = self.apres(r, false);
+        if let Some(mut calque) = self.projet().calques.iter().find(|c| Some(c.id) == id).cloned() {
+            calque.duree = bornes.map_or(calque.duree, |b| b.1);
+            matiere::habiller(&mut calque);
+            let mut suite = if forme == Forme::Camera { matiere::etager(self, calque.scene) } else { vec![] };
+            suite.push(calque);
+            for calque in suite {
+                let r = self.film.ajuster(0, "première scène", Action::ModifierCalque { calque });
+                self.apres(r, false);
+            }
+        }
+        self.film.finir();
         self.choisir(id);
         self.texte.focused = forme == Forme::Texte;
         self.motion.animation = false;
@@ -427,9 +446,20 @@ impl Etat {
     /// Coins et centre d'un calque, dans une zone de `l` sur `h` points.
     fn coins(&self, c: &Calque, l: f32, h: f32) -> ([[f32; 2]; 4], [f32; 2]) {
         let (ix, iy, il, ih) = self.cadre_image(l, h);
-        let t = self.moment(c);
+        let (x, y) = self.vue(c).ecran(self.milieu(c));
         let coins = self.cadre(c).map(|(x, y)| [ix + x as f32 * il, iy + y as f32 * ih]);
-        (coins, [ix + c.x.a(t) as f32 * il, iy + c.y.a(t) as f32 * ih])
+        (coins, [ix + x as f32 * il, iy + y as f32 * ih])
+    }
+
+    /// Le milieu d'un calque dans sa scène, sans la caméra.
+    fn milieu(&self, c: &Calque) -> (f64, f64) {
+        let t = self.moment(c);
+        (c.x.a(t), c.y.a(t))
+    }
+
+    /// Ce que la caméra fait à ce calque en ce moment.
+    fn vue(&self, c: &Calque) -> Vue {
+        self.projet().vue(c, c.debut + self.moment(c))
     }
 
     /// Gauche, haut, droite et bas d'un calque, en part de l'image.
@@ -518,7 +548,9 @@ impl Etat {
                 let [u, v] = local(d, centre, c.rotation.a(t));
                 let (ix, iy, il, ih) = self.cadre_image(d.w, d.h);
                 let ancres = if self.aimant { self.ancres(c.id) } else { [vec![], vec![]] };
-                let (boite, ici) = (self.boite(c), [c.x.a(t), c.y.a(t)]);
+                let (vue, boite) = (self.vue(c), self.boite(c));
+                // La souris se compte à l'écran, le calque se range dans sa scène.
+                let ici = <[f64; 2]>::from(vue.ecran(self.milieu(c)));
                 // Un calque penché n'a pas de bord à coller.
                 let droit = c.rotation.a(t).rem_euclid(360.0) == 0.0;
                 // Fait tomber un bord sur un point d'ancrage : la nouvelle échelle, et où il s'est collé.
@@ -533,8 +565,9 @@ impl Etat {
                 };
                 match g.quoi {
                     Quoi::Deplacer { x, y } => {
+                        let depart = vue.ecran((x, y));
                         let vise: [_; 2] = std::array::from_fn(|i| {
-                            let (depart, tire, cote) = [(x, d.dx, il), (y, d.dy, ih)][i];
+                            let (depart, tire, cote) = [(depart.0, d.dx, il), (depart.1, d.dy, ih)][i];
                             let v = depart + f64::from(tire / cote);
                             // Son milieu d'abord, puis ses deux bords.
                             let points = [0.0, boite[i] - ici[i], boite[i + 2] - ici[i]];
@@ -544,9 +577,10 @@ impl Etat {
                                 .unwrap_or((v, None))
                         });
                         self.motion.guides = vise.map(|v| v.1);
+                        let (x, y) = vue.scene((vise[0].0, vise[1].0));
                         self.modifier_calque("souris", |c| {
-                            mettre(c, Propriete::X, t, vise[0].0);
-                            mettre(c, Propriete::Y, t, vise[1].0);
+                            mettre(c, Propriete::X, t, x);
+                            mettre(c, Propriete::Y, t, y);
                         });
                     }
                     Quoi::Agrandir { taille, distance } => {
@@ -733,7 +767,11 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
             let y = iy + ih * y as f32;
             forme = forme.rect([ix, y - 2.0, il, 4.0], th.noir).rect([ix, y - 1.0, il, 2.0], th.motion);
         }
-        forme = chemin(c, forme, th, |x, y| [ix + x as f32 * il, iy + y as f32 * ih]);
+        let vue = s.vue(c);
+        forme = chemin(c, forme, th, |x, y| {
+            let (x, y) = vue.ecran((x, y));
+            [ix + x as f32 * il, iy + y as f32 * ih]
+        });
         let (q, centre) = s.coins(c, l, h);
         let bouge = s.effet_en_cours(c);
         if bouge {

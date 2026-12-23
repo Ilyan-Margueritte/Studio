@@ -102,9 +102,9 @@ texte = lire("animer-un-film")[0]
 def noms(ligne):
     return re.findall(r"`([a-z_]+)`", ligne)
 formes = noms(next(l for l in texte.splitlines() if "contient des **calques**" in l).split("**calques**")[1])
-assert len(formes) == 14, formes
+assert len(formes) == 16, formes
 formes += noms(next(l for l in texte.splitlines() if l.startswith("Neuf autocollants")).split("`couleur`")[0])
-assert len(formes) == 23, formes
+assert len(formes) == 25, formes
 for f in formes:
     if f != "image":
         cli("faire", "Annonce", json.dumps({"action": "ajouter_calque", "debut": 0, "forme": f, "scene": 1}))
@@ -116,7 +116,7 @@ for ligne in texte.splitlines():
             for e in noms(effets):
                 cli("faire", "Annonce", json.dumps({"action": "animer_calque", "id": 4, "moment": m, "effet": e}))
                 essais += 1
-assert essais == 25 * 2 + 12, essais
+assert essais == 26 * 2 + 12, essais
 # Le modèle de plugin du mode d'emploi, et ceux livrés, passent la vérification.
 texte = (studio / "agent" / "creer-un-plugin" / "SKILL.md").read_text(encoding="utf-8")
 (ici / "mon-plugin.studioplugin").write_text(re.findall(r"```json\n(\{.*?)```", texte, re.S)[0], encoding="utf-8")

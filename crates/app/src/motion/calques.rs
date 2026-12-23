@@ -41,13 +41,13 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         if s.choix != Some(k.id) || !s.aussi.is_empty() {
             continue;
         }
-        if k.forme != Forme::Image {
+        if !matches!(k.forme, Forme::Image | Forme::Camera) {
             noms = noms.child(row().w_full().h(LIGNE).pl(46.0).items_center().child(mot("Couleur", 14.0, 500.0, th.attenue)));
             fonds = fonds.child(el().w_full().h(LIGNE).child(el().absolute(0.0, LIGNE - 1.0).w_full().h(1.0).fill(th.ligne)));
             dessus.extend(teintes(s, k, d, y));
             y += LIGNE;
         }
-        for p in Propriete::TOUTES {
+        for p in k.reglages() {
             noms = noms.child(row().w_full().h(LIGNE).pl(46.0).items_center().child(mot(nom(p), 14.0, 500.0, th.attenue)));
             fonds = fonds.child(el().w_full().h(LIGNE).child(el().absolute(0.0, LIGNE - 1.0).w_full().h(1.0).fill(th.ligne)));
             dessus.extend(cles(s, k, p, d, y));
@@ -274,8 +274,8 @@ fn valeur(l: f32, [x, y]: [f32; 2]) -> (f64, f64) {
     (f64::from((x - 10.0) / (l - 20.0)).clamp(0.0, 1.0), f64::from(v.clamp(-DEPASSE, 1.0 + DEPASSE)))
 }
 
-/// Tire une des deux poignées de la courbe `i` du réglage `p`.
-fn tirer_courbe(s: &mut Etat, d: &Drag, p: Propriete, i: usize, c: Courbe) {
+/// Tire une des deux poignées d'une courbe.
+fn tirer_courbe(s: &mut Etat, d: &Drag, c: Courbe, change: &impl Fn(&mut Etat, Courbe, bool)) {
     if d.phase == Phase::Down {
         let loin = |x, y| { let q = point(d.w, x, y); (q[0] - d.x).hypot(q[1] - d.y) };
         s.motion.seconde = Some(loin(c.2, c.3) < loin(c.0, c.1));
@@ -283,12 +283,7 @@ fn tirer_courbe(s: &mut Etat, d: &Drag, p: Propriete, i: usize, c: Courbe) {
     }
     if d.phase == Phase::Move && let Some(seconde) = s.motion.seconde {
         let (x, y) = valeur(d.w, [d.x, d.y]);
-        s.modifier_calque("courbe", |k| {
-            if let Some(cle) = k.valeur_mut(p).cles.get_mut(i) {
-                let Courbe(a, b, c, d) = cle.courbe;
-                cle.courbe = if seconde { Courbe(a, b, x, y) } else { Courbe(x, y, c, d) };
-            }
-        });
+        change(s, if seconde { Courbe(c.0, c.1, x, y) } else { Courbe(x, y, c.2, c.3) }, false);
         return;
     }
     s.motion.seconde = None;
@@ -296,6 +291,45 @@ fn tirer_courbe(s: &mut Etat, d: &Drag, p: Propriete, i: usize, c: Courbe) {
     if d.cancelled() {
         s.annuler();
     }
+}
+
+/// Une courbe à tirer par ses deux carrés, puis six allures prêtes. Sans courbe, seulement les six.
+/// `change` reçoit la courbe voulue, et vrai si elle vient d'un clic sur une allure.
+pub fn editeur(s: &Etat, cle: &'static str, actuelle: Option<Courbe>, change: impl Fn(&mut Etat, Courbe, bool) + Clone + 'static) -> Vec<El> {
+    let th = &s.theme;
+    let large = s.dedans();
+    let dessin = actuelle.map(|c| {
+        let point = |x, y| point(large, x, y);
+        let points: Vec<_> = (0..=48).map(|n| {
+            let x = f64::from(n) / 48.0;
+            point(x, c.valeur(x))
+        }).collect();
+        let (bas, haut) = (point(0.0, 0.0), point(1.0, 1.0));
+        let (a, b) = (point(c.0, c.1), point(c.2, c.3));
+        let carre = |[x, y]: [f32; 2]| [x - 6.0, y - 6.0, 12.0, 12.0];
+        let dessin = Shape::new()
+            .rect([10.0, bas[1], large - 20.0, 1.0], th.ligne).rect([10.0, haut[1], large - 20.0, 1.0], th.ligne)
+            .stroke([bas, a], 2.0, th.attenue).stroke([haut, b], 2.0, th.attenue)
+            .stroke(points, 4.0, th.exporter)
+            .rect(carre(a), th.encre).rect(carre(b), th.encre);
+        let change = change.clone();
+        el().key(format!("{cle}/dessin")).role("img").label("Courbe du mouvement, à tirer par ses deux carrés")
+            .size(large, HAUTEUR).fill(th.champ).shape(dessin).cursor(Cursor::Grab).clip_soft(0.0)
+            .on_drag(move |s: &mut Etat, d: &mut Drag, _| tirer_courbe(s, d, c, &change))
+    });
+    let choix = [
+        ("Régulier", Courbe::DROITE), ("Doux", Courbe::DOUCE), ("Accélère", Courbe::ENTREE),
+        ("Ralentit", Courbe::SORTIE), ("Dépasse", Courbe::REBOND), ("Prend l'élan", Courbe::ELAN),
+    ];
+    let allures = row().w_full().flex_wrap().gap(6.0).children(choix.into_iter().map(|(n, v)| {
+        let choisi = Some(v) == actuelle;
+        let e = row().size(TUILE, 38.0).center().fill(if choisi { th.choix } else { th.bouton })
+            .child(mot(n, 13.0, 600.0, if choisi { th.sur_choix } else { th.encre }));
+        let change = change.clone();
+        appuyable(e, &format!("{cle}/{n}"), n, true, th, move |s: &mut Etat| change(s, v, true)).checked(choisi)
+    }));
+    // Les allures d'abord : tirer la courbe est pour qui veut plus.
+    [Some(allures), dessin].into_iter().flatten().collect()
 }
 
 /// Le mouvement entre le losange choisi et le suivant.
@@ -318,37 +352,14 @@ pub fn courbe(s: &Etat) -> El {
             if cles.len() < 2 {
                 c.child(phrase("Avancez la barre blanche, puis changez ce réglage : un deuxième losange se pose et le calque bouge."))
             } else {
-                let actuelle = cles[i].courbe;
-                let large = s.dedans();
-                let point = |x, y| point(large, x, y);
-                let points: Vec<_> = (0..=48).map(|n| {
-                    let x = f64::from(n) / 48.0;
-                    point(x, actuelle.valeur(x))
-                }).collect();
-                let (bas, haut) = (point(0.0, 0.0), point(1.0, 1.0));
-                let (a, b) = (point(actuelle.0, actuelle.1), point(actuelle.2, actuelle.3));
-                let carre = |[x, y]: [f32; 2]| [x - 6.0, y - 6.0, 12.0, 12.0];
-                let dessin = Shape::new()
-                    .rect([10.0, bas[1], large - 20.0, 1.0], th.ligne).rect([10.0, haut[1], large - 20.0, 1.0], th.ligne)
-                    .stroke([bas, a], 2.0, th.attenue).stroke([haut, b], 2.0, th.attenue)
-                    .stroke(points, 4.0, th.exporter)
-                    .rect(carre(a), th.encre).rect(carre(b), th.encre);
-                let choix = [
-                    ("Régulier", Courbe::DROITE), ("Doux", Courbe::DOUCE), ("Accélère", Courbe::ENTREE),
-                    ("Ralentit", Courbe::SORTIE), ("Dépasse", Courbe::REBOND), ("Prend l'élan", Courbe::ELAN),
-                ];
-                c.child(el().key("motion/dessin").role("img").label("Courbe du mouvement, à tirer par ses deux carrés")
-                    .size(large, HAUTEUR).fill(th.champ).shape(dessin).cursor(Cursor::Grab).clip_soft(0.0)
-                    .on_drag(move |s: &mut Etat, d: &mut Drag, _| tirer_courbe(s, d, p, i, actuelle)))
-                    .child(row().w_full().flex_wrap().gap(6.0).children(choix.into_iter().map(|(n, v)| {
-                        let choisi = v == actuelle;
-                        let e = row().size(TUILE, 38.0).center().fill(if choisi { th.choix } else { th.bouton })
-                            .child(mot(n, 13.0, 600.0, if choisi { th.sur_choix } else { th.encre }));
-                        appuyable(e, n, n, true, th, move |s: &mut Etat| {
-                            s.modifier_calque("courbe", |c| c.valeur_mut(p).cles[i].courbe = v);
-                            s.film.finir();
-                        }).checked(choisi)
-                    })))
+                c.children(editeur(s, "courbe", Some(cles[i].courbe), move |s: &mut Etat, voulue, choix| {
+                    s.modifier_calque("courbe", |k| if let Some(cle) = k.valeur_mut(p).cles.get_mut(i) {
+                        cle.courbe = voulue;
+                    });
+                    if choix {
+                        s.film.finir();
+                    }
+                }))
             }
         }
     }

@@ -35,9 +35,12 @@ pub fn fiche(s: &Etat) -> El {
     let tete = col().w_full().shrink_by(0.0).px(12.0).pt(8.0).gap(6.0)
         .child(nom(s, k.id, nom_calque(k)))
         .child(actions(s, k))
-        .child(row().w_full().child(onglet(false, "Réglages")).child(onglet(true, "Animation")));
+        .children((k.forme != Forme::Camera).then(|| row().w_full().child(onglet(false, "Réglages")).child(onglet(true, "Animation"))));
     let tenu = s.motion.cle.is_some();
-    let contenu = if !s.motion.animation {
+    let contenu = if k.forme == Forme::Camera {
+        // Ses losanges sont son seul mouvement : pas d'effet d'entrée ni de sortie.
+        col().children((tenu && s.motion.animation).then(|| courbe(s))).child(super::matiere::camera(s, k).w_full().gap(14.0))
+    } else if !s.motion.animation {
         reglages_calque(s, k, col())
     } else if tenu {
         // Le losange qu'on vient de choisir passe devant les effets.
@@ -79,6 +82,10 @@ fn actions(s: &Etat, k: &Calque) -> El {
     let c = row().w_full().flex_wrap().gap(6.0)
         .child(bouton("calque/dupliquer", Some(&ic::COPIER), "Dupliquer").el(th, |s: &mut Etat| s.dupliquer()).px(4.0).w(MOITIE))
         .child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").el(th, |s: &mut Etat| s.supprimer()).px(4.0).w(MOITIE));
+    if k.forme == Forme::Camera {
+        // Une seule par scène, et son rang ne change rien.
+        return row().w_full().child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").el(th, |s: &mut Etat| s.supprimer()).px(4.0).w(MOITIE));
+    }
     if s.page == Page::Montage {
         // Un élément est seul dans sa scène : rien devant ni derrière.
         return c;
