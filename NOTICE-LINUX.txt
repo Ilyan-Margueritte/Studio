@@ -1,7 +1,9 @@
 STUDIO SOUS LINUX
 
 AVEC studio.deb (Ubuntu) : le plus simple.
-Double-cliquez sur studio.deb, ou tapez :  sudo apt install ./studio.deb
+Double-cliquez sur studio.deb (sinon : clic droit, « Ouvrir avec », « Centre
+d'applications »), ou tapez :  sudo apt install ./studio.deb
+Il faut Ubuntu 24.04 ou plus récent.
 Studio est ensuite dans vos applications, avec son icône. Pour l'enlever :
 sudo apt remove studio-montage. Vos films sont gardés.
 Si vous aviez lancé « ./ajouter-au-menu.sh » avant, tapez d'abord
