@@ -8,6 +8,7 @@ mod choix;
 mod demo;
 mod dossier;
 mod ecoute;
+mod enchainer;
 mod etat;
 mod fichiers;
 mod frise;
@@ -34,25 +35,32 @@ use std::sync::Arc;
 struct Options {
     fichiers: Vec<PathBuf>,
     essai: Option<(f64, PathBuf)>,
+    /// Images de fondu enchaîné entre les deux premiers clips de l'essai.
+    fondu: projet::Images,
 }
 
 fn options() -> Options {
     let (mut fichiers, mut duree, mut rapport) = (vec![], None, PathBuf::from("rapport.json"));
+    let mut fondu = 0;
     let mut args = rune::extra_args().iter();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--essai" => duree = args.next().and_then(|d| d.parse().ok()),
+            "--fondu" => fondu = args.next().and_then(|d| d.parse().ok()).unwrap_or(0),
             "--rapport" => rapport = args.next().map(PathBuf::from).unwrap_or(rapport),
             _ => fichiers.push(a.into()),
         }
     }
-    Options { fichiers, essai: duree.map(|d| (d, rapport)) }
+    Options { fichiers, essai: duree.map(|d| (d, rapport)), fondu }
 }
 
-fn film_d_essai(fichiers: &[PathBuf]) -> Result<Projet, Box<dyn std::error::Error>> {
+fn film_d_essai(fichiers: &[PathBuf], fondu: projet::Images) -> Result<Projet, Box<dyn std::error::Error>> {
     let mut p = Projet::nouveau(Format::Paysage);
     for f in fichiers {
         p.appliquer(film::importer(f)?)?;
+    }
+    if let Some(id) = p.clips.get(1).map(|c| c.id).filter(|_| fondu > 0) {
+        p.appliquer(Action::Enchainer { id, duree: fondu })?;
     }
     let duree = p.duree();
     let fond = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Carre, scene: None, media: None })?.expect("un calque est créé");
@@ -129,7 +137,7 @@ fn main() {
     App::new_with(spec, move || {
         let mut s = Etat::nouveau(pour_etat);
         if essai {
-            match film_d_essai(&o.fichiers) {
+            match film_d_essai(&o.fichiers, o.fondu) {
                 Ok(p) => s.film = Historique::nouveau(p),
                 Err(e) => s.dire(e.to_string()),
             }

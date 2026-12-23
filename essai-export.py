@@ -4,7 +4,7 @@
 Usage : python3 essai-export.py <dossier de studio-cli> <dossier de sortie>
 ffmpeg et ffprobe sont pris dans <dossier de studio-cli>/outils.
 """
-import json, os, pathlib, subprocess, sys
+import array, json, os, pathlib, subprocess, sys
 
 programmes, sortie = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
 sortie.mkdir(parents=True, exist_ok=True)
@@ -157,4 +157,38 @@ print(dit)
 assert f"illisible : {paysage.name}" in dit and musique.name not in dit, dit
 assert int(sonder(video)["streams"][0]["nb_read_frames"]) == 90
 assert not list(sortie.glob("*temporaire*"))
+
+# Un fondu enchaîné : rouge et bleu mélangés au milieu, un film plus court, la même force de son partout.
+rouge, bleu, projet, video = (sortie / n for n in ("rouge.mp4", "bleu.mp4", "enchaîné.json", "enchaîné.mp4"))
+for f, couleur, hz in ((rouge, "red", 440), (bleu, "blue", 660)):
+    ffmpeg("-f", "lavfi", "-i", f"color={couleur}:s=960x540:r=30:d=3", "-f", "lavfi", "-i", f"sine=f={hz}:d=3", *h264, "-c:a", "aac", f)
+cli("nouveau", projet)
+cli("importer", projet, rouge, bleu)
+cli("faire", projet, json.dumps({"action": "enchainer", "id": lire()["clips"][1]["id"], "duree": 30}))
+
+
+def couleur(*source):
+    r = subprocess.run([programmes / "outils" / f"ffmpeg{exe}", "-v", "error", *map(str, source), "-frames:v", "1", "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True)
+    assert len(r.stdout) == 3, r.stderr
+    return list(r.stdout)
+
+
+def force(f, debut, duree):
+    r = subprocess.run([programmes / "outils" / f"ffmpeg{exe}", "-v", "error", "-ss", str(debut), "-t", str(duree), "-i", str(f), "-ac", "1", "-f", "f32le", "-"], capture_output=True)
+    v = array.array("f", r.stdout)
+    return (sum(x * x for x in v) / len(v)) ** 0.5
+
+
+cli("exporter", projet, video)
+assert int(sonder(video)["streams"][0]["nb_read_frames"]) == 150
+vues = cli("voir", projet, sortie / "enchaîné", 30, 75, 120).splitlines()
+for n, vue, attendu in zip((30, 75, 120), vues, ((1, 0), (0.5, 0.5), (0, 1))):
+    a, b = couleur("-i", vue), couleur("-ss", n / 30, "-i", video)
+    print("fondu enchaîné", n, a, b)
+    assert max(abs(x - y) for x, y in zip(a, b)) < 14, "l'aperçu et l'export se ressemblent"
+    assert abs(a[0] / 255 - attendu[0]) < 0.08 and abs(a[2] / 255 - attendu[1]) < 0.08, a
+forces = [force(video, t, 0.4) for t in (1, 2.3, 3.6)]
+print("force du son avant, pendant, après :", forces)
+assert max(forces) < min(forces) * 1.15, forces
+print("se déplacer dans le fondu :", cli("mesurer", projet, 60))
 print("export vérifié")

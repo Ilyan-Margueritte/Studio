@@ -101,14 +101,9 @@ impl Moteur {
         self.photos.clear();
     }
 
-    /// Finit l'image `n` du film : `image` contient déjà la vidéo, opaque, en
+    /// Finit l'image `n` du film : `image` contient déjà la vidéo, éclairée et opaque, en
     /// `largeur * hauteur * 4` octets.
     pub fn dessiner(&mut self, projet: &Projet, n: Images, image: &mut [u8]) {
-        if projet.active(Piste::Video)
-            && let Some((debut, c)) = projet.clip_a(n)
-        {
-            eclairer(image, c.lumiere * projet::fondu(n - debut, c.duree, c.fondu));
-        }
         let titres = || projet.titres_a(n).filter(|_| projet.active(Piste::Titres));
         if titres().next().is_none() && projet.calques_a(n).next().is_none() {
             return;
@@ -444,7 +439,8 @@ fn pousser(m: Mouvement, [gauche, haut, droite, bas]: [f64; 4]) -> (f64, f64) {
     (m.dx + chemin(m.hors.0, gauche, droite), m.dy + chemin(m.hors.1, haut, bas))
 }
 
-fn eclairer(image: &mut [u8], lumiere: f32) {
+/// Change la lumière d'une image. 0 : noir.
+pub fn eclairer(image: &mut [u8], lumiere: f32) {
     if lumiere == 1.0 {
         return;
     }
@@ -453,6 +449,14 @@ fn eclairer(image: &mut [u8], lumiere: f32) {
         for v in &mut p[..3] {
             *v = table[usize::from(*v)];
         }
+    }
+}
+
+/// Fait apparaître `dessus` sur `image`, de 0 (rien) à 1 (entièrement).
+pub fn meler(image: &mut [u8], dessus: &[u8], part: f32) {
+    let k = (part.clamp(0.0, 1.0) * 256.0).round() as u16;
+    for (a, b) in image.iter_mut().zip(dessus) {
+        *a = ((u16::from(*a) * (256 - k) + u16::from(*b) * k + 128) >> 8) as u8;
     }
 }
 
@@ -491,16 +495,28 @@ mod tests {
     }
 
     #[test]
-    fn bandeau_lumiere_et_piste_masquee() {
+    fn bandeau_et_piste_masquee() {
         let mut p = film(StyleTitre::Bandeau);
         let jaunes = |i: &[u8]| i.chunks_exact(4).filter(|p| p[0] > 240 && p[1] > 190 && p[2] < 30).count();
         assert!(jaunes(&dessine(&p, 60)) > 500);
-        let id = p.clips[0].id;
-        p.appliquer(Action::ReglerClip { id, zoom: 1.0, lumiere: 1.5 }).unwrap();
         p.appliquer(Action::CouperPiste { piste: Piste::Titres, coupee: true }).unwrap();
-        assert_eq!(dessine(&p, 60), [15, 30, 45, 255].repeat(L * H));
-        p.appliquer(Action::Fondre { id, debut: 30, fin: 0 }).unwrap();
-        assert_eq!(dessine(&p, 0), [0, 0, 0, 255].repeat(L * H), "part du noir");
+        assert_eq!(dessine(&p, 60), [10, 20, 30, 255].repeat(L * H));
+    }
+
+    #[test]
+    fn la_lumiere_et_le_melange_de_deux_images() {
+        let mut a = [10, 20, 30, 255].repeat(20);
+        eclairer(&mut a, 1.5);
+        assert_eq!(a, [15, 30, 45, 255].repeat(20));
+        let avant = a.clone();
+        meler(&mut a, &[255, 0, 45, 255].repeat(20), 0.0);
+        assert_eq!(a, avant);
+        meler(&mut a, &[255, 0, 45, 255].repeat(20), 0.5);
+        assert_eq!(a, [135, 15, 45, 255].repeat(20));
+        meler(&mut a, &[255, 0, 45, 255].repeat(20), 1.0);
+        assert_eq!(a, [255, 0, 45, 255].repeat(20));
+        eclairer(&mut a, 0.0);
+        assert_eq!(a, [0, 0, 0, 255].repeat(20));
     }
 
     #[test]

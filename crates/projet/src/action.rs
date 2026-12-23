@@ -69,6 +69,9 @@ pub enum Action {
     Volume { id: Id, volume: f32 },
     /// Fait venir du noir et y retourner un clip, avec son bruit. Pour un son : du silence.
     Fondre { id: Id, debut: Images, fin: Images },
+    /// Mélange ce clip avec celui d'avant pendant `duree` images. 0 : ils se suivent sans mélange.
+    /// Les deux se chevauchent : le film dure d'autant moins.
+    Enchainer { id: Id, duree: Images },
     /// Agrandissement et lumière d'un clip.
     ReglerClip { id: Id, zoom: f32, lumiere: f32 },
     /// Masque ou rend muette une piste.
@@ -268,11 +271,15 @@ impl Projet {
                 let fondu = clip.or_else(|| self.musiques.iter_mut().find(|m| m.id == id).map(|m| &mut m.fondu));
                 *fondu.ok_or(INTROUVABLE)? = (debut, fin);
             }
+            Action::Enchainer { id, duree } => self.enchainer(id, duree)?,
             Action::Couper { image, id: None } => {
-                let (debut, clip) =
-                    self.clip_a(image).ok_or(Refus("Il n'y a pas de vidéo à couper ici."))?;
-                let (id, gauche) = (clip.id, image - debut);
-                if gauche < DUREE_MIN || clip.duree - gauche < DUREE_MIN {
+                let p = self.places_a(image).next().ok_or(Refus("Il n'y a pas de vidéo à couper ici."))?;
+                if self.places_a(image).count() > 1 {
+                    return Err(Refus("Un fondu enchaîné passe ici. Placez la barre un peu plus loin pour couper."));
+                }
+                let (id, gauche) = (p.clip.id, image - p.debut);
+                // Au ras d'un fondu enchaîné, couper le raccourcirait.
+                if gauche < p.entree + DUREE_MIN || p.fin() - image < p.sortie + DUREE_MIN {
                     return Err(Refus("Placez le curseur plus loin du bord pour couper."));
                 }
                 let neuf = self.id();
@@ -282,7 +289,7 @@ impl Projet {
                 droite.depuis += gauche;
                 droite.duree -= gauche;
                 // Chaque morceau garde le fondu de son bord.
-                droite.fondu.0 = 0;
+                (droite.fondu.0, droite.enchaine) = (0, 0);
                 (self.clips[rang].duree, self.clips[rang].fondu.1) = (gauche, 0);
                 self.clips.insert(rang + 1, droite);
                 return Ok(Some(neuf));
@@ -473,7 +480,7 @@ impl Projet {
     fn dupliquer(&mut self, id: Id) -> Result<Id, Refus> {
         let neuf = self.prochain_id;
         if let Some(i) = self.clips.iter().position(|c| c.id == id) {
-            self.clips.insert(i + 1, Clip { id: neuf, ..self.clips[i].clone() });
+            self.clips.insert(i + 1, Clip { id: neuf, enchaine: 0, ..self.clips[i].clone() });
         } else if let Some(t) = self.titres.iter().find(|t| t.id == id).cloned() {
             self.titres.push(Titre { id: neuf, debut: t.debut + t.duree, ..t });
         } else if let Some(m) = self.musiques.iter().find(|m| m.id == id).cloned() {
@@ -509,7 +516,7 @@ impl Projet {
             self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0, fondu: (0, 0) });
         } else {
             let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
-            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0) });
+            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0 });
         }
         Ok(id)
     }

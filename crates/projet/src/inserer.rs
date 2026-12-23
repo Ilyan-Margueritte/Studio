@@ -11,15 +11,13 @@ impl Projet {
             return Err(Refus("Un son ne va pas entre deux vidéos."));
         }
         let mut rang = self.clips.len();
-        if let Some((debut, c)) = self.clip_a(image) {
-            let (gauche, ici) = (image - debut, self.clips.iter().position(|x| x.id == c.id).expect("trouvé juste avant"));
-            rang = if gauche < DUREE_MIN {
-                ici
-            } else {
-                // Trop près de la fin du clip pour le couper : juste après lui.
-                let _ = self.appliquer(Action::Couper { image, id: None });
-                ici + 1
-            };
+        // Dans un fondu enchaîné, `last` donne le clip qui arrive : on se met devant lui.
+        if let Some((ici, p)) = self.places().enumerate().filter(|(_, p)| (p.debut..p.fin()).contains(&image)).last() {
+            let (fondu, avant, apres) = (p.entree, image - p.debut, p.fin() - image);
+            let devant = avant < fondu
+                // Trop près d'un bord pour couper : le bord le plus proche.
+                || self.appliquer(Action::Couper { image, id: None }).is_err() && avant < apres;
+            rang = if devant { ici } else { ici + 1 };
         }
         let neuf = self.poser(media, 0, Piste::Video)?;
         let clip = self.clips.pop().expect("posé juste avant");

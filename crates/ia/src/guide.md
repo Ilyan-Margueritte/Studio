@@ -18,6 +18,7 @@ Tout est en images entières : 30 images = 1 seconde. `duree` est la durée du f
 - `medias` : les fichiers importés. Tu ne peux pas en ajouter : s'il en manque un, demande à la personne de l'importer.
 - `clips` : la piste vidéo. Les clips se suivent sans trou. `debut` est leur place dans le film, `depuis` et `duree` la partie montrée du fichier.
 - `titres`, `musiques` (sons compris), `scenes` et leurs `calques` ont leur propre `debut`.
+- `enchaine` d'un clip : images mélangées avec le clip d'avant. Les deux se chevauchent, le film dure d'autant moins.
 - Un réglage absent d'un élément a sa valeur habituelle.
 
 Deux textes ne se superposent jamais : avant d'en poser un, regarde les `titres` et les calques déjà là au même moment, et décale ou remplace ce qui gêne.
@@ -37,6 +38,7 @@ Supprimer ou raccourcir un clip rapproche les clips suivants, mais les titres, l
 {"action":"deplacer","id":4,"debut":60} — titre, son, calque ou scène entière
 {"action":"volume","id":2,"volume":0.5} — de 0 à 2
 {"action":"fondre","id":2,"debut":15,"fin":30}
+{"action":"enchainer","id":2,"duree":30} — fondu enchaîné entre le clip 2 et celui d'avant ; le film raccourcit d'autant. 0 l'enlève
 {"action":"regler_clip","id":2,"zoom":1.0,"lumiere":1.0} — zoom de 0.3 à 3, lumière de 0.4 à 1.7
 {"action":"couper_piste","piste":"musique","coupee":true} — "titres", "motion", "video", "sons", "musique"
 {"action":"ajouter_titre","debut":0,"texte":"Bonjour","style":"grand"} — "simple", "bandeau", "grand", "sous_titre" ; dure 90 images

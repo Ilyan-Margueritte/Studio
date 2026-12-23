@@ -139,6 +139,13 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
         if x.zoom != y.zoom || x.lumiere != y.lumiere {
             l.push(format!("Règle le zoom ou la lumière du clip à {ou}."));
         }
+        if x.enchaine != y.enchaine {
+            l.push(if y.enchaine == 0 {
+                format!("Enlève le fondu enchaîné à {ou}.")
+            } else {
+                format!("Mélange deux clips à {ou} (fondu enchaîné de {}).", temps(y.enchaine))
+            });
+        }
         if x.fondu != y.fondu && y.fondu != (0, 0) {
             l.push(format!("Ajoute un fondu au clip à {ou}."));
         }
@@ -220,6 +227,9 @@ mod tests {
         assert_eq!(resume(&p, &scene), ["Ajoute une scène animée à 0 s, de 5 s avec un rond."]);
         let deux = apres(&p, vec![Action::Couper { image: 90, id: None }]);
         assert_eq!(resume(&p, &deux), ["Coupe la vidéo en 2 clips."]);
+        let (deux, droite) = (deux.clone(), deux.clips[1].id);
+        let mele = apres(&deux, vec![Action::Enchainer { id: droite, duree: 30 }]);
+        assert_eq!(resume(&deux, &mele), ["Mélange deux clips à 2 s (fondu enchaîné de 1 s).", "Le film dure 9 s au lieu de 10 s."]);
         let muet = apres(&p, vec![Action::Volume { id: clip, volume: 0.0 }, Action::CouperPiste { piste: Piste::Sons, coupee: true }]);
         assert_eq!(resume(&p, &muet), ["Règle le volume du clip à 0 s sur 0 %.", "Coupe la piste des sons."]);
     }

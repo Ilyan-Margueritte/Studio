@@ -29,6 +29,11 @@ impl Projet {
             scenes: self.scenes.iter().filter(|s| pris(s.id)).copied().collect(),
             calques: self.calques.iter().filter(|c| pris(c.id) || pris(c.scene)).cloned().collect(),
         };
+        // Un fondu enchaîné ne vient qu'avec ses deux clips.
+        for c in &mut m.clips {
+            let avant = self.clips.iter().position(|x| x.id == c.id).and_then(|i| self.clips.get(i.checked_sub(1)?));
+            c.enchaine = if avant.is_some_and(|a| pris(a.id)) { c.enchaine } else { 0 };
+        }
         m.debut = (clips().map(|(d, _)| d))
             .chain(m.titres.iter().map(|t| t.debut))
             .chain(m.musiques.iter().map(|m| m.debut))
@@ -51,17 +56,14 @@ impl Projet {
         let mut p = self.clone();
         let premier = p.prochain_id;
         // Un clip va entre deux clips : le reste du groupe le suit.
-        let (rang, ici) = if m.clips.is_empty() {
-            (0, image)
-        } else {
-            let suivant = p.clips_places().enumerate().find(|(_, (d, _))| *d >= image).map(|(i, (d, _))| (i, d));
-            suivant.unwrap_or_else(|| (p.clips.len(), p.fin_des_clips()))
-        };
-        let place = |d: Images| d.saturating_sub(m.debut).saturating_add(ici);
+        let rang = p.clips_places().position(|(d, _)| d >= image).unwrap_or(p.clips.len());
+        let avec_clips = !m.clips.is_empty();
         for (i, c) in m.clips.into_iter().enumerate() {
             let id = p.id();
             p.clips.insert(rang + i, Clip { id, ..c });
         }
+        let ici = p.clips_places().nth(rang).filter(|_| avec_clips).map_or(image, |(d, _)| d);
+        let place = |d: Images| d.saturating_sub(m.debut).saturating_add(ici);
         for t in m.titres {
             let id = p.id();
             p.titres.push(Titre { id, debut: place(t.debut), ..t });

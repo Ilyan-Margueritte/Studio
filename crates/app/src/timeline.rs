@@ -1,5 +1,6 @@
 //! La timeline : outils, règle, pistes et clips.
 
+use crate::enchainer::jointure;
 use crate::etat::{Etat, Glisse, Page, Prise, nom};
 use crate::frise::{BARRE, attrapable, barre, liste, regle_vive, roue, tirer_la_barre};
 use crate::icones as ic;
@@ -55,6 +56,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let mut clips = vec![];
     let mut ids = vec![];
     let mut voiles = vec![];
+    let mut jointures = vec![];
     let mut y = 0.0;
     for (piste, titre, h, couleur, icone, rangees) in pistes {
         let haut = h * rangees as f32;
@@ -76,7 +78,9 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
                 }
             }
             Piste::Video => {
-                for (debut, c) in p.clips_places() {
+                for lieu in p.places() {
+                    let (debut, c) = (lieu.debut, lieu.clip);
+                    jointures.extend(jointure(s, &lieu, y, h));
                     let (d, l) = s.place(c.id, debut, c.duree);
                     if !dessine(s, c.id, d, l) {
                         continue;
@@ -125,6 +129,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
             }),
         )
         .children(clips)
+        .children(jointures)
         .children(voiles)
         .children(guide(s, y))
         .child(el().absolute(0.0, 0.0).size(2.0, y).fill(th.tete).live_offset(&s.tete));

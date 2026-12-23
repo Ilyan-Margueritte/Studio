@@ -308,7 +308,8 @@ fn reglages(s: &Etat) -> El {
     let c = col().w_full().padding(12.0).gap(16.0);
     let c = if let Some(t) = s.titre_choisi() {
         reglages_titre(s, t, c)
-    } else if let Some(x) = p.clips.iter().find(|x| Some(x.id) == s.choix) {
+    } else if let Some(lieu) = s.choix.and_then(|id| p.place_du_clip(id)) {
+        let x = lieu.clip;
         let (id, zoom, lumiere) = (x.id, x.zoom, x.lumiere);
         let m = p.media(x.media);
         let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, x.media));
@@ -317,10 +318,12 @@ fn reglages(s: &Etat) -> El {
             .el(th, s.dedans(), move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
                 .el(th, s.dedans(), move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
-            .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"]))
+            .children(crate::enchainer::reglage(s, &lieu))
+            // Du côté d'un fondu enchaîné, pas de noir.
+            .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"], [lieu.entree == 0, lieu.sortie == 0]))
     } else if let Some(m) = p.musiques.iter().find(|m| Some(m.id) == s.choix) {
         c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, m.media)).child(volume(s, m.id, m.volume))
-            .child(fondus(s, m.id, m.fondu, ["Monte doucement", "Baisse doucement"]))
+            .child(fondus(s, m.id, m.fondu, ["Monte doucement", "Baisse doucement"], [true; 2]))
     } else if let Some(x) = p.scenes.iter().find(|x| Some(x.id) == s.choix) {
         let id = x.id;
         let nombre = p.calques.iter().filter(|c| c.scene == id).count();
@@ -355,7 +358,7 @@ fn volume(s: &Etat, id: projet::Id, valeur: f32) -> El {
         .el(th, s.dedans(), move |s: &mut Etat, volume, fini| s.regler(id, "volume", Action::Volume { id, volume }, fini))
 }
 
-fn fondus(s: &Etat, id: projet::Id, (debut, fin): (projet::Images, projet::Images), noms: [&'static str; 2]) -> El {
+fn fondus(s: &Etat, id: projet::Id, (debut, fin): (projet::Images, projet::Images), noms: [&'static str; 2], montres: [bool; 2]) -> El {
     let th = &s.theme;
     let un = |cle, nom, valeur: projet::Images, au_debut: bool| {
         Curseur { cle, nom, valeur: valeur as f32 / 30.0, min: 0.0, max: 5.0, unite: Unite::Secondes, repos: Some(0.0) }
@@ -365,7 +368,9 @@ fn fondus(s: &Etat, id: projet::Id, (debut, fin): (projet::Images, projet::Image
                 s.regler(id, nom, Action::Fondre { id, debut, fin }, fini);
             })
     };
-    col().w_full().gap(16.0).child(un("reglage/fondu-debut", noms[0], debut, true)).child(un("reglage/fondu-fin", noms[1], fin, false))
+    col().w_full().gap(16.0)
+        .children(montres[0].then(|| un("reglage/fondu-debut", noms[0], debut, true)))
+        .children(montres[1].then(|| un("reglage/fondu-fin", noms[1], fin, false)))
 }
 
 pub fn bloc(th: &Theme, nom: &'static str, contenu: El) -> El {

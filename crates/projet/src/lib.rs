@@ -6,6 +6,7 @@
 mod action;
 mod calque;
 mod coller;
+mod enchainer;
 mod historique;
 mod inserer;
 mod passages;
@@ -15,6 +16,7 @@ pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
 pub use anim::Effet;
 pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
 pub use coller::Morceaux;
+pub use enchainer::Place;
 pub use historique::Historique;
 pub use passages::{Passage, Passages};
 
@@ -79,7 +81,7 @@ pub struct Media {
 }
 
 /// Un morceau de vidéo ou une image. Les clips se suivent sans trou : leur place dans la liste
-/// donne leur place dans le film.
+/// donne leur place dans le film. Voir [`Projet::places`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
     pub id: Id,
@@ -95,6 +97,9 @@ pub struct Clip {
     /// Images pour sortir du noir au début, et y retourner à la fin.
     #[serde(default)]
     pub fondu: (Images, Images),
+    /// Images mélangées avec le clip d'avant. Vaut moins si l'un des deux est trop court.
+    #[serde(default)]
+    pub enchaine: Images,
 }
 
 /// Part visible, ou audible, `t` images après le début d'un morceau. Trop court : chaque fondu en prend la moitié.
@@ -268,6 +273,7 @@ impl Projet {
         }
         // Mêmes limites que les actions : une valeur folle ferait planter le dessin ou le son.
         if !self.clips.iter().all(|c| action::VOLUMES.contains(&c.volume) && action::ZOOMS.contains(&c.zoom) && action::LUMIERES.contains(&c.lumiere))
+            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX)
             || self.clips.iter().map(|c| c.fondu).chain(self.musiques.iter().map(|m| m.fondu)).any(|(d, f)| d.max(f) > action::FONDU_MAX)
             || !self.musiques.iter().all(|m| action::VOLUMES.contains(&m.volume) && m.debut <= action::TEMPS_MAX)
         {
@@ -349,11 +355,7 @@ impl Projet {
 
     /// Les clips avec l'image du film où chacun commence.
     pub fn clips_places(&self) -> impl Iterator<Item = (Images, &Clip)> {
-        self.clips.iter().scan(0, |debut, c| {
-            let d = *debut;
-            *debut += c.duree;
-            Some((d, c))
-        })
+        self.places().map(|p| (p.debut, p.clip))
     }
 
     /// Le clip visible à `image`, avec son début.

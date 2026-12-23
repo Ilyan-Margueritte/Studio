@@ -141,6 +141,12 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         montage(s);
         crate::apporter::demo(s, 2, 430);
     }),
+    ("enchaine", |s| {
+        montage(s);
+        let id = s.projet().clips[1].id;
+        s.agir(Action::Enchainer { id, duree: 60 });
+        s.choisir(Some(id));
+    }),
     ("apporter-son", |s| {
         montage(s);
         s.theme = Theme::nouveau(false);
