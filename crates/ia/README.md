@@ -10,5 +10,5 @@ Le Studio IA, sans interface : prépare la demande, la confie à l'assistant ins
 - `Reponse.plugin` : l'assistant peut aussi écrire un plugin. L'appelant donne de quoi l'essayer (`plugins::verifier`) ; l'erreur repart à l'assistant, deux fois au plus. Rien n'est installé ici.
 - opencode 1 passe par son serveur (`serveur.rs`, `opencode serve`, l'API qu'appelle son SDK) : démarré à la première utilisation sur 127.0.0.1, port libre, mot de passe tiré au hasard, gardé entre les demandes, arrêté par `ia::fermer()`. Avant chaque demande, `GET /agent` doit montrer notre agent sans aucun droit. La version 2 garde `opencode run --standalone` : son API diffère et n'est pas encore branchée.
 - `modeles.rs` demande à opencode ses modèles et leur prix. Ceux de Claude Code sont les noms courts de sa documentation.
-- opencode réessaie pendant des heures quand le service refuse. L'état `retry` de la discussion (version 1) ou son journal (version 2) arrête tout de suite sur une limite ou une connexion refusée.
+- opencode réessaie pendant des heures quand le service refuse. En version 1, l'état `retry` de la discussion arrête tout de suite sur une limite ou une connexion refusée.
 - `essai-assistants.py` essaie les vrais outils sur GitHub, avec un faux service sur la même machine.
