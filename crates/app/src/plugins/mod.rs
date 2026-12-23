@@ -281,10 +281,10 @@ impl Etat {
     }
 }
 
-/// Installe les plugins livrés dans un dossier à part, pour les captures.
-pub fn demo(s: &mut Etat) {
+/// Des plugins dans un dossier à part, pour les captures.
+pub fn demo(s: &mut Etat, installes: bool) {
     let mut m = Magasin::ouvrir(std::env::temp_dir().join(format!("studio-plugins-{}", std::process::id())), false);
-    for e in plugins::EXEMPLES {
+    for e in plugins::EXEMPLES.into_iter().filter(|_| installes) {
         m.installer(e.as_bytes()).expect("un exemple livré est correct");
     }
     s.plugins.magasin = m;

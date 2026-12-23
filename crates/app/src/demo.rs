@@ -247,11 +247,12 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     }),
     ("plugins", |s| {
         montage(s);
+        crate::plugins::demo(s, false);
         s.fenetre = Some(Fenetre::Plugins);
     }),
     ("plugins-installes", |s| {
         montage(s);
-        crate::plugins::demo(s);
+        crate::plugins::demo(s, true);
         s.plugins.magasin.couper("generique", "Coupé : il était trop lent.");
         s.fenetre = Some(Fenetre::Plugins);
     }),
@@ -262,36 +263,36 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     }),
     ("plugins-retirer", |s| {
         montage(s);
-        crate::plugins::demo(s);
+        crate::plugins::demo(s, true);
         s.theme = Theme::nouveau(false);
         s.fenetre = Some(Fenetre::RetirerPlugin("generique".into()));
     }),
     ("plugins-onglet", |s| {
         montage(s);
-        crate::plugins::demo(s);
+        crate::plugins::demo(s, true);
         s.onglet = Onglet::Plugins;
     }),
     ("plugins-onglet-clair", |s| {
         montage(s);
-        crate::plugins::demo(s);
+        crate::plugins::demo(s, true);
         s.theme = Theme::nouveau(false);
         s.onglet = Onglet::Plugins;
     }),
     ("plugins-motion", |s| {
         motion(s);
-        crate::plugins::demo(s);
+        crate::plugins::demo(s, true);
         s.prendre_le_theme(Some("nuit-d-ete"));
     }),
     ("plugins-theme", |s| {
         montage(s);
-        crate::plugins::demo(s);
+        crate::plugins::demo(s, true);
         s.prendre_le_theme(Some("nuit-d-ete"));
         s.choisir(s.projet().titres.first().map(|t| t.id));
         s.palette = true;
     }),
     ("plugins-pretes", |s| {
         montage(s);
-        crate::plugins::demo(s);
+        crate::plugins::demo(s, true);
         s.fenetre = Some(Fenetre::Pretes);
         crate::scenes::dessiner_pour_la_demo(s);
     }),

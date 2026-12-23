@@ -3,7 +3,7 @@
     {"forme": "fond", "debut": 0, "duree": 120, "couleur": [249, 200, 14], "entree": {"effet": "devoile", "duree": 12}, "sortie": {"effet": "fondu", "duree": 10}},
     {"forme": "carre", "nom": "Bande", "debut": 6, "duree": 114, "couleur": [23, 24, 28], "taille": 0.4, "largeur": 9, "entree": {"effet": "devoile", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}},
     {"forme": "texte", "texte": "Présente", "debut": 10, "duree": 110, "couleur": [23, 24, 28], "taille": 0.07, "y": 0.2, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}},
-    {"forme": "texte", "texte": "MON FILM", "debut": 14, "duree": 106, "couleur": [249, 200, 14], "police": "Bebas Neue", "taille": 0.32, "y": 0.5, "entree": {"effet": "lettres_grandissent", "duree": 28}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "MON FILM", "colonne": 1, "debut": 14, "duree": 106, "couleur": [249, 200, 14], "police": "Bebas Neue", "taille": 0.32, "y": 0.5, "entree": {"effet": "lettres_grandissent", "duree": 28}, "sortie": {"effet": "fondu", "duree": 10}},
     {"forme": "texte", "texte": "Une histoire vraie", "debut": 36, "duree": 84, "couleur": [23, 24, 28], "taille": 0.07, "y": 0.8, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
   ]},
   {"nom": "Soleil", "calques": [
@@ -29,7 +29,7 @@
     {"forme": "anneau", "debut": 60, "duree": 36, "couleur": [23, 24, 28], "taille": 0.78, "epaisseur": 0.05, "entree": {"effet": "grandit", "duree": 8}},
     {"forme": "texte", "texte": "1", "debut": 60, "duree": 30, "couleur": [23, 24, 28], "police": "Bebas Neue", "taille": 0.56, "y": 0.5, "entree": {"effet": "gelatine", "duree": 14}},
     {"forme": "fond", "debut": 90, "duree": 45, "couleur": [249, 200, 14], "entree": {"effet": "devoile", "duree": 6}, "sortie": {"effet": "fondu", "duree": 10}},
-    {"forme": "texte", "texte": "C'est parti !", "debut": 94, "duree": 41, "couleur": [23, 24, 28], "police": "Bebas Neue", "taille": 0.25, "entree": {"effet": "rebondit", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
+    {"forme": "texte", "texte": "C'est parti !", "colonne": 1, "debut": 94, "duree": 41, "couleur": [23, 24, 28], "police": "Bebas Neue", "taille": 0.25, "entree": {"effet": "rebondit", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
   ]},
   {"nom": "Citation", "calques": [
     {"forme": "fond", "debut": 0, "duree": 165, "couleur": [15, 61, 51], "entree": {"effet": "fondu", "duree": 12}, "sortie": {"effet": "fondu", "duree": 10}},

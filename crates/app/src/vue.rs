@@ -187,7 +187,7 @@ fn gauche(s: &Etat) -> El {
     let part = s.cotes.get().0 / noms.len() as f32;
     let onglets = row().w_full().h(42.0).shrink_by(0.0)
         .children(noms.into_iter().map(|(o, titre)| {
-            let e = col().w(part).h(42.0).center().child(mot(titre, 18.0, 700.0, if s.onglet == o { th.encre } else { th.attenue }));
+            let e = col().w(part).h(42.0).center().child(mot(titre, if part < 80.0 { 16.0 } else { 18.0 }, 700.0, if s.onglet == o { th.encre } else { th.attenue }));
             appuyable(e, &format!("onglet/{titre}"), titre, true, th, move |s: &mut Etat| s.onglet = o).role("tab").checked(s.onglet == o)
         }))
         .child(el().key("onglet/choix").absolute(part * rang as f32, 38.0).size(part, 4.0).fill(th.choix).motion(VIF));

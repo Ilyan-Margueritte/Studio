@@ -81,7 +81,7 @@
           "debut": 16,
           "duree": 104,
           "couleur": [13, 18, 38],
-          "taille": 0.15,
+          "taille": 0.115,
           "y": 0.42,
           "entree": {
             "effet": "lettres",
