@@ -9,11 +9,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 /// Réponse complète, lectures de la demande et réflexion comprises.
-const DELAI: Duration = Duration::from_secs(300);
+pub(crate) const DELAI: Duration = Duration::from_secs(300);
 const MAISON: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 pub(crate) const DELAI_COURT: Duration = Duration::from_secs(30);
 /// Nom de l'agent dans opencode. Peu probable ailleurs : un agent du même nom s'ajouterait au nôtre.
-const AGENT: &str = "studio-film";
+pub(crate) const AGENT: &str = "studio-film";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outil {
@@ -87,6 +87,8 @@ fn dossiers() -> Vec<PathBuf> {
 }
 
 pub fn chercher(arret: &Arret) -> Vec<Trouve> {
+    // La personne vient peut-être de se connecter ou de mettre à jour : un serveur neuf le verra.
+    crate::serveur::arreter_tous();
     chercher_dans(&dossiers(), arret)
 }
 
@@ -159,6 +161,10 @@ impl Drop for Passage {
 
 /// Envoie `demande` avec `consignes` pour identité, et rend le texte de la réponse.
 pub fn envoyer(t: &Trouve, modele: &str, consignes: &str, demande: &str, arret: &Arret) -> Result<String, Erreur> {
+    // La version 1 passe par son serveur. La version 2, dont l'API diffère, garde sa commande.
+    if t.outil == Outil::OpenCode && t.majeure == 1 {
+        return crate::serveur::demander(t, modele, demande, arret);
+    }
     let disque = |e: std::io::Error| Erreur::Autre(format!("La demande ne peut pas être préparée ({e})."));
     let passage = Passage::nouveau().map_err(disque)?;
     let mut c = match t.outil {
@@ -202,14 +208,10 @@ fn claude(programme: &Path, p: &Passage, consignes: &str) -> std::io::Result<Com
     Ok(c)
 }
 
-/// Une demande à un agent sans aucun droit.
+/// Une demande à un agent sans aucun droit (version 2).
 fn opencode_run(t: &Trouve, p: &Passage, consignes: &str) -> std::io::Result<Command> {
     let mut c = opencode(t, p, consignes)?;
-    c.args(["run", if t.majeure == 1 { "--pure" } else { "--standalone" }, "--agent", AGENT, "--format", "json", "--title", "Studio"]);
-    if t.majeure == 1 {
-        // Quand un service refuse, la version 1 réessaie des heures sans rien dire. Son journal, lui, le dit.
-        c.args(["--print-logs", "--log-level", "ERROR"]);
-    }
+    c.args(["run", "--standalone", "--agent", AGENT, "--format", "json", "--title", "Studio"]);
     Ok(c)
 }
 
@@ -324,7 +326,7 @@ impl Lecture {
     }
 }
 
-/// Une ligne du journal d'opencode 1 : le service a refusé, et opencode va réessayer. Une panne qui passe a
+/// Une ligne du journal d'opencode : le service a refusé, et opencode va réessayer. Une panne qui passe a
 /// droit à quelques essais ; une limite atteinte ou une connexion refusée ne passera pas.
 fn attente_sans_fin(ligne: &str, essais: &mut u32) -> Option<Erreur> {
     if ligne.contains("ProviderModelNotFoundError") {
@@ -338,13 +340,17 @@ fn attente_sans_fin(ligne: &str, essais: &mut u32) -> Option<Erreur> {
     let cause = suite.split_once("error.error=")?.1;
     *essais += 1;
     let e = classer(cause);
+    (pour_de_bon(&e, cause) || *essais >= 4).then_some(e)
+}
+
+/// Un refus qu'un nouvel essai ne changera pas.
+pub(crate) fn pour_de_bon(e: &Erreur, cause: &str) -> bool {
     let bas = cause.to_lowercase();
-    let pour_de_bon = match e {
+    match e {
         Erreur::PasConnecte | Erreur::Payant => true,
-        Erreur::Limite(_) => ["usage limit", "usagelimit", "quota"].iter().any(|m| bas.contains(m)),
+        Erreur::Limite(_) => ["usage limit", "usagelimit", "usage exceeded", "quota"].iter().any(|m| bas.contains(m)),
         _ => false,
-    };
-    (pour_de_bon || *essais >= 4).then_some(e)
+    }
 }
 
 /// La phrase du service seule : d'un journal entier, on ne garde que la dernière cause. Courte.
@@ -356,7 +362,7 @@ fn message_du_service(texte: &str) -> String {
 
 /// Les outils ne donnent qu'une phrase en anglais : on y cherche la cause.
 /// « limit » seul ne suffit pas : une demande trop longue dépasse aussi une « limite ».
-fn classer(texte: &str) -> Erreur {
+pub(crate) fn classer(texte: &str) -> Erreur {
     let t = texte.to_lowercase();
     let a = |mots: &[&str]| mots.iter().any(|m| t.contains(m));
     if a(&["model not found", "modelnotfound", "model unavailable", "selected model"]) {
@@ -365,7 +371,7 @@ fn classer(texte: &str) -> Erreur {
         Erreur::PasConnecte
     } else if a(&["billing", "billed", "credit balance", "insufficient balance", "insufficient credit", "insufficient_quota", "out of credits", "payment required"]) {
         Erreur::Payant
-    } else if a(&["rate limit", "rate_limit", "rate-limit", "ratelimit", "usage limit", "usagelimit", "session limit", "weekly limit", "daily limit", "hour limit", "request limit", "hit your limit", "quota", "too many requests"]) {
+    } else if a(&["rate limit", "rate_limit", "rate-limit", "ratelimit", "usage limit", "usagelimit", "usage exceeded", "session limit", "weekly limit", "daily limit", "hour limit", "request limit", "hit your limit", "quota", "too many requests"]) {
         Erreur::Limite(message_du_service(texte))
     } else if a(&["unable to connect", "can't reach", "couldn't connect", "no internet", "connection", "network", "fetch failed", "timed out", "enotfound", "socket", "dns"]) {
         Erreur::PasDeReseau

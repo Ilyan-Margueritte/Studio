@@ -30,7 +30,7 @@ impl Arret {
 }
 
 /// Sans fenêtre noire sous Windows ; dans son propre groupe ailleurs, pour arrêter aussi ses enfants.
-fn discret(c: &mut Command) {
+pub(crate) fn discret(c: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -43,7 +43,7 @@ fn discret(c: &mut Command) {
     }
 }
 
-fn tuer(pid: u32) {
+pub(crate) fn tuer(pid: u32) {
     #[cfg(windows)]
     let mut c = {
         let mut c = Command::new(crate::systeme("taskkill.exe"));
