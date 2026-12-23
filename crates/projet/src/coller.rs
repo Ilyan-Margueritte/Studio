@@ -26,7 +26,7 @@ impl Projet {
             clips: clips().map(|(_, c)| c.clone()).collect(),
             titres: self.titres.iter().filter(|t| pris(t.id)).cloned().collect(),
             musiques: self.musiques.iter().filter(|m| pris(m.id)).cloned().collect(),
-            scenes: self.scenes.iter().filter(|s| pris(s.id)).copied().collect(),
+            scenes: self.scenes.iter().filter(|s| pris(s.id)).cloned().collect(),
             calques: self.calques.iter().filter(|c| pris(c.id) || pris(c.scene)).cloned().collect(),
         };
         m.debut = (clips().map(|(d, _)| d))
@@ -74,7 +74,7 @@ impl Projet {
         for s in m.scenes {
             let id = p.id();
             neuves.push((s.id, id));
-            p.scenes.push(Scene { id, debut: place(s.debut) });
+            p.scenes.push(Scene { id, debut: place(s.debut), ..s });
         }
         let mut accueil = scene.or_else(|| self.scene_a(ici));
         for c in m.calques {
@@ -82,7 +82,7 @@ impl Projet {
             let sienne = neuves.iter().find(|(ancienne, _)| *ancienne == c.scene).map(|n| n.1);
             let scene = sienne.or(accueil).unwrap_or_else(|| {
                 let id = p.id();
-                p.scenes.push(Scene { id, debut: ici });
+                p.scenes.push(Scene { id, nom: String::new(), debut: ici });
                 accueil = Some(id);
                 id
             });
@@ -131,9 +131,11 @@ mod tests {
         let mut p = film();
         let calque = p.appliquer(Action::AjouterCalque { debut: 30, forme: Forme::Rond, scene: None, media: None }).unwrap().unwrap();
         let scene = p.scenes[0].id;
+        p.appliquer(Action::Renommer { id: scene, nom: "Intro".into() }).unwrap();
         let m = p.copier(&[scene]);
         coller(&mut p, m, 500).unwrap();
         assert_eq!((p.scenes.len(), p.calques.len()), (2, 2));
+        assert_eq!(p.scenes[1].nom, "Intro");
         assert_eq!((p.calques[1].debut, p.calques[1].scene), (500, p.scenes[1].id));
         // Là où il n'y a pas de scène, le calque en crée une. Sinon il rejoint celle qu'on voit.
         let m = p.copier(&[calque]);
