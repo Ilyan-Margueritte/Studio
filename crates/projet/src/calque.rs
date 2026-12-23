@@ -70,7 +70,7 @@ pub struct Valeur {
 }
 
 impl Valeur {
-    fn fixe(base: f64) -> Self {
+    pub fn fixe(base: f64) -> Self {
         Self { base, cles: vec![] }
     }
 

@@ -446,13 +446,13 @@ impl Etat {
     /// Coins et centre d'un calque, dans une zone de `l` sur `h` points.
     fn coins(&self, c: &Calque, l: f32, h: f32) -> ([[f32; 2]; 4], [f32; 2]) {
         let (ix, iy, il, ih) = self.cadre_image(l, h);
-        let (x, y) = self.vue(c).ecran(self.place(c));
+        let (x, y) = self.vue(c).ecran(self.milieu(c));
         let coins = self.cadre(c).map(|(x, y)| [ix + x as f32 * il, iy + y as f32 * ih]);
         (coins, [ix + x as f32 * il, iy + y as f32 * ih])
     }
 
     /// Le milieu d'un calque dans sa scène, sans la caméra.
-    fn place(&self, c: &Calque) -> (f64, f64) {
+    fn milieu(&self, c: &Calque) -> (f64, f64) {
         let t = self.moment(c);
         (c.x.a(t), c.y.a(t))
     }
@@ -550,7 +550,7 @@ impl Etat {
                 let ancres = if self.aimant { self.ancres(c.id) } else { [vec![], vec![]] };
                 let (vue, boite) = (self.vue(c), self.boite(c));
                 // La souris se compte à l'écran, le calque se range dans sa scène.
-                let ici = <[f64; 2]>::from(vue.ecran(self.place(c)));
+                let ici = <[f64; 2]>::from(vue.ecran(self.milieu(c)));
                 // Un calque penché n'a pas de bord à coller.
                 let droit = c.rotation.a(t).rem_euclid(360.0) == 0.0;
                 // Fait tomber un bord sur un point d'ancrage : la nouvelle échelle, et où il s'est collé.

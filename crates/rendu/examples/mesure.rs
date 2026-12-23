@@ -82,8 +82,8 @@ fn main() {
             let mut m = Moteur::nouveau(taille.0, taille.1);
             for n in instants {
                 let i = image(&mut m, &p, *n, taille);
-                let entete = format!("P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", taille.0, taille.1);
-                std::fs::write(format!("{dossier}/{rang}-{format:?}-{n:03}.pam"), [entete.as_bytes(), &i].concat()).unwrap();
+                let entete = format!("P6\n{} {}\n255\n", taille.0, taille.1);
+                std::fs::write(format!("{dossier}/{rang}-{format:?}-{n:03}.ppm"), [entete.as_bytes(), &i.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect::<Vec<_>>()].concat()).unwrap();
             }
         }
     }

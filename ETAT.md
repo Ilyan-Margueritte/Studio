@@ -22,7 +22,7 @@
 - Écran de 1366 x 768.
 
 ## Essayé sans l'interface (tests et ligne de commande)
-- Photo avec transparence dans un calque, 25 effets d'entrée et de sortie, 12 en continu, 14 formes, scènes déplacées et étirées.
+- Photo avec transparence dans un calque, 26 effets d'entrée et de sortie, 12 en continu, 14 formes, scènes déplacées et étirées.
 - Neuf formes prêtes, neuf autocollants animés dessinés par Studio, huit transitions, huit filtres de couleur à force réglable.
 - Fondus, musique coupée, éléments dupliqués, films renommés.
 - Photos, musique, vidéo verticale, export 9:16.
@@ -41,6 +41,7 @@
 - Plugins : boucle sans fin, mémoire, fichier abîmé ou remplacé. Le plugin est coupé, le film ne change pas.
 
 ## Écrit, mais pas encore essayé avec l'interface
+- Motion : caméra et distance des calques, ombre, halo, flou, dégradé, contour, coins ronds, vitesse d'un effet (dessin et boutons testés, pas tous les gestes).
 - Accueil : modèles (Intro, Réel vertical, Anniversaire), « Plugins à essayer », « Voir tous mes films ».
 - Sons en ligne préparés d'avance : jamais essayés avec le réseau dans Studio.
 - Glisser des fichiers depuis un dossier.
@@ -56,7 +57,7 @@
 - Fenêtre « Régler l'écoute », et les sous-titres lancés avec le bouton.
 
 ## Pas encore dans l'app
-- Vidéo dans un calque, détourage automatique d'une photo, flou.
+- Vidéo dans un calque, détourage automatique d'une photo.
 - Sélection en traçant un rectangle.
 - Effets et animations écrits par un plugin.
 

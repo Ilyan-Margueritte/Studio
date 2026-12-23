@@ -301,14 +301,15 @@ mod tests {
 
     #[test]
     fn un_trajet_se_reconnait_et_s_enleve() {
-        let mut c = Calque::nouveau(1, 1, 0, Forme::Camera, None);
+        let neuve = Calque::lire_court(serde_json::json!({"forme": "camera"})).unwrap();
+        let mut c = neuve.clone();
         for (t, ..) in TRAJETS {
             conduire(&mut c, Some((t, 1.5)));
             let (lu, force) = trajet(&c).unwrap();
             assert!(lu == t && (force - 1.5).abs() < 1e-6, "{t:?} {lu:?} {force}");
         }
         conduire(&mut c, None);
-        assert_eq!((trajet(&c), c), (None, Calque::nouveau(1, 1, 0, Forme::Camera, None)));
+        assert_eq!((trajet(&c), c), (None, neuve));
     }
 
     #[test]

@@ -540,7 +540,8 @@ impl Moteur {
         if rayon <= FLOU_MIN * cote && places.len() == 1 {
             self.corps(c, t, &p, p.place, opacite);
         } else {
-            let reduction = matiere::reduction(rayon);
+            // Ce qui file très vite n'a plus de détail : deux fois plus petit, quatre fois moins cher.
+            let reduction = matiere::reduction(rayon).max(if places.len() >= 12 { 2 } else { 1 });
             let image = self.a_part(reduction, places.len() > 1, |s, base| match places[..] {
                 [une] => s.corps(c, t, &p, base * une, 1.0),
                 // La moyenne de toutes ses places pendant que l'image est prise.
