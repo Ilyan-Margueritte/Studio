@@ -1,6 +1,7 @@
 //! L'état de l'interface et tout ce que les boutons font. Le film ne change que par des actions.
 
 use crate::dossier;
+use crate::fichiers::{Copie, Import, extensions, vignette};
 use crate::lecture::{Fixe, Lecture};
 use crate::mesures::{Charge, Compteurs};
 use crate::dossier::Gouts;
@@ -73,8 +74,21 @@ pub struct Glisse {
 pub struct Fichier {
     pub vignettes: Vec<Pixels>,
     pub volumes: Vec<f32>,
-    pub copie: bool,
+    pub copie: Copie,
+    /// Déplacé ou effacé.
+    pub absent: bool,
 }
+
+/// La lecture, mise en pause le temps d'un réglage. Elle repart quand plus rien ne bouge.
+struct Reprise {
+    quand: Option<f64>,
+    fin_revue: Option<Images>,
+    retour: Option<Images>,
+}
+
+/// Calme attendu, en secondes, avant de reprendre la lecture après un réglage.
+const CALME: f64 = 0.4;
+
 
 /// Un film montré sur l'accueil.
 pub struct Miniature {
@@ -107,7 +121,7 @@ pub struct Etat {
     pub scene: Option<Id>,
     /// La page Motion montre aussi le film sous la scène.
     pub derriere: bool,
-    fixe: Option<Fixe>,
+    pub fixe: Option<Fixe>,
     /// Où revenir quand l'animation revue est finie.
     retour: Option<Images>,
     pub film: Historique,
@@ -127,11 +141,15 @@ pub struct Etat {
     pub image: Pixels,
     pub position: Images,
     pub joue: bool,
-    lecture: Option<Lecture>,
+    pub lecture: Option<Lecture>,
     a_montrer: bool,
     pub compteurs: Arc<Compteurs>,
-    pub charge: Charge,
-    derniere_mesure: f64,
+    pub charge: Arc<Mutex<Charge>>,
+    /// Déplacements déjà mesurés à la fin d'un essai, et heure du prochain.
+    pas_d_essai: (Images, f64),
+    /// La carte son manque ou s'est perdue.
+    pub sans_son: bool,
+    reprise: Option<Reprise>,
 
     pub choix: Option<Id>,
     pub texte: TextEdit,
@@ -147,6 +165,7 @@ pub struct Etat {
     pub ecran: RefCell<String>,
     /// La fermeture a déjà été refusée une fois, faute d'avoir pu enregistrer.
     pub prevenu: bool,
+    pub export_prevenu: bool,
     pub tete: Live<[f32; 2]>,
     pub temps: LiveText,
     pub temps_court: LiveText,
@@ -155,11 +174,11 @@ pub struct Etat {
     copies: Arc<Mutex<HashMap<PathBuf, PathBuf>>>,
     pub travaux: Option<Travaux>,
     reveil: Waker,
-    pub imports: usize,
-    piste_du_son: Piste,
+    pub imports: Vec<Import>,
+    pub numero_import: u32,
     pub suivi: Arc<Suivi>,
     enregistrer_a: Option<f64>,
-    a_enregistrer: bool,
+    pub a_enregistrer: bool,
     pub essai: Option<(f64, PathBuf)>,
     /// Nouvelle version, installée quand on ferme Studio.
     pub maj: Option<maj::Prete>,
@@ -206,8 +225,10 @@ impl Etat {
             lecture: None,
             a_montrer: false,
             compteurs,
-            charge: Charge::default(),
-            derniere_mesure: 0.0,
+            charge: Arc::default(),
+            pas_d_essai: (0, 0.0),
+            sans_son: false,
+            reprise: None,
             choix: None,
             texte: TextEdit::default(),
             glisse: None,
@@ -217,6 +238,7 @@ impl Etat {
             largeur: Cell::new(1190.0),
             ecran: RefCell::default(),
             prevenu: false,
+            export_prevenu: false,
             tete: Live::new([0.0, 0.0]),
             temps: LiveText::new(temps(0, true)),
             temps_court: LiveText::new(temps(0, false)),
@@ -224,8 +246,8 @@ impl Etat {
             copies: Arc::default(),
             travaux: None,
             reveil: Arc::new(|| {}),
-            imports: 0,
-            piste_du_son: Piste::Musique,
+            imports: vec![],
+            numero_import: 0,
             suivi: Arc::default(),
             enregistrer_a: None,
             a_enregistrer: false,
@@ -239,7 +261,9 @@ impl Etat {
     /// La fenêtre est prête : lance le travail de fond et reprend le dernier film.
     pub fn demarrer(&mut self, reveil: Waker) {
         self.reveil = reveil.clone();
-        self.travaux = Some(Travaux::demarrer(reveil.clone()));
+        let travaux = Travaux::demarrer(reveil.clone());
+        crate::mesures::surveiller(self.compteurs.clone(), self.charge.clone(), travaux.occupes.clone());
+        self.travaux = Some(travaux);
         self.fixe = Some(Fixe::demarrer(self.image.clone(), self.compteurs.clone(), reveil));
         if self.essai.is_some() {
             self.preparer_fichiers();
@@ -258,6 +282,11 @@ impl Etat {
             self.gouts = Gouts::lire();
             self.theme = Theme::nouveau(self.gouts.sombre);
             self.aller_a_l_accueil();
+            let maj = dossier::maj_en_cours();
+            if let Ok(version) = std::fs::read_to_string(&maj) {
+                let _ = std::fs::remove_file(maj);
+                self.dire(format!("La version {version} n'a pas pu s'installer. Studio marche toujours, et réessaiera quand vous le fermerez."));
+            }
         }
     }
 
@@ -328,6 +357,7 @@ impl Etat {
         match std::fs::rename(&avant, dossier::chemin(&neuf)) {
             Ok(()) => {
                 let _ = std::fs::remove_file(avant.with_extension("verrou"));
+                self.imports.iter_mut().filter(|i| i.film == self.nom).for_each(|i| i.film.clone_from(&neuf));
                 (self.nom, self.fenetre, self.message) = (neuf, None, None);
             }
             Err(e) => {
@@ -466,19 +496,22 @@ impl Etat {
 
     pub fn agir(&mut self, a: Action) -> Option<Id> {
         let r = self.film.appliquer(a);
-        self.apres(r)
+        self.apres(r, false)
     }
 
     /// Réglage continu : curseur glissé, texte tapé.
     pub fn ajuster(&mut self, id: Id, quoi: &'static str, a: Action) {
         let r = self.film.ajuster(id, quoi, a);
-        self.apres(r);
+        self.apres(r, true);
     }
 
-    fn apres(&mut self, r: Result<Option<Id>, projet::Refus>) -> Option<Id> {
+    fn apres(&mut self, r: Result<Option<Id>, projet::Refus>, continu: bool) -> Option<Id> {
         match r {
             Ok(id) => {
                 self.message = None;
+                if continu {
+                    self.suspendre();
+                }
                 self.film_change();
                 id
             }
@@ -489,7 +522,25 @@ impl Etat {
         }
     }
 
-    fn film_change(&mut self) {
+    /// Un réglage continu, ou la tête qu'on déplace : rouvrir les vidéos à chaque pas couperait tout.
+    fn suspendre(&mut self) {
+        if self.joue {
+            let r = Reprise { quand: None, fin_revue: self.fin_revue, retour: self.retour };
+            self.jouer(false);
+            self.reprise = Some(r);
+        } else if let Some(r) = &mut self.reprise {
+            r.quand = None;
+        }
+    }
+
+    fn reprendre_la_lecture(&mut self, r: Reprise) {
+        self.jouer(true);
+        if self.joue && r.retour.is_some() {
+            (self.fin_revue, self.retour) = (r.fin_revue, r.retour);
+        }
+    }
+
+    pub fn film_change(&mut self) {
         self.a_enregistrer = true;
         self.enregistrer_a = None;
         if self.scene.is_some_and(|x| !self.existe(x)) {
@@ -525,12 +576,14 @@ impl Etat {
                 self.voir_tout();
             }
             self.choisir(self.choix);
+            self.preparer_fichiers();
         }
     }
 
     pub fn retablir(&mut self) {
         if self.film.retablir() {
             self.film_change();
+            self.preparer_fichiers();
             self.choisir(self.choix);
         }
     }
@@ -618,19 +671,14 @@ impl Etat {
     // ---- fichiers
 
     pub fn demander_fichiers(&mut self, piste: Piste, tx: &mut Tx) {
-        let ext = |v: &[&str]| v.iter().map(|e| (*e).to_owned()).collect::<Vec<_>>();
-        let photos = ext(&["png", "jpg", "jpeg", "webp", "bmp"]);
-        let sons = ext(&["mp3", "wav", "m4a", "aac", "ogg", "flac", "wma"]);
-        let images = ext(&["mp4", "mov", "mkv", "avi", "webm", "m4v", "wmv", "png", "jpg", "jpeg", "webp", "bmp", "gif"]);
         let filtres = match piste {
-            Piste::Video => vec![("Vidéos, images et sons".to_owned(), [images, sons].concat())],
-            Piste::Motion => vec![("Photos".to_owned(), photos)],
-            _ => vec![("Sons".to_owned(), sons)],
+            Piste::Video => vec![("Vidéos, images et sons".to_owned(), [Genre::Video, Genre::Image, Genre::Son].map(extensions).concat())],
+            Piste::Motion => vec![("Photos".to_owned(), extensions(Genre::Image))],
+            _ => vec![("Sons".to_owned(), extensions(Genre::Son))],
         };
-        self.piste_du_son = if piste == Piste::Sons { Piste::Sons } else { Piste::Musique };
         let o = FileDialogOptions { title: "Importer".into(), filters: filtres, ..Default::default() };
-        tx.open_files(o, |s: &mut Self, r, _| match r {
-            Ok(Some(f)) => s.importer(&f),
+        tx.open_files(o, move |s: &mut Self, r, _| match r {
+            Ok(Some(f)) => s.importer_sur(&f, piste),
             Ok(None) => {}
             Err(e) => {
                 dossier::noter(&format!("fenêtre d'import : {e}"));
@@ -640,79 +688,32 @@ impl Etat {
     }
 
     pub fn importer(&mut self, fichiers: &[PathBuf]) {
-        if self.accueil {
-            self.nouveau_film(self.format_neuf, Page::Montage);
-        }
-        let Some(t) = &self.travaux else { return };
-        for f in fichiers {
-            t.demander(Demande::Importer(f.clone()));
-            self.imports += 1;
-        }
-    }
-
-    fn preparer_fichiers(&mut self) {
-        let medias = self.projet().medias.clone();
-        for m in medias {
-            if !m.chemin.is_file() {
-                self.dire(format!("Fichier introuvable : {}. Remettez-le à sa place, ou supprimez son clip.", nom(&m.chemin)));
-            } else if !self.fichiers.contains_key(&m.chemin)
-                && let Some(t) = &self.travaux
-            {
-                self.fichiers.insert(m.chemin.clone(), Fichier::default());
-                t.demander(Demande::Preparer(m.chemin, m.genre, m.a_du_son));
-            }
-        }
+        self.importer_sur(fichiers, Piste::Video);
     }
 
     pub fn poser(&mut self, media: Id, piste: Piste) {
-        let debut = if piste == Piste::Sons { self.position } else { 0 };
+        let debut = if piste == Piste::Video { 0 } else { self.position };
         let id = self.agir(Action::Poser { media, debut, piste });
         self.choisir(id);
     }
 
     fn recevoir(&mut self, f: Fait) {
         match f {
-            Fait::Importe(_, Ok(mut a)) => {
-                self.imports = self.imports.saturating_sub(1);
-                let premier = self.projet().duree() == 0;
-                if let Action::Importer { bruitage, .. } = &mut a
-                    && self.piste_du_son == Piste::Sons
-                {
-                    *bruitage = Some(self.position);
-                }
-                // Sur la page Motion, une photo devient un calque.
-                let mut dans_un_calque = false;
-                if let Action::Importer { calque, genre: Genre::Image, .. } = &mut a
-                    && self.page == Page::Motion
-                {
-                    (*calque, dans_un_calque) = (Some(self.position), true);
-                }
-                let id = self.agir(a);
-                self.choisir(id);
-                if dans_un_calque {
-                    self.suivre_la_scene();
-                } else if self.page == Page::Motion && id.is_some() {
-                    self.dire("Ce fichier est dans le montage. Seules les photos vont dans Motion.");
-                }
-                self.preparer_fichiers();
-                if premier {
-                    self.voir_tout();
-                }
-            }
-            Fait::Importe(f, Err(e)) => {
-                self.imports = self.imports.saturating_sub(1);
-                dossier::noter(&format!("import refusé : {e}"));
-                self.dire(format!("{} n'a pas pu être importé. Essayez avec un autre fichier (MP4, PNG, MP3…).", nom(&f)));
-            }
+            Fait::Importe(n, f, r) => self.import_recu(n, f, r),
+            Fait::Range(film, f, r) => self.import_range(film, &f, r),
+            Fait::Retrouve(film, r) => self.fichiers_retrouves(&film, r),
+            Fait::Present(f, la) => self.fichier_present(f, la),
+            Fait::Vignette(f, rang, v) => self.vignette_recue(f, rang, v),
+            Fait::CopieAFaire(f) => self.fichiers.entry(f).or_default().copie = Copie::EnCours(0.0),
             Fait::Vignettes(f, v) => {
-                let (l, h) = (media::LARGEUR_VIGNETTE, media::HAUTEUR_VIGNETTE);
-                let v = v.into_iter().map(|i| Pixels::from_rgba(l, h, i)).collect();
-                self.fichiers.entry(f).or_default().vignettes = v;
+                self.fichiers.entry(f).or_default().vignettes = v.into_iter().map(vignette).collect();
             }
             Fait::Volumes(f, v) => self.fichiers.entry(f).or_default().volumes = v,
             Fait::Copie(f, copie) => {
-                self.fichiers.entry(f.clone()).or_default().copie = true;
-                self.copies.lock().expect("jamais empoisonné").insert(f, copie);
+                self.fichiers.entry(f.clone()).or_default().copie = if copie.is_some() { Copie::Prete } else { Copie::Ratee };
+                if let Some(c) = copie {
+                    self.copies.lock().expect("jamais empoisonné").insert(f, c);
+                }
             }
             Fait::Miniature(nom, duree, (l, h), rgba) => {
                 self.miniatures.insert(nom, Miniature { image: Pixels::from_rgba(l, h, rgba), duree });
@@ -747,7 +748,7 @@ impl Etat {
     }
 
     pub fn jouer(&mut self, oui: bool) {
-        (self.lecture, self.fin_revue, self.retour) = (None, None, None);
+        (self.lecture, self.fin_revue, self.retour, self.reprise) = (None, None, None, None);
         let (debut, fin) = self.limites();
         self.joue = oui && self.projet().duree() > debut && fin > debut;
         if self.joue {
@@ -796,12 +797,9 @@ impl Etat {
     /// Place la tête de lecture.
     pub fn aller(&mut self, image: Images) {
         let (debut, fin) = self.limites();
+        self.suspendre();
         self.position = image.clamp(debut, fin.saturating_sub(1).max(debut));
-        if self.joue {
-            self.jouer(true);
-        } else {
-            self.montrer();
-        }
+        self.montrer();
     }
 
     // ---- timeline
@@ -971,10 +969,14 @@ impl Etat {
     // ---- export
 
     pub fn choisir_sortie(&mut self, tx: &mut Tx) {
-        if let Some(m) = self.projet().medias.iter().find(|m| !m.chemin.is_file()) {
-            let n = nom(&m.chemin);
+        let manque = self.projet().medias_utiles().find(|m| !m.chemin.is_file()).map(|m| (nom(&m.chemin), m.genre == Genre::Son));
+        if let Some((n, son)) = manque {
             self.fenetre = None;
-            return self.dire(format!("Il manque le fichier {n}. Remettez-le à sa place, ou supprimez son clip."));
+            // Là où se trouve le bouton « Retrouver ».
+            self.ouvrir_page(Page::Montage);
+            self.onglet = if son { Onglet::Sons } else { Onglet::Medias };
+            self.preparer_fichiers();
+            return self.dire(format!("Il manque le fichier {n}. À gauche, cliquez sur « Retrouver », ou supprimez ses morceaux du film."));
         }
         let o = FileDialogOptions {
             title: "Enregistrer la vidéo".into(),
@@ -994,11 +996,12 @@ impl Etat {
 
     fn exporter(&mut self, sortie: PathBuf) {
         // Écrire par-dessus un fichier du film le détruirait.
-        if self.projet().medias.iter().any(|m| m.chemin == sortie) {
+        if film::sert_dans_le_film(self.projet(), &sortie) {
             return self.dire("Choisissez un autre nom : ce fichier sert dans votre film.");
         }
         self.jouer(false);
         self.suivi = Arc::default();
+        self.export_prevenu = false;
         self.fenetre = Some(Fenetre::EnCours);
         if let Some(t) = &self.travaux {
             let (l, h) = self.projet().format.taille_export();
@@ -1009,8 +1012,14 @@ impl Etat {
 
     pub fn installer_maj(&mut self) {
         let (Some(p), Some(programme)) = (self.maj.take(), dossier::programme()) else { return };
+        // Ce mot reste si l'installation échoue ou si le PC s'éteint : le prochain démarrage le dira.
+        let en_cours = dossier::maj_en_cours();
+        let _ = std::fs::write(&en_cours, &p.version);
         match maj::installer(&p, &programme) {
-            Ok(()) => dossier::noter(&format!("version {} installée", p.version)),
+            Ok(()) => {
+                let _ = std::fs::remove_file(en_cours);
+                dossier::noter(&format!("version {} installée", p.version));
+            }
             Err(e) => dossier::noter(&format!("mise à jour non installée : {e}")),
         }
     }
@@ -1020,8 +1029,12 @@ impl Etat {
     }
 
     pub fn diagnostic(&mut self, tx: &mut Tx) {
-        self.charge.relever();
-        let r = dossier::diagnostic(&format!("{}\nFenêtre : {}\n{:#}", self.charge.pc(), self.ecran.borrow(), self.compteurs.rapport(&self.charge, None)));
+        let performances = {
+            let mut charge = self.charge.lock().expect("jamais empoisonné");
+            charge.relever(false);
+            format!("{}\nFenêtre : {}\n{:#}", charge.pc(), self.ecran.borrow(), self.compteurs.rapport(&charge, None))
+        };
+        let r = dossier::diagnostic(&performances);
         match r.map(|f| tx.reveal_path(&f)) {
             Ok(Ok(())) => self.dire("Le fichier « diagnostic-studio » est prêt. Rien n'a été envoyé : joignez-le à un message."),
             _ => self.dire(format!("Le diagnostic est dans le dossier {}", dossier::donnees().display())),
@@ -1041,6 +1054,19 @@ impl Etat {
         }
         change |= crate::maintenir::battre(self, t, tx);
         change |= crate::motion::apercu::battre(self, t, tx);
+        if self.compteurs.son_en_panne() != self.sans_son {
+            self.sans_son = !self.sans_son;
+            change = true;
+        }
+        if let Some(r) = &mut self.reprise {
+            let quand = *r.quand.get_or_insert(t + CALME);
+            if t < quand {
+                tx.wake_after(Duration::from_secs_f64(quand - t));
+            } else if let Some(r) = self.reprise.take() {
+                self.reprendre_la_lecture(r);
+                change = true;
+            }
+        }
         if self.joue
             && let Some((p, finie)) = self.lecture.as_ref().map(|l| (l.position(), l.finie()))
         {
@@ -1095,17 +1121,29 @@ impl Etat {
         if self.essai.is_none() {
             return;
         }
-        if t - self.derniere_mesure >= 1.0 {
-            self.derniere_mesure = t;
-            self.charge.relever();
+        tx.wake_after(Duration::from_millis(250));
+        if self.essai.as_ref().is_none_or(|(duree, _)| t < *duree) {
+            return;
         }
-        tx.wake_after(Duration::from_secs(1));
-        if let Some((_, rapport)) = self.essai.take_if(|(duree, _)| t >= *duree) {
-            let r = self.compteurs.rapport(&self.charge, self.message.as_deref());
+        // La lecture est mesurée. Reste à se déplacer à l'arrêt : pas à pas, en arrière, puis de saut en saut.
+        self.jouer(false);
+        let (n, quand) = self.pas_d_essai;
+        if n < 24 {
+            if t >= quand {
+                self.pas_d_essai = (n + 1, t + 0.25);
+                self.aller(match n {
+                    0..8 => 60 + n,
+                    8..16 => 60 - (n - 8),
+                    _ => n * 7919 % self.projet().duree().max(1),
+                });
+            }
+            return;
+        }
+        if let Some((_, rapport)) = self.essai.take() {
+            let r = self.compteurs.rapport(&self.charge.lock().expect("jamais empoisonné"), self.message.as_deref());
             if let Err(e) = std::fs::write(rapport, format!("{r:#}")) {
                 eprintln!("rapport non écrit : {e}");
             }
-            self.lecture = None;
             tx.quit();
         }
     }
@@ -1195,6 +1233,33 @@ pub mod tests {
         let g = Gouts { gauche: 333.0, droite: 300.0, bas: 1.5, sombre: false };
         g.garder();
         assert_eq!(Gouts::lire(), g);
+
+        // Un réglage pendant la lecture la met en pause, puis elle repart.
+        s.ouvrir("Vacances d'été");
+        let id = s.agir(Action::AjouterTitre { debut: 0, texte: "a".into(), style: StyleTitre::Simple }).unwrap();
+        s.jouer(true);
+        s.ajuster(id, "début", Action::Deplacer { id, debut: 5 });
+        assert!(!s.joue && s.reprise.is_some());
+        let r = s.reprise.take().unwrap();
+        s.reprendre_la_lecture(r);
+        assert!(s.joue && s.reprise.is_none());
+        s.jouer(false);
+
+        // Un import lent arrive dans le film et sur la piste d'où il est parti.
+        s.importer_sur(&["vagues.wav".into()], Piste::Sons);
+        let n = s.numero_import;
+        s.aller_a_l_accueil();
+        let son = Action::Importer { chemin: "vagues.wav".into(), genre: Genre::Son, duree: 60, a_du_son: true, bruitage: None, proportion: 0.0, calque: None };
+        s.import_recu(n, "vagues.wav".into(), Ok(son));
+        loop {
+            match s.travaux.as_ref().unwrap().fait() {
+                Some(Fait::Range(film, _, r)) => break assert_eq!((film.as_str(), r), ("Vacances d'été", Ok(()))),
+                _ => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        let p = dossier::ouvrir("Vacances d'été").unwrap();
+        assert_eq!((p.musiques.len(), p.musiques[0].piste), (1, Piste::Sons));
+
         assert!(Verrou::prendre(&dossier::chemin("Vacances d'été")).unwrap().is_some(), "rendu");
         drop(s);
         // Sous Windows, le dossier peut être lu à cet instant : il est temporaire de toute façon.

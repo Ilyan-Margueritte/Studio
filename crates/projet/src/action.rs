@@ -38,6 +38,18 @@ pub enum Action {
     /// Pose une nouvelle fois un fichier déjà importé : à la fin du film pour une vidéo ou une
     /// image, à `debut` pour un son.
     Poser { media: Id, debut: Images, piste: Piste },
+    /// Remplace un fichier déplacé par `chemin`. Tout ce qui s'en sert suit.
+    RetrouverMedia {
+        id: Id,
+        chemin: PathBuf,
+        genre: Genre,
+        duree: Images,
+        a_du_son: bool,
+        #[serde(default)]
+        proportion: f64,
+    },
+    /// Oublie un fichier qui ne sert nulle part dans le film.
+    RetirerMedia { id: Id },
     /// Coupe en deux le clip visible à cette image du film, ou le son `id`.
     Couper {
         image: Images,
@@ -177,7 +189,9 @@ impl Projet {
                     return Err(Refus("Seule une photo va dans un calque. Ajoutez les vidéos dans le montage."));
                 }
                 let media = self.id();
-                self.medias.push(Media { id: media, chemin, genre, duree, a_du_son, proportion });
+                let son = if bruitage.is_some() { Piste::Sons } else { Piste::Musique };
+                let piste = (genre == Genre::Son).then_some(son);
+                self.medias.push(Media { id: media, chemin, genre, duree, a_du_son, proportion, piste });
                 if let Some(debut) = calque {
                     return self.appliquer(Action::AjouterCalque { debut, forme: Forme::Image, scene: None, media: Some(media) });
                 }
@@ -189,6 +203,30 @@ impl Projet {
                 return self.poser(media, bruitage.unwrap_or(0), piste).map(Some);
             }
             Action::Poser { media, debut, piste } => return self.poser(media, debut, piste).map(Some),
+            Action::RetrouverMedia { id, chemin, genre, duree, a_du_son, proportion } => {
+                let rang = self.medias.iter().position(|m| m.id == id).ok_or(INTROUVABLE)?;
+                if genre != self.medias[rang].genre {
+                    return Err(Refus("Ce n'est pas le même genre de fichier. Choisissez le fichier d'origine."));
+                }
+                if duree > TEMPS_MAX || !proportion.is_finite() || proportion < 0.0 {
+                    return Err(Refus("Ce fichier ne convient pas. Choisissez le fichier d'origine."));
+                }
+                let bouts = (self.clips.iter().map(|c| (c.media, c.depuis, c.duree))).chain(self.musiques.iter().map(|m| (m.media, m.depuis, m.duree)));
+                if genre != Genre::Image && bouts.into_iter().any(|(m, depuis, long)| m == id && depuis + long > duree) {
+                    return Err(Refus("Ce fichier est plus court que le morceau utilisé dans le film. Choisissez le fichier d'origine."));
+                }
+                let m = &mut self.medias[rang];
+                (m.chemin, m.duree, m.a_du_son, m.proportion) = (chemin, duree, a_du_son, proportion);
+            }
+            Action::RetirerMedia { id } => {
+                if self.media(id).is_none() {
+                    return Err(INTROUVABLE);
+                }
+                if self.medias_utiles().any(|m| m.id == id) {
+                    return Err(Refus("Ce fichier sert dans le film. Supprimez d'abord ses morceaux."));
+                }
+                self.medias.retain(|m| m.id != id);
+            }
             Action::ReglerClip { id, zoom, lumiere } => {
                 if !ZOOMS.contains(&zoom) || !LUMIERES.contains(&lumiere) {
                     return Err(Refus("Ce réglage est hors limites."));
@@ -502,7 +540,9 @@ mod tests {
         assert_eq!(morceaux(&p), [(0, 100, 200), (200, 0, 100)]);
         p.appliquer(Action::Supprimer { id: droite }).unwrap();
         assert_eq!(morceaux(&p), [(0, 0, 100)], "le trou se referme");
-        assert_eq!(p.duree(), 100);
+        assert_eq!((p.duree(), p.medias_utiles().count()), (100, 1));
+        p.appliquer(Action::Supprimer { id: p.clips[0].id }).unwrap();
+        assert_eq!((p.medias.len(), p.medias_utiles().count()), (1, 0), "un fichier inutilisé ne bloque pas l'export");
     }
 
     #[test]
@@ -629,5 +669,41 @@ mod tests {
         assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
         p.appliquer(Action::CouperPiste { piste: Piste::Sons, coupee: false }).unwrap();
         assert!(p.coupees.is_empty());
+    }
+
+    #[test]
+    fn retrouver_puis_retirer_un_fichier() {
+        let mut p = Projet::nouveau(Format::Paysage);
+        let clip = p.appliquer(video(300)).unwrap().unwrap();
+        p.appliquer(Action::Rogner { id: clip, depuis: 100, duree: 100 }).unwrap();
+        let id = p.medias[0].id;
+        let ici = |genre, duree| Action::RetrouverMedia { id, chemin: "ailleurs/v.mp4".into(), genre, duree, a_du_son: true, proportion: 0.0 };
+        let avant = p.clone();
+        for a in [ici(Genre::Son, 300), ici(Genre::Video, 199), ici(Genre::Video, u32::MAX), Action::RetirerMedia { id }, Action::RetirerMedia { id: 99 }] {
+            assert!(p.appliquer(a.clone()).is_err(), "{a:?}");
+            assert_eq!(p, avant, "{a:?}");
+        }
+        p.appliquer(ici(Genre::Video, 200)).unwrap();
+        assert_eq!((p.medias[0].chemin.to_str(), p.medias[0].duree), (Some("ailleurs/v.mp4"), 200));
+        assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
+        p.appliquer(Action::Supprimer { id: clip }).unwrap();
+        p.appliquer(Action::RetirerMedia { id }).unwrap();
+        assert!(p.medias.is_empty());
+    }
+
+    #[test]
+    fn un_son_garde_sa_piste_meme_dans_un_ancien_film() {
+        let mut p = Projet::nouveau(Format::Paysage);
+        let son = |bruitage| Action::Importer { chemin: "s.mp3".into(), genre: Genre::Son, duree: 60, a_du_son: true, bruitage, proportion: 0.0, calque: None };
+        p.appliquer(son(None)).unwrap();
+        p.appliquer(son(Some(10))).unwrap();
+        let ids: Vec<_> = p.medias.iter().map(|m| m.id).collect();
+        let pistes = |p: &Projet| ids.iter().map(|i| p.piste_du_son(*i)).collect::<Vec<_>>();
+        assert_eq!(pistes(&p), [Piste::Musique, Piste::Sons]);
+        // Un ancien film ne dit pas la piste du fichier : celle où il est posé la donne.
+        let mut v: serde_json::Value = serde_json::from_str(&p.ecrire()).unwrap();
+        v["medias"].as_array_mut().unwrap().iter_mut().for_each(|m| _ = m.as_object_mut().unwrap().remove("piste"));
+        let ancien = Projet::lire(&v.to_string()).unwrap();
+        assert_eq!((&ancien.musiques, pistes(&ancien)), (&p.musiques, pistes(&p)));
     }
 }

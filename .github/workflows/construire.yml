@@ -74,10 +74,12 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter jeter-scene fiche-animation fiche-continu fiche-losange fiche-scene nommer; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime jeter-scene fiche-animation fiche-continu fiche-losange fiche-scene nommer; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
+          target/debug/studio --snap captures/introuvable-petit.png --scene introuvable --size 900x540 --at 1
+          target/debug/studio --snap captures/sans-son-petit.png --scene sans-son --size 900x540 --at 1
           target/debug/studio --snap captures/parole-petit.png --scene parole-en-ligne --size 900x540 --at 1
           target/debug/studio --snap captures/motion-petit.png --scene motion --size 900x540 --at 1
           target/debug/studio --snap captures/fiche-petit.png --scene fiche-animation --size 900x540 --at 1
@@ -230,6 +232,9 @@ jobs:
             & $ff -v error -f lavfi -i "$src=s=960x540:r=30:d=12,noise=alls=12:allf=t" -f lavfi -i "sine=f=$(300 * $i):beep_factor=4:d=12" -c:v libopenh264 -b:v 2500k -pix_fmt yuv420p -c:a aac "exemple-$i.mp4"
             if ($LASTEXITCODE) { throw "exemple-$i" }
           }
+          # Comme un téléphone : 1080p, gros débit.
+          & $ff -v error -f lavfi -i "testsrc2=s=1920x1080:r=30:d=40,noise=alls=12:allf=t" -f lavfi -i "sine=f=440:beep_factor=4:d=40" -c:v libopenh264 -b:v 17M -pix_fmt yuv420p -c:a aac exemple-telephone.mp4
+          if ($LASTEXITCODE) { throw 'exemple-telephone' }
       - name: Exporter un film et le vérifier
         shell: pwsh
         run: |
@@ -305,20 +310,26 @@ jobs:
           Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion | Tee-Object mesures/pc.txt
           Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors | Tee-Object -Append mesures/pc.txt
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Mesurer($nom, $env2) {
+          function Mesurer($nom, $env2, $clips) {
             foreach ($k in $env2.Keys) { Set-Item "env:$k" $env2[$k] }
-            $p = Start-Process paquet/Studio/studio.exe -PassThru -RedirectStandardError "mesures/$nom.log" -ArgumentList '--essai','20','--rapport',"mesures/$nom.json",'exemple-1.mp4','exemple-2.mp4'
+            $p = Start-Process paquet/Studio/studio.exe -PassThru -RedirectStandardError "mesures/$nom.log" -ArgumentList '--essai','20','--rapport',"mesures/$nom.json",$clips
             $p.ProcessorAffinity = 3
             Start-Sleep 10
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
             [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
             $i.Save("$PWD/mesures/$nom.png")
-            if (-not $p.WaitForExit(30000)) { Stop-Process $p; "::warning::$nom n'a pas quitté" }
+            if (-not $p.WaitForExit(60000)) { Stop-Process $p; "::warning::$nom n'a pas quitté" }
             foreach ($k in $env2.Keys) { Remove-Item "env:$k" }
             "== $nom"; Get-Content "mesures/$nom.json", "mesures/$nom.log" -ErrorAction Continue
           }
-          Mesurer 'lecture' @{}
+          Mesurer 'lecture' @{} 'exemple-1.mp4 exemple-2.mp4'
+          # Juste après l'import, la copie légère se fait pendant la lecture. La fois d'après, elle sert.
+          Mesurer 'telephone-importe' @{} 'exemple-telephone.mp4'
+          Get-ChildItem "$env:LOCALAPPDATA/Studio/copies" -ErrorAction Continue | Format-Table Name, Length
+          Mesurer 'telephone-copie' @{} 'exemple-telephone.mp4'
+          & paquet/Studio/studio-cli.exe copie exemple-telephone.mp4 copie-telephone.mp4
+          if (Get-Process ffmpeg -ErrorAction SilentlyContinue) { throw 'ffmpeg laissé derrière' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

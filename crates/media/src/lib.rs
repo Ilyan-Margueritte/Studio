@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, sync_channel};
 mod ecriture;
 mod infos;
 pub use ecriture::{Encodeur, copie_legere, ecrire_png};
-pub use infos::{HAUTEUR_VIGNETTE, Infos, LARGEUR_VIGNETTE, VIGNETTE_TOUTES_LES, sonder, vignettes, volumes};
+pub use infos::{HAUTEUR_VIGNETTE, Infos, LARGEUR_VIGNETTE, OCTETS_VIGNETTE, VIGNETTE_TOUTES_LES, sonder, vignettes, volumes};
 
 pub const IMAGES_PAR_SECONDE: u32 = 30;
 pub const FREQUENCE_SON: u32 = 48_000;
@@ -158,6 +158,11 @@ impl Flux {
     /// Prochain morceau, ou `None` à la fin du fichier.
     pub fn suivant(&self) -> Option<Vec<u8>> {
         self.morceaux.as_ref()?.recv().ok()
+    }
+
+    /// Une fois la fin atteinte : `ffmpeg` a-t-il tout lu sans panne ?
+    pub fn reussi(&mut self) -> bool {
+        self.enfant.wait().is_ok_and(|s| s.success())
     }
 }
 
