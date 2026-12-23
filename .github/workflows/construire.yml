@@ -106,7 +106,7 @@ jobs:
           target/debug/studio --tree captures/arbre-motion.json --scene motion --size 1366x768
           target/debug/studio --tree captures/arbre-accueil.json --scene accueil-vide --size 1366x768
           # Même taille que la fenêtre de l'essai sous Windows : les places des boutons s'y lisent.
-          for s in motion fiche-animation fiche-losange jeter jeter-scene scenes; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
+          for s in motion fiche-animation fiche-losange jeter jeter-scene scenes aide plugins plugins-accepter plugins-installes plugins-onglet; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
