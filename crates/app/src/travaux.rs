@@ -46,6 +46,8 @@ pub enum Fait {
     Miniature(String, Images, (u32, u32), Vec<u8>),
     Exporte(PathBuf, Result<bool, String>),
     MiseAJour(maj::Prete),
+    /// Une version à télécharger soi-même.
+    VersionDisponible(String),
     Demande(partage::Demande),
     /// Film écouté, et ce qui est dit dans chacun de ses fichiers.
     Paroles(String, Result<Vec<(Id, Vec<Phrase>)>, String>),
@@ -251,11 +253,18 @@ impl Travaux {
         let Some(programme) = dossier::programme() else { return };
         let (envoi, reveil) = (self.envoi.clone(), self.reveil.clone());
         std::thread::spawn(move || {
-            maj::nettoyer(&programme);
             let adresse = std::env::var("STUDIO_MAJ").unwrap_or_else(|_| MAJ.into());
-            match maj::chercher(&adresse, env!("CARGO_PKG_VERSION"), &dossier::donnees().join("maj"), &programme) {
-                Ok(Some(p)) => {
-                    let _ = envoi.send(Fait::MiseAJour(p));
+            let (actuelle, travail) = (env!("CARGO_PKG_VERSION"), dossier::donnees().join("maj"));
+            // Sous Linux, le programme est dans un dossier système : on annonce, on ne remplace rien.
+            let trouve = if cfg!(windows) {
+                maj::nettoyer(&programme);
+                maj::chercher(&adresse, actuelle, &travail, &programme).map(|p| p.map(Fait::MiseAJour))
+            } else {
+                maj::annoncee(&adresse, actuelle, &travail).map(|v| v.map(Fait::VersionDisponible))
+            };
+            match trouve {
+                Ok(Some(f)) => {
+                    let _ = envoi.send(f);
                     reveil();
                 }
                 Ok(None) => {}

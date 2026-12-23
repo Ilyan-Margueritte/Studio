@@ -1,5 +1,15 @@
 STUDIO SOUS LINUX
 
+AVEC studio.deb (Ubuntu) : le plus simple.
+Double-cliquez sur studio.deb (sinon : clic droit, « Ouvrir avec », « Centre
+d'applications »), ou tapez :  sudo apt install ./studio.deb
+Il faut Ubuntu 24.04 ou plus récent.
+Studio est ensuite dans vos applications, avec son icône. Pour l'enlever :
+sudo apt remove studio-montage. Vos films sont gardés.
+Si vous aviez lancé « ./ajouter-au-menu.sh » avant, tapez d'abord
+« ./ajouter-au-menu.sh enlever » dans l'ancien dossier.
+
+SANS INSTALLATION, avec Studio-Linux.tar.gz
 1. Décompressez Studio-Linux.tar.gz (clic droit, « Extraire ici »).
 2. Clic droit dans le dossier Studio, « Ouvrir dans un terminal », puis tapez :  ./studio
 
@@ -8,6 +18,6 @@ STUDIO SOUS LINUX
    personnes de ce PC ; « ./ajouter-au-menu.sh enlever » fait l'inverse).
 
 Le reste du mode d'emploi est dans NOTICE.txt.
-Seule différence : sous Linux, Studio ne se met pas à jour tout seul. Il faut
-télécharger la nouvelle version. Vos films sont gardés, ils sont rangés dans
+Seule différence : sous Linux, Studio ne se met pas à jour tout seul. Il vous
+dit qu'une nouvelle version existe, et vous la téléchargez. Vos films sont gardés, ils sont rangés dans
 ~/.local/share/Studio.

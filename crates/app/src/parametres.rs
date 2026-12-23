@@ -39,6 +39,8 @@ impl Etat {
     }
 }
 
+const TELECHARGER: &str = "https://ilyan-margueritte.github.io/Studio/telecharger.html";
+
 /// « 850 Mo », « 1,2 Go ».
 fn taille(octets: u64) -> String {
     let mo = octets as f64 / 1e6;
@@ -60,7 +62,10 @@ pub fn fenetre(s: &Etat) -> El {
     let version = match &s.maj {
         Some(p) => format!("Studio {}. La version {} s'installera à la fermeture.", env!("CARGO_PKG_VERSION"), p.version),
         None if cfg!(windows) => format!("Studio {}. Il se met à jour tout seul.", env!("CARGO_PKG_VERSION")),
-        None => format!("Studio {}. Sous Linux, les nouvelles versions se téléchargent à la main.", env!("CARGO_PKG_VERSION")),
+        None => match &s.version_disponible {
+            Some(v) => format!("Studio {}. La version {v} existe.", env!("CARGO_PKG_VERSION")),
+            None => format!("Studio {}. Il vous dira quand une nouvelle version existe.", env!("CARGO_PKG_VERSION")),
+        },
     };
     col().gap(10.0)
         .children(crate::confort::erreur(s))
@@ -91,6 +96,8 @@ pub fn fenetre(s: &Etat) -> El {
         .child(ligne("Plugins", row().child(bouton("param/plugins", None, "Voir les plugins").aide("Ajouter des scènes, des couleurs et des outils à Studio").el(th, |s: &mut Etat| s.voir_les_plugins()))))
         .child(ligne("Copies légères", row().h(32.0).child(mot(place, 15.0, 500.0, th.attenue).wrap())))
         .child(mot(version, 14.0, 500.0, th.attenue).wrap())
+        .children(s.version_disponible.is_some().then(|| row().child(bouton("param/telecharger", None, "Télécharger la nouvelle version")
+            .aide("Ouvrir la page de téléchargement de Studio").el(th, |_: &mut Etat, tx: &mut Tx| _ = tx.open_url(TELECHARGER)))))
 }
 
 impl Etat {

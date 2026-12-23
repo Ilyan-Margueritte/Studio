@@ -1,11 +1,13 @@
 ﻿STUDIO, EN UNE PAGE
 
 POUR DEMARRER
-1. Clic droit sur le fichier zip, puis « Extraire tout ».
-2. Ouvrez le dossier Studio, puis double-cliquez sur « studio ».
-3. Windows affiche peut-être « Windows a protégé votre ordinateur » : le programme
+1. Double-cliquez sur « Studio-Installer.exe » et suivez les étapes. Studio est ensuite
+   dans le menu Démarrer. Aucun mot de passe d'administrateur n'est demandé.
+   (Avec le fichier zip : « Extraire tout », puis ouvrez « studio » dans le dossier.)
+2. Windows affiche peut-être « Windows a protégé votre ordinateur » : le programme
    n'est pas encore connu de Microsoft. Cliquez sur « Informations complémentaires »,
-   puis « Exécuter quand même ». Faites-le seulement si le zip vient de nous.
+   puis « Exécuter quand même ». Faites-le seulement si le fichier vient de nous.
+3. Pour l'enlever : Paramètres de Windows, « Applications ». Vos films sont gardés.
 
 FAIRE UNE VIDEO
 Au démarrage, choisissez « Montage », ou un de vos films.

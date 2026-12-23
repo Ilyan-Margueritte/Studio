@@ -8,6 +8,10 @@ on:
         description: Publier une version, une fois tous les essais réussis
         type: boolean
         default: false
+      essai:
+        description: Avec « publier », en faire une version d'essai (préversion, sans mise à jour automatique)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -76,7 +80,7 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene scenes scenes-clair scenes-seules scenes-pretes scenes-pretes-clair scene-a-poser fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-depart ia-limite ia-modeles ia-film ia-construit ia-calque ia-anciennes ia-plugin ia-installation montage-zoom motion-zoom insertion apporter apporter-son enchaine vitesse cadrage long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres versions renommer annonce annonce-accueil; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene scenes scenes-clair scenes-seules scenes-pretes scenes-pretes-clair scene-a-poser fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-depart ia-limite ia-modeles ia-film ia-construit ia-calque ia-anciennes ia-plugin ia-installation montage-zoom motion-zoom insertion apporter apporter-son enchaine vitesse cadrage long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres parametres-maj versions renommer annonce annonce-accueil; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           for s in effets-1 effets-2 effets-texte effets-titres continus formes pretes-large pretes-haut pretes-haut-2; do
@@ -102,7 +106,7 @@ jobs:
           target/debug/studio --snap captures/fiche-petit.png --scene fiche-animation --size 900x540 --at 1
           for s in ia-sans-assistant ia-vide ia-proposition ia-assistants ia-depart ia-film ia-construit ia-modeles; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
           target/debug/studio --snap captures/accueil-petit.png --scene accueil --size 900x540 --at 1
-          for s in parametres versions aide; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
+          for s in parametres parametres-maj versions aide; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
           # Une bulle d'aide, puis ce qui bouge : le choix qui glisse et une fenêtre qui arrive.
           echo '[{"t":0.1,"type":"move","key":"debut"}]' > bulle.json
           echo '[{"t":0.03,"type":"click","key":"Motion"}]' > onglet.json
@@ -189,6 +193,32 @@ jobs:
           if ldd $P/studio $P/outils/* 2>/dev/null | grep 'not found'; then exit 1; fi
           if ldd $P/outils/whisper/whisper-cli | grep 'not found'; then exit 1; fi
           tar czf Studio-Linux.tar.gz -C paquet Studio
+          sh emballage/deb.sh paquet/Studio "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" studio.deb
+          dpkg-deb --info studio.deb
+          dpkg-deb --contents studio.deb | grep -E 'usr/|/studio(-cli)?$'
+      - name: Installer studio.deb sur un Ubuntu neuf, s'en servir, l'enlever
+        run: |
+          mkdir neuf && cp studio.deb emballage/essai-deb.sh neuf
+          F="paquet/Studio/outils/ffmpeg -v error"
+          $F -f lavfi -i testsrc2=s=960x540:r=30:d=8 -f lavfi -i sine=f=300:d=8 -c:v libopenh264 -b:v 2500k -pix_fmt yuv420p -c:a aac neuf/exemple.mp4
+          docker run --rm -v "$PWD/neuf:/neuf" -w /neuf ubuntu:24.04 bash /neuf/essai-deb.sh
+          dpkg-deb -x studio.deb deb
+          sudo apt-get install -y -qq desktop-file-utils
+          desktop-file-validate deb/usr/share/applications/fr.studio.montage.desktop
+      - name: L'application se nomme fr.studio.montage sous Wayland
+        run: |
+          sudo apt-get install -y -qq weston
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          weston --backend=headless --socket=essai > weston.log 2>&1 &
+          sleep 3
+          env -u DISPLAY WAYLAND_DISPLAY=essai WAYLAND_DEBUG=1 timeout 40 paquet/Studio/studio --essai 4 --rapport wayland.json neuf/exemple.mp4 2> wayland.log || true
+          kill %1
+          grep -m3 -E 'set_app_id' wayland.log || { tail -40 wayland.log weston.log; exit 1; }
+          grep -q 'set_app_id("fr.studio.montage")' wayland.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-deb
+          path: studio.deb
       - name: Ouvrir le paquet dans une vraie fenêtre
         run: |
           mkdir propre && tar xzf Studio-Linux.tar.gz -C propre
@@ -337,6 +367,19 @@ jobs:
           $dit
           if (-not ($dit -match 'country')) { throw 'rien entendu' }
           python essai-agent.py paquet/Studio voix.mp4; if ($LASTEXITCODE) { throw 'agent' }
+      - name: Fabriquer Studio-Installer.exe
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"')[0].Matches.Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$v" emballage\studio.iss
+          if ($LASTEXITCODE) { throw 'installateur' }
+      - name: Installer, lancer, désinstaller sans toucher aux films
+        shell: pwsh
+        run: ./emballage/essai-installateur.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Installer
+          path: sortie/Studio-Installer.exe
       - uses: actions/upload-artifact@v4
         with:
           name: Studio-Windows
@@ -433,8 +476,9 @@ jobs:
           path: essai/**/*.png
 
   # Seulement à la demande. Il faut le secret MAJ_CLE : la clé qui signe les mises à jour.
+  # « essai » publie une préversion GitHub : « latest » l'ignore, l'application normale ne la voit pas.
   publier:
-    if: inputs.publier && github.ref == 'refs/heads/main'
+    if: inputs.publier && (github.ref == 'refs/heads/main' || (inputs.essai && github.ref == 'refs/heads/travail'))
     needs: [moteurs, linux, linux-paquet, windows, windows-tests, windows-mesures, windows-interface]
     runs-on: ubuntu-24.04
     permissions:
@@ -442,22 +486,42 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       MAJ_CLE: ${{ secrets.MAJ_CLE }}
+      ESSAI: ${{ inputs.essai }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: Studio-Windows
           path: paquet
+      - uses: actions/download-artifact@v4
+        with:
+          name: Studio-Installer
+          path: fichiers
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-deb
+          path: fichiers
+      - uses: actions/download-artifact@v4
+        with:
+          name: Studio-Linux
+          path: fichiers
       - run: |
           set -eu
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          (cd paquet && zip -qr ../Studio-Windows.zip Studio)
-          empreinte=$(sha256sum Studio-Windows.zip | cut -d' ' -f1)
+          (cd paquet && zip -qr ../fichiers/Studio-Windows.zip Studio)
+          notes="Windows : Studio-Installer.exe. Ubuntu : studio.deb. Sans installation : Studio-Windows.zip ou Studio-Linux.tar.gz."
+          if [ "$ESSAI" = true ]; then
+            # Sans maj.json : rien ne peut mettre une installation à jour vers un essai.
+            gh release create "v$version-essai.$GITHUB_RUN_NUMBER" fichiers/* --prerelease --latest=false --title "Studio $version, essai $GITHUB_RUN_NUMBER" \
+              --notes "Version d'essai, elle peut avoir des défauts. $notes Elle ne se remplacera pas toute seule par la version $version définitive : installez-la à la main." --target "$GITHUB_SHA"
+            exit
+          fi
+          empreinte=$(sha256sum fichiers/Studio-Windows.zip | cut -d' ' -f1)
           umask 077
           printf '%s\n' "$MAJ_CLE" > cle.pem
           printf 'studio-maj\n%s\n%s\n' "$version" "$empreinte" > message
           signature=$(openssl pkeyutl -sign -rawin -inkey cle.pem -in message | base64 -w0)
           rm cle.pem
           jq -n --arg version "$version" --arg empreinte "$empreinte" --arg signature "$signature" \
-            '{$version, $empreinte, $signature, fichier: "Studio-Windows.zip"}' > maj.json
-          gh release create "v$version" Studio-Windows.zip maj.json --title "Studio $version" --notes "Téléchargez Studio-Windows.zip, puis lisez NOTICE.txt." --target "$GITHUB_SHA"
+            '{$version, $empreinte, $signature, fichier: "Studio-Windows.zip"}' > fichiers/maj.json
+          gh release create "v$version" fichiers/* --title "Studio $version" --notes "$notes" --target "$GITHUB_SHA"

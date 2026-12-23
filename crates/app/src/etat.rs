@@ -217,6 +217,8 @@ pub struct Etat {
     pub essai: Option<(f64, PathBuf)>,
     /// Nouvelle version, installée quand on ferme Studio.
     pub maj: Option<maj::Prete>,
+    /// Sous Linux : version à télécharger soi-même.
+    pub version_disponible: Option<String>,
     /// Export en 720p.
     pub leger: bool,
     /// Image du film où la lecture doit s'arrêter.
@@ -302,6 +304,7 @@ impl Etat {
             a_enregistrer: false,
             essai: None,
             maj: None,
+            version_disponible: None,
             leger: false,
             fin_revue: None,
         }
@@ -321,9 +324,7 @@ impl Etat {
             return;
         }
         // Les mises à jour ne remplacent que la version Windows du zip.
-        if cfg!(windows)
-            && let Some(t) = &self.travaux
-        {
+        if let Some(t) = &self.travaux {
             t.chercher_maj();
         }
         // Une scène de démonstration est déjà en place : la garder pour la capture.
@@ -820,6 +821,10 @@ impl Etat {
             Fait::MiseAJour(p) => {
                 self.annoncer(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
                 self.maj = Some(p);
+            }
+            Fait::VersionDisponible(v) => {
+                self.annoncer(format!("La version {v} de Studio existe. Pour la télécharger, ouvrez les paramètres."));
+                self.version_disponible = Some(v);
             }
             Fait::Exporte(f, r) => {
                 self.fenetre = match r {
