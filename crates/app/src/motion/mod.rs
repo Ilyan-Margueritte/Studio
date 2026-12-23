@@ -13,7 +13,7 @@ use crate::etat::{Etat, Fenetre, Page};
 use crate::theme::{Theme, aimanter, mot};
 use projet::{Action, Calque, Effet, Format, Forme, Id, Images, Moment, Passage, Propriete};
 use rendu::Moteur;
-use rune::{Color, Cursor, Cx, Drag, El, Phase, Shape, el, row};
+use rune::{Color, Cursor, Cx, Drag, El, Phase, Shape, Tx, el, row};
 use std::cell::{Cell, RefCell};
 
 const POIGNEE: f32 = 12.0;
@@ -259,6 +259,27 @@ impl Etat {
     pub fn basculer_effet(&mut self, e: Effet) {
         let neuf = (self.effet_en_place() != Some(e)).then_some(e);
         self.animer(neuf);
+    }
+
+    /// Pousse les calques choisis d'un pas. `x` et `y` : -1, 0 ou 1.
+    pub fn pousser(&mut self, x: f64, y: f64, grand: bool) {
+        self.jouer(false);
+        let (l, h) = self.projet().format.taille_apercu();
+        // Cinq points dans une vidéo de 1920, ou cinquante.
+        let pas = if grand { 0.025 } else { 0.0025 };
+        let pousses: Vec<_> = self.projet().calques.iter().filter(|c| self.est_choisi(c.id)).map(|c| {
+            let (t, mut neuf) = (self.moment(c), c.clone());
+            for (p, sens) in [(Propriete::X, x), (Propriete::Y, y * f64::from(l) / f64::from(h))] {
+                if sens != 0.0 {
+                    mettre(&mut neuf, p, t, c.valeur(p).a(t) + sens * pas);
+                }
+            }
+            neuf
+        }).collect();
+        match <[Calque; 1]>::try_from(pousses) {
+            Ok([calque]) => self.ajuster(calque.id, "fleches", Action::ModifierCalque { calque }),
+            Err(tous) => self.agir_tous(tous.into_iter().map(|calque| Action::ModifierCalque { calque }).collect()),
+        }
     }
 
     /// Met ou enlève un effet, puis le montre.
@@ -507,7 +528,8 @@ impl Etat {
         }
     }
 
-    fn tirer_cle(&mut self, d: &Drag, id: Id, p: Propriete, t: Images) {
+    fn tirer_cle(&mut self, d: &mut Drag, tx: &mut Tx, id: Id, p: Propriete, t: Images) {
+        self.defiler_au_bord(d, tx);
         match d.phase {
             Phase::Down => {
                 let Some(debut) = self.calque_choisi().filter(|c| c.id == id).map(|c| c.debut) else { return };
@@ -515,6 +537,7 @@ impl Etat {
                 self.motion.vers = Some(t);
                 self.jouer(false);
                 self.aller(debut + t);
+                d.data = self.defile;
             }
             Phase::Move if d.dx.abs() > 4.0 || self.motion.vers != Some(t) => {
                 let Some(c) = self.calque_choisi() else { return };
@@ -523,7 +546,7 @@ impl Etat {
                 // Elle reste entre ses voisines.
                 let bas = i.checked_sub(1).map_or(0, |i| cles[i].t as Images + 1);
                 let haut = cles.get(i + 1).map_or(c.duree - 1, |k| k.t as Images - 1).max(bas);
-                let vise = (t as f32 + d.dx / self.echelle).round().max(0.0) as Images;
+                let vise = (t as f32 + (d.dx + self.defile - d.data) / self.echelle).round().max(0.0) as Images;
                 let debut = c.debut;
                 let ailleurs = self.reperes(None).into_iter().filter(|r| *r != debut + t && *r >= debut);
                 let colle = self.repere_pres(debut + vise, ailleurs).map(|r| r - debut).filter(|r| (bas..=haut).contains(r));
@@ -551,7 +574,8 @@ impl Etat {
 
 impl Etat {
     /// Le losange de couleur `i` suit la souris, entre ses voisins.
-    fn tirer_teinte(&mut self, d: &Drag, i: usize) {
+    fn tirer_teinte(&mut self, d: &mut Drag, tx: &mut Tx, i: usize) {
+        self.defiler_au_bord(d, tx);
         let Some(c) = self.calque_choisi() else { return };
         let Some(ici) = c.couleurs.get(i).map(|k| k.t) else { return };
         let debut = c.debut;
@@ -560,11 +584,12 @@ impl Etat {
                 (self.motion.cle, self.motion.teinte, self.motion.teinte_de, self.motion.animation) = (None, Some(i), ici, false);
                 self.jouer(false);
                 self.aller(debut + ici);
+                d.data = self.defile;
             }
             Phase::Move if d.dx.abs() > 4.0 || ici != self.motion.teinte_de => {
                 let bas = i.checked_sub(1).map_or(0, |i| c.couleurs[i].t + 1);
                 let haut = c.couleurs.get(i + 1).map_or(c.duree - 1, |k| k.t - 1).max(bas);
-                let vise = (self.motion.teinte_de as f32 + d.dx / self.echelle).round().max(0.0) as Images;
+                let vise = (self.motion.teinte_de as f32 + (d.dx + self.defile - d.data) / self.echelle).round().max(0.0) as Images;
                 let ailleurs = self.reperes(None).into_iter().filter(|r| *r != debut + ici && *r >= debut);
                 let colle = self.repere_pres(debut + vise, ailleurs).map(|r| r - debut).filter(|r| (bas..=haut).contains(r));
                 self.guide = colle.map(|c| debut + c);

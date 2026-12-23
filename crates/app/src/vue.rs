@@ -14,7 +14,7 @@ use std::sync::atomic::Ordering;
 /// Marges et barre de défilement d'un panneau de côté.
 pub const MARGES: f32 = 26.0;
 /// Place laissée à l'image du film, au moins.
-const IMAGE: (f32, f32) = (340.0, 130.0);
+pub const IMAGE: (f32, f32) = (340.0, 130.0);
 const COULEURS: [([u8; 3], &str); 12] = [
     ([255, 255, 255], "Blanc"),
     ([23, 24, 28], "Noir"),
@@ -175,7 +175,7 @@ fn gauche(s: &Etat) -> El {
     let contenu = match s.onglet {
         Onglet::Medias => medias(s),
         Onglet::Titres => titres(s),
-        Onglet::Sons => sons(s),
+        Onglet::Sons => crate::sons::panneau(s, sons(s)),
     };
     col().w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau)
         .child(row().w_full().shrink_by(0.0).child(onglet(Onglet::Medias, "Médias")).child(onglet(Onglet::Titres, "Titres")).child(onglet(Onglet::Sons, "Sons")))
@@ -247,12 +247,13 @@ fn sons(s: &Etat) -> El {
         .children(fichiers::nouvelles(s));
     for m in s.projet().medias.iter().filter(|m| m.genre == Genre::Son) {
         let id = m.id;
-        let e = row().w(s.cotes.get().0 - MARGES).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ)
-            .child(icon(&ic::MUSIQUE, 18.0).color(th.encre))
+        let large = s.cotes.get().0 - MARGES - 42.0;
+        let e = row().w(large).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ).shape(crate::sons::fond(s, m, large, 44.0))
             .child(mot(nom(&m.chemin), 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
             .child(mot(if s.absent(m) { "Introuvable".into() } else { temps(m.duree, false) }, 13.0, 500.0, th.attenue));
         let aide = format!("Poser {} à la tête de lecture", nom(&m.chemin));
-        c = c.child(appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id))))
+        let poser = appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id)));
+        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(poser))
             .children(fichiers::boutons(s, m, 118.0));
     }
     c
@@ -530,6 +531,13 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                 .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
                 .child(maintenir::boutons(s)))
         }
+        Fenetre::JeterGroupe(ids) => {
+            let scenes = match s.projet().scenes.iter().filter(|x| ids.contains(&x.id)).count() { 1 => "une scène Motion et ses calques".into(), n => format!("{n} scènes Motion et leurs calques") };
+            ("Supprimer ces éléments ?", col().gap(14.0)
+                .child(phrase(format!("Les {} éléments choisis disparaîtront du film, dont {scenes}. «\u{a0}Annuler\u{a0}» remet tout.", ids.len())))
+                .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
+                .child(maintenir::boutons(s)))
+        }
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Ia => ("Assistant du Studio IA", ia::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
@@ -538,6 +546,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             .child(phrase("3. La page « Motion » crée des scènes animées : textes, formes, photos. Choisissez un calque, puis une entrée et une sortie. Chaque scène est un bloc rose dans le montage.".into()))
             .child(phrase("4. « Exporter » crée votre vidéo.".into()))
             .child(phrase("Touches : Espace pour lire, C pour couper, Ctrl+D pour dupliquer, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
+            .child(phrase("Molette : avancer dans le temps, ou défiler les pistes sur leurs noms. Ctrl+molette : zoomer. Ctrl+clic : choisir plusieurs morceaux. Ctrl+C, X, V : copier, couper, coller.".into()))
             .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio ne l'envoie pas tout seul. Il contient le nom de vos fichiers.".into()))
             .child(row().gap(8.0)
                 .child(bouton("aide/diagnostic", None, "Créer un diagnostic").el(th, |s: &mut Etat, tx: &mut rune::Tx| s.diagnostic(tx)))

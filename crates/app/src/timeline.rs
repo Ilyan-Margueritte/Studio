@@ -1,25 +1,24 @@
 //! La timeline : outils, règle, pistes et clips.
 
-use crate::etat::{Etat, Glisse, Prise, nom};
+use crate::etat::{Etat, Glisse, Page, Prise, nom};
+use crate::frise::{BARRE, attrapable, barre, liste, regle_vive, roue, tirer_la_barre};
 use crate::icones as ic;
 use crate::motion::nom_calque;
 use crate::theme::{Theme, appuyable, bouton, mot, temps};
-use crate::vue::part_du_bas;
+use crate::vue::{IMAGE, part_du_bas};
 use projet::{Action, Genre, Id, Images, Piste, StyleTitre};
-use rune::{Cursor, Cx, Drag, El, Phase, Shape, SurfaceFit, Tx, WheelEvent, col, el, icon, row, spacer};
+use rune::{Cursor, Cx, Drag, El, Phase, Shape, SurfaceFit, Tx, col, el, icon, row, spacer};
 
 const NOMS: f32 = 172.0;
 pub const REGLE: f32 = 24.0;
 const ECART: f32 = 4.0;
-/// Rangées montrées quand des éléments d'une même piste se chevauchent.
-// shortcut: au-delà, ils se superposent sur la dernière rangée ; ajouter un défilement si besoin.
-const RANGEES: usize = 3;
+/// Hauteur des pistes sans défiler : une rangée par piste, et la place d'une de plus. Au-delà, elles défilent.
+const HAUTEUR_MAX: f32 = 1.17;
+/// Largeur à attraper au bord d'un clip. Le dessin en fait 10.
+const PRISE: f32 = 18.0;
 
 pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     let th = &s.theme;
-    if let Some([l, _]) = cx.layout_size("timeline/pistes") {
-        s.largeur.set(l.max(100.0));
-    }
     let p = s.projet();
     let titres = lignes(p.titres.iter().map(|t| (t.id, t.debut, t.duree)));
     let son = |piste| lignes(p.musiques.iter().filter(|m| m.piste == piste).map(|m| (m.id, m.debut, m.duree)));
@@ -34,7 +33,15 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
     *s.ecran.borrow_mut() = format!("{:?} points", cx.window_size());
     let (hv, hs) = if petit { (50.0, 32.0) } else { (66.0, 40.0) };
     let souple = 34.0 * (titres.1 + scenes.1) as f32 + hv + hs * (sons.1 + musique.1) as f32;
-    let f = part_du_bas(s, cx, 54.0 + REGLE + ECART * 6.0 + 12.0, souple);
+    let base = 34.0 * 2.0 + hv + hs * 2.0;
+    let fixe = 54.0 + REGLE + ECART * 6.0 + BARRE;
+    let f = part_du_bas(s, cx, fixe, base);
+    // Beaucoup de rangées : l'image garde sa place et les pistes défilent de haut en bas.
+    let reste = cx.window_size().1 - 54.0 * 2.0 - 8.0 - IMAGE.1 - fixe;
+    // Sur la page IA, la place en plus est pour la discussion.
+    let plus = if s.page == Page::Ia { 1.0 } else { HAUTEUR_MAX };
+    let montre = (souple * f).min((base * plus * f).min(reste).max(base * f));
+    s.bas.set((montre / f, f));
     let (h, hv, hs) = (34.0 * f, hv * f, hs * f);
     let pistes = [
         (Piste::Titres, "Titres", h, th.titre, &ic::TEXTE, titres.1),
@@ -43,12 +50,12 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         (Piste::Sons, "Sons", hs, th.son, &ic::SON, sons.1),
         (Piste::Musique, "Musique", hs, th.musique, &ic::MUSIQUE, musique.1),
     ];
-    let mut noms = col().w(NOMS).gap(ECART).pt(REGLE + ECART);
-    let mut fonds = col().w_full().gap(ECART).pt(REGLE + ECART);
+    let mut noms = col().w(NOMS).shrink_by(0.0).gap(ECART);
+    let mut fonds = col().absolute(0.0, 0.0).w_full().gap(ECART);
     let mut clips = vec![];
     let mut ids = vec![];
     let mut voiles = vec![];
-    let mut y = REGLE + ECART;
+    let mut y = 0.0;
     for (piste, titre, h, couleur, icone, rangees) in pistes {
         let haut = h * rangees as f32;
         noms = noms.child(entete(s, piste, titre, icone, haut));
@@ -56,41 +63,42 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         let place = |rang: usize| (y + h * rang as f32, h);
         match piste {
             Piste::Titres => {
-                ids.extend(titres.0.iter().map(|x| x.0));
-                clips.extend(titres.0.iter().map(|(id, r)| {
-                let t = p.titres.iter().find(|t| t.id == *id).expect("vient du film");
-                let (d, l) = s.place(t.id, t.debut, t.duree);
-                clip(s, t.id, d, l, place(*r), couleur, th.sur_titre, &t.texte, None)
-                }));
+                for (id, d, l, r) in en_vue(s, &titres.0) {
+                    let t = p.titres.iter().find(|t| t.id == id).expect("vient du film");
+                    ids.push(id);
+                    clips.push(clip(s, id, d, l, place(r), couleur, th.sur_titre, &t.texte, None));
+                }
             }
             Piste::Motion => {
-                ids.extend(scenes.0.iter().map(|x| x.0));
-                clips.extend(scenes.0.iter().map(|(id, r)| {
-                    let (debut, duree) = p.bornes(*id);
-                    let (d, l) = s.place(*id, debut, duree);
-                    clip(s, *id, d, l, place(*r), couleur, th.noir, &nom_scene(s, *id), None)
-                }));
+                for (id, d, l, r) in en_vue(s, &scenes.0) {
+                    ids.push(id);
+                    clips.push(clip(s, id, d, l, place(r), couleur, th.noir, &nom_scene(s, id), None));
+                }
             }
             Piste::Video => {
-                ids.extend(p.clips.iter().map(|c| c.id));
-                clips.extend(p.clips_places().map(|(debut, c)| {
-                let (d, l) = s.place(c.id, debut, c.duree);
-                let m = p.media(c.media);
-                let depuis = depuis(s, c.id, c.depuis);
-                let fond = m.map(|m| vignettes(s, m, d, l, depuis));
-                clip(s, c.id, d, l, place(0), th.bouton, th.encre, &m.map_or_else(String::new, |m| nom(&m.chemin)), fond)
-                }));
+                for (debut, c) in p.clips_places() {
+                    let (d, l) = s.place(c.id, debut, c.duree);
+                    if !dessine(s, c.id, d, l) {
+                        continue;
+                    }
+                    let m = p.media(c.media);
+                    let depuis = depuis(s, c.id, c.depuis);
+                    let fond = m.map(|m| vignettes(s, m, d, l, depuis));
+                    ids.push(c.id);
+                    clips.push(clip(s, c.id, d, l, place(0), th.bouton, th.encre, &m.map_or_else(String::new, |m| nom(&m.chemin)), fond));
+                }
+                if let Some(t) = s.trait_d_insertion() {
+                    voiles.push(el().absolute(s.x(t) - 2.0, y).size(4.0, h).fill(th.motion));
+                }
             }
             Piste::Sons | Piste::Musique => {
-                let rangs = if piste == Piste::Sons { &sons.0 } else { &musique.0 };
-                ids.extend(rangs.iter().map(|x| x.0));
-                clips.extend(rangs.iter().map(|(id, r)| {
-                    let m = p.musiques.iter().find(|m| m.id == *id).expect("vient du film");
-                    let (d, l) = s.place(m.id, m.debut, m.duree);
+                for (id, d, l, r) in en_vue(s, if piste == Piste::Sons { &sons.0 } else { &musique.0 }) {
+                    let m = p.musiques.iter().find(|m| m.id == id).expect("vient du film");
                     let media = p.media(m.media);
                     let fond = media.map(|x| onde(s, x, d, l, depuis(s, m.id, m.depuis), h, th));
-                    clip(s, m.id, d, l, place(*r), couleur, th.noir, &media.map_or_else(String::new, |x| nom(&x.chemin)), fond)
-                }));
+                    ids.push(id);
+                    clips.push(clip(s, id, d, l, place(r), couleur, th.noir, &media.map_or_else(String::new, |x| nom(&x.chemin)), fond));
+                }
             }
         }
         if !p.active(piste) {
@@ -98,55 +106,64 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
         }
         y += haut + ECART;
     }
+    y -= ECART;
     // Le clip choisi passe devant ses voisins.
     if let Some(i) = ids.iter().position(|id| s.choix == Some(*id)) {
         let c = clips.remove(i);
         clips.push(c);
     }
 
-    let zone = el()
-        .key("timeline/pistes")
-        .grow(1.0)
-        .min_w(0.0)
-        .h(y)
-        .clip_soft(0.0)
-        .on_wheel(|s: &mut Etat, e: WheelEvent, _| {
-            if e.mods.cmd {
-                s.zoomer(if e.dy > 0.0 { 1.25 } else { 0.8 });
-            } else {
-                s.faire_defiler(-(e.dx + e.dy));
-            }
-            true
-        })
+    let zone = attrapable(el().key("timeline/pistes").grow(1.0).min_w(0.0).h(y).clip_soft(0.0))
+        .on_wheel(roue)
         .child(fonds)
         .child(
-            el().key("timeline/regle").absolute(0.0, 0.0).w_full().h(y).cursor(Cursor::Pointer)
-                .on_drag(|s: &mut Etat, d: &mut Drag, _| {
-                    if d.phase == Phase::Down {
-                        s.jouer(false);
-                        if d.y > REGLE {
-                            s.choisir(None);
-                        }
-                    }
-                    s.tirer_la_tete(d.x);
-                })
-                .child(regle(s)),
+            el().key("timeline/fond").absolute(0.0, 0.0).w_full().h(y).cursor(Cursor::Pointer).on_drag(|s: &mut Etat, d: &mut Drag, tx: &mut Tx| {
+                if d.phase == Phase::Down && !avec_les_autres(d) {
+                    s.choisir(None);
+                }
+                tirer_la_barre(s, d, tx);
+            }),
         )
         .children(clips)
         .children(voiles)
         .children(guide(s, y))
-        .child(
-            el().key("timeline/tete").absolute(0.0, 0.0).size(2.0, y).fill(th.tete).live_offset(&s.tete)
-                .child(row().absolute(2.0, 0.0).h(20.0).px(6.0).items_center().fill(th.tete)
-                    .child(mot(temps(0, false), 13.0, 700.0, th.sur_tete).live_text(&s.temps_court))),
-        );
+        .child(el().absolute(0.0, 0.0).size(2.0, y).fill(th.tete).live_offset(&s.tete));
+    let vide = || el().w(NOMS + ECART).shrink_by(0.0);
 
     col()
         .w_full()
         .shrink_by(0.0)
+        .px(12.0)
         .fill(th.timeline)
         .child(outils(s, cx.window_size().0 >= 1100.0))
-        .child(row().w_full().px(12.0).pb(12.0).gap(ECART).child(noms.shrink_by(0.0)).child(zone))
+        .child(row().w_full().child(vide()).child(bandeau(s, "timeline/regle", REGLE + ECART)))
+        .child(liste(s, "timeline/liste", NOMS + ECART + s.largeur.get(), montre + ECART * 4.0, y, row().w_full().gap(ECART).child(noms).child(zone)))
+        .child(row().w_full().child(vide()).child(barre(s, "timeline/barre")))
+}
+
+/// La règle et l'étiquette de la barre de lecture. Elle reste en place quand les pistes défilent.
+pub fn bandeau(s: &Etat, cle: &'static str, h: f32) -> El {
+    let th = &s.theme;
+    regle_vive(el().key(cle).h(h)).child(regle(s)).child(
+        el().absolute(0.0, 0.0).size(2.0, h).fill(th.tete).live_offset(&s.tete)
+            .child(row().absolute(2.0, 0.0).h(20.0).px(6.0).items_center().fill(th.tete)
+                .child(mot(temps(0, false), 13.0, 700.0, th.sur_tete).live_text(&s.temps_court))),
+    )
+}
+
+/// Faut-il construire cet élément ? Ce qu'on tient reste là même hors de l'écran : sans lui, la
+/// souris le lâcherait.
+fn dessine(s: &Etat, id: Id, debut: Images, duree: Images) -> bool {
+    let x = s.x(debut);
+    s.choix == Some(id) || s.glisse.is_some_and(|g| g.id == id) || (x < s.largeur.get() && x + duree as f32 * s.echelle > 0.0)
+}
+
+/// Les éléments à construire, là où on les voit : numéro, début, durée et rangée.
+fn en_vue<'a>(s: &'a Etat, v: &'a [(Id, Images, Images, usize)]) -> impl Iterator<Item = (Id, Images, Images, usize)> + 'a {
+    v.iter().map(|&(id, d, l, r)| {
+        let (d, l) = s.place(id, d, l);
+        (id, d, l, r)
+    }).filter(|&(id, d, l, _)| dessine(s, id, d, l))
 }
 
 /// Trait à l'endroit où ce qu'on tient vient de se coller.
@@ -178,23 +195,24 @@ fn depuis(s: &Etat, id: Id, depuis: Images) -> Images {
 }
 
 /// Répartit des éléments en rangées pour que rien ne se cache. Rend aussi le nombre de rangées.
-fn lignes(v: impl Iterator<Item = (Id, Images, Images)>) -> (Vec<(Id, usize)>, usize) {
-    let mut v: Vec<_> = v.map(|(id, d, l)| (id, d, d + l)).collect();
+#[allow(clippy::type_complexity)]
+fn lignes(v: impl Iterator<Item = (Id, Images, Images)>) -> (Vec<(Id, Images, Images, usize)>, usize) {
+    let mut v: Vec<_> = v.collect();
     v.sort_by_key(|x| (x.1, x.0));
-    let r = ranger(&v.iter().map(|x| (x.1, x.2)).collect::<Vec<_>>());
+    let r = ranger(&v.iter().map(|x| (x.1, x.1 + x.2)).collect::<Vec<_>>());
     let n = r.iter().max().map_or(1, |m| m + 1);
-    (v.iter().zip(r).map(|(x, r)| (x.0, r)).collect(), n)
+    (v.iter().zip(r).map(|(x, r)| (x.0, x.1, x.2, r)).collect(), n)
 }
 
 fn ranger(v: &[(Images, Images)]) -> Vec<usize> {
     let mut fins = vec![];
     v.iter()
         .map(|&(d, f)| {
-            let r = fins.iter().position(|fin| *fin <= d).unwrap_or(fins.len()).min(RANGEES - 1);
+            let r = fins.iter().position(|fin| *fin <= d).unwrap_or(fins.len());
             if r == fins.len() {
                 fins.push(f);
             } else {
-                fins[r] = f.max(fins[r]);
+                fins[r] = f;
             }
             r
         })
@@ -218,6 +236,7 @@ fn outils(s: &Etat, large: bool) -> El {
         .child(
             bouton("outil/aimant", Some(&ic::AIMANT), if !large { "" } else if s.aimant { "Aimant activé" } else { "Aimant coupé" })
                 .aide("Aimant : coller aux bords des autres morceaux")
+                .fort_si(s.aimant)
                 .el(th, |s: &mut Etat| s.aimant = !s.aimant)
                 .checked(s.aimant),
         )
@@ -274,9 +293,10 @@ pub fn regle(s: &Etat) -> El {
 pub fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), fond: rune::Color, encre: rune::Color, texte: &str, dedans: Option<El>) -> El {
     let th = &s.theme;
     let (x, l) = (s.x(debut), (duree as f32 * s.echelle).max(3.0));
-    let choisi = s.choix == Some(id);
+    let choisi = s.est_choisi(id);
+    let seul = choisi && s.aussi.is_empty();
     // Le nom reste visible quand le début du clip est sorti de l'écran.
-    let marge = if choisi { 10.0 } else { 0.0 } + (-x).max(0.0).min((l - 60.0).max(0.0));
+    let marge = if seul { 10.0 } else { 0.0 } + (-x).max(0.0).min((l - 60.0).max(0.0));
     let mut e = el()
         .key(cle(id))
         .role("button")
@@ -301,34 +321,66 @@ pub fn clip(s: &Etat, id: Id, debut: Images, duree: Images, (y, h): (f32, f32), 
         e = e.child(nom);
     }
     if choisi {
-        let bord = |cote: &str, prise| {
-            el().key(format!("clip/{id}/{cote}")).w(10.0).h_full().fill(th.cadre).cursor(Cursor::ResizeEw)
-                .on_drag(move |s: &mut Etat, d: &mut Drag, tx| glisser(s, d, tx, id, prise))
-        };
         e = e.child(el().absolute(0.0, 0.0).size((l - 1.0).max(2.0), h - 2.0).border(3.0, th.cadre));
-        if l > 30.0 {
-            // Une scène commence avec ses calques : on la déplace, on ne rogne que sa fin.
-            if !s.projet().scenes.iter().any(|x| x.id == id) {
-                e = e.child(bord("gauche", Prise::Gauche).absolute(0.0, 0.0));
-            }
-            e = e.child(bord("droite", Prise::Droite).absolute(l - 11.0, 0.0));
+    }
+    // Le bord qu'on tire reste là, même sur un clip devenu tout petit.
+    let tenu = s.glisse.is_some_and(|g| g.id == id && g.prise != Prise::Milieu);
+    if tenu || (l > 30.0 && (seul || !choisi)) {
+        let large = PRISE.min(l / 4.0);
+        let bord = |cote: &str, prise| {
+            let b = row().key(format!("clip/{id}/{cote}")).w(large).h_full().cursor(Cursor::ResizeEw)
+                .on_drag(move |s: &mut Etat, d: &mut Drag, tx: &mut Tx| glisser(s, d, tx, id, prise));
+            let b = if prise == Prise::Droite { b.justify_end() } else { b };
+            b.children(seul.then(|| el().w(large.min(10.0)).h_full().fill(th.cadre)))
+        };
+        // Une scène commence avec ses calques : on la déplace, on ne rogne que sa fin.
+        if !s.projet().scenes.iter().any(|x| x.id == id) {
+            e = e.child(bord("gauche", Prise::Gauche).absolute(0.0, 0.0));
         }
+        e = e.child(bord("droite", Prise::Droite).absolute(l - 1.0 - large, 0.0));
     }
     e
 }
 
-fn glisser(s: &mut Etat, d: &mut Drag, _: &mut Tx, id: Id, prise: Prise) {
+/// Ctrl ou Maj était tenu au moment du clic.
+fn avec_les_autres(d: &Drag) -> bool {
+    let m = d.press_mods();
+    m.cmd || m.shift
+}
+
+fn glisser(s: &mut Etat, d: &mut Drag, tx: &mut Tx, id: Id, prise: Prise) {
     match d.phase {
         // Un double-clic ouvre la scène dans la page Motion.
         Phase::Down if d.clicks == 2 && s.projet().scenes.iter().any(|x| x.id == id) => s.ouvrir_scene(id),
         Phase::Down => {
-            s.choisir(Some(id));
+            // Avec Ctrl, le bord d'un clip sert à le choisir comme le reste.
+            let ajoute = avec_les_autres(d);
+            let prise = if ajoute { Prise::Milieu } else { prise };
+            s.prendre(id, ajoute);
+            if !s.est_choisi(id) {
+                return;
+            }
+            if prise != Prise::Milieu {
+                s.jouer(false);
+            }
+            // Le défilement compte autant que la souris.
+            d.data = s.defile;
             s.glisse = Some(Glisse { id, prise, ecart: 0 });
         }
         // Un clic qui tremble n'est pas un déplacement.
-        Phase::Move if d.dx.abs() > 4.0 || s.glisse.is_some_and(|g| g.ecart != 0) => s.glisser(d.dx),
+        Phase::Move if d.dx.abs() > 4.0 || s.glisse.is_some_and(|g| g.ecart != 0) => {
+            s.defiler_au_bord(d, tx);
+            s.glisser(d.dx + s.defile - d.data);
+        }
         Phase::Move => {}
-        Phase::Up => s.lacher(d.cancelled()),
+        Phase::Up => {
+            // Un simple clic dans un groupe ne garde que celui-là.
+            let clic = !d.cancelled() && !avec_les_autres(d) && d.dx.abs() <= 4.0 && s.glisse.is_some_and(|g| g.ecart == 0);
+            s.lacher(d.cancelled());
+            if clic {
+                s.aussi.clear();
+            }
+        }
     }
 }
 
@@ -372,6 +424,6 @@ mod tests {
     #[test]
     fn les_elements_qui_se_chevauchent_changent_de_rangee() {
         assert_eq!(ranger(&[(0, 10), (10, 20), (15, 30), (30, 40)]), [0, 0, 1, 0]);
-        assert_eq!(ranger(&[(0, 9), (1, 9), (2, 9), (3, 9)]), [0, 1, 2, 2]);
+        assert_eq!(ranger(&[(0, 9), (1, 9), (2, 9), (3, 9)]), [0, 1, 2, 3]);
     }
 }

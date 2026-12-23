@@ -16,6 +16,10 @@ studio-cli films
 studio-cli nouveau  <film> [vertical]
 studio-cli importer <film> <fichier>...
 studio-cli photo    <film> <image> <debut>        pose une photo dans un calque Motion
+studio-cli bruitages                              les bruitages de Studio : clé, durée en images, usage
+studio-cli bruitage <film> <cle> <debut> [hauteur=1.2] [duree=0.8] [force=1] [variante=1]
+studio-cli sons-en-ligne <mot>                    sons libres (CC0) à télécharger : nom et durée. Rien n'est envoyé
+studio-cli son-en-ligne <film> <nom> <debut>      télécharge ce son et le pose
 studio-cli faire    <film> <action en JSON>...    toutes, ou aucune
 studio-cli lire     <film>                        le film en JSON
 studio-cli voir     <film> <dossier> <image>...   écrit image-000090.png
@@ -51,6 +55,10 @@ fn agir(film: &Path, actions: Vec<Action>) -> Resultat<()> {
     Ok(())
 }
 
+fn moment(image: &Path) -> Resultat<projet::Images> {
+    Ok(image.to_str().and_then(|d| d.parse().ok()).ok_or("Donnez l'image de début, par exemple 0.")?)
+}
+
 fn parole() -> parole::Parole {
     parole::Parole::nouveau(partage::donnees().join("parole"))
 }
@@ -70,6 +78,13 @@ fn faire() -> Resultat<()> {
         }
         return Ok(());
     }
+    if args.first().is_some_and(|a| a.as_os_str() == "bruitages") {
+        for b in &bruitages::TOUS {
+            let images = b.fabriquer(Default::default()).len() / bruitages::PAR_IMAGE;
+            println!("{:<17} {images:>3}  {} : {}", b.cle, b.nom, b.pour);
+        }
+        return Ok(());
+    }
     let [commande, fichier, reste @ ..] = args.as_slice() else { return Err(AIDE.into()) };
     match (commande.to_str(), reste) {
         (Some("nouveau"), _) => {
@@ -86,9 +101,37 @@ fn faire() -> Resultat<()> {
         (Some("photo"), [image, debut]) => {
             let mut a = film::importer(&std::path::absolute(image)?)?;
             if let Action::Importer { calque, .. } = &mut a {
-                *calque = Some(debut.to_str().and_then(|d| d.parse().ok()).ok_or("Donnez l'image de début, par exemple 0.")?);
+                *calque = Some(moment(debut)?);
             }
             agir(fichier, vec![a])?;
+        }
+        (Some("bruitage"), [cle, debut, options @ ..]) => {
+            let b = cle.to_str().and_then(bruitages::trouver).ok_or("Ce bruitage n'existe pas. « studio-cli bruitages » donne la liste.")?;
+            let mut r = bruitages::Reglages::default();
+            for o in options {
+                let (nom, v) = o.to_str().and_then(|o| o.split_once('=')).ok_or("Écrivez les réglages ainsi : hauteur=1.2")?;
+                match nom {
+                    "hauteur" => r.hauteur = v.parse()?,
+                    "duree" => r.duree = v.parse()?,
+                    "force" => r.force = v.parse()?,
+                    "variante" => r.variante = v.parse()?,
+                    _ => return Err(format!("Réglage inconnu : {nom}. Choix : hauteur, duree, force, variante.").into()),
+                }
+            }
+            let debut = moment(debut)?;
+            let (f, images) = b.ranger(r, &bruitages::dossier())?;
+            agir(fichier, vec![bruitages::poser(f, images, debut)])?;
+        }
+        (Some("sons-en-ligne"), []) => {
+            for s in bruitages::en_ligne::chercher(&fichier.to_string_lossy(), None) {
+                println!("{:>3}  {}", s.images(), s.nom);
+            }
+        }
+        (Some("son-en-ligne"), [nom, debut]) => {
+            let s = bruitages::en_ligne::catalogue().iter().find(|s| nom.to_str() == Some(s.nom)).ok_or("Ce son n'existe pas. « studio-cli sons-en-ligne <mot> » donne les noms exacts.")?;
+            let debut = moment(debut)?;
+            let f = bruitages::en_ligne::obtenir(s, &bruitages::dossier(), &AtomicBool::new(false))?;
+            agir(fichier, vec![bruitages::poser(f, s.images(), debut)])?;
         }
         (Some("mesurer"), [image]) => {
             let p = Arc::new(ouvrir(fichier)?);

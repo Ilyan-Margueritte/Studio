@@ -1,10 +1,11 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
-use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
+use crate::etat::{Etat, Fenetre, Fichier, Glisse, Miniature, Onglet, Page, Prise};
 use crate::fichiers::Copie;
 use crate::ia::demo as ia;
 use crate::motion::Souris;
 use crate::planches;
+use crate::sons::Volet;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
 use rune::{Phase, Pixels};
@@ -27,6 +28,37 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.onglet = Onglet::Sons;
         s.choisir(s.projet().musiques.first().map(|m| m.id));
         s.dire("holiday n'a pas pu être importé. Essayez avec un autre fichier (MP4, PNG, MP3…).");
+    }),
+    ("bruitages", |s| {
+        montage(s);
+        crate::sons::demo(s, Volet::Bruitages, "souffle-court");
+        s.sons.avance = true;
+    }),
+    ("bruitages-clair", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        crate::sons::demo(s, Volet::Bruitages, "pop");
+    }),
+    ("sons-en-ligne", |s| {
+        montage(s);
+        s.sons.recherche = rune::TextEdit::new("cloche");
+        crate::sons::demo(s, Volet::EnLigne, "tones/tone-ding-high");
+    }),
+    ("sons-en-ligne-clair", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        (s.sons.usage, s.sons.categories) = (Some("Impacts"), true);
+        crate::sons::demo(s, Volet::EnLigne, "impacts/impact-deep-firm");
+    }),
+    ("sons-hors-ligne", |s| {
+        montage(s);
+        crate::sons::demo(s, Volet::EnLigne, "");
+        s.dire("Ce son n'a pas pu être téléchargé. Vérifiez votre connexion à internet : sans elle, les sons de « Bruitages » marchent toujours.");
+    }),
+    ("sons-en-ligne-rien", |s| {
+        montage(s);
+        s.sons.recherche = rune::TextEdit::new("xylophone");
+        crate::sons::demo(s, Volet::EnLigne, "");
     }),
     ("exporter", |s| {
         montage(s);
@@ -121,6 +153,33 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         motion(s);
         s.gouts.bas = 0.7;
     }),
+    ("montage-zoom", |s| {
+        montage(s);
+        s.zoomer(3.0);
+        s.faire_defiler(260.0);
+        s.aussi = s.projet().titres.iter().map(|t| t.id).chain(s.projet().musiques.first().map(|m| m.id)).collect();
+    }),
+    ("motion-zoom", |s| {
+        motion(s);
+        s.zoomer(3.0);
+    }),
+    ("insertion", |s| {
+        montage(s);
+        let id = s.projet().clips[0].id;
+        s.glisse = Some(Glisse { id, prise: Prise::Milieu, ecart: 0 });
+        s.glisser(520.0);
+    }),
+    ("long-film", |s| {
+        montage(s);
+        for _ in 0..60 {
+            s.agir(Action::Importer { chemin: "Marché.mp4".into(), genre: Genre::Video, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None });
+        }
+        for i in 0..500 {
+            s.agir(Action::AjouterTitre { debut: i * 36, texte: format!("Sous-titre {}", i + 1), style: StyleTitre::Simple });
+        }
+        s.zoomer(8.0);
+        s.aller(9000);
+    }),
     ("jeter", |s| {
         s.accueil = true;
         s.films.push("Film 3".into());
@@ -131,6 +190,13 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         motion(s);
         s.demander_supprimer_scene(s.scene.expect("la démo a une scène"));
         s.maintien.montrer(0.6);
+    }),
+    ("jeter-groupe", |s| {
+        montage(s);
+        s.choisir(s.projet().titres.first().map(|t| t.id));
+        s.aussi = s.projet().scenes.first().map(|x| x.id).into_iter().collect();
+        s.supprimer();
+        s.maintien.montrer(0.3);
     }),
     ("scene", |s| {
         montage(s);
@@ -152,6 +218,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("ia-erreur", ia::erreur),
     ("ia-assistants", ia::assistants),
     ("ia-installer", ia::installer),
+    ("ia-zoom", ia::zoom),
     ("effets-1", planches::effets_1),
     ("effets-2", planches::effets_2),
     ("effets-texte", planches::effets_texte),

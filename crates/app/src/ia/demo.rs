@@ -53,6 +53,12 @@ pub fn vide(s: &mut Etat) {
     s.page = Page::Ia;
 }
 
+pub fn zoom(s: &mut Etat) {
+    proposition(s);
+    s.zoomer(3.0);
+    s.faire_defiler(100.0);
+}
+
 pub fn proposition(s: &mut Etat) {
     vide(s);
     s.proposer("Ajoute un logo".into(), Reponse { message: "Importez d'abord votre logo, je le placerai ensuite. Où le voulez-vous ?".into(), actions: vec![] });

@@ -55,6 +55,21 @@ def maintenir(x, y, secondes):
     u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.3)
 
 
+def avec_ctrl(x, y):
+    u.keybd_event(CTRL, 0, 0, 0); cliquer(x, y); u.keybd_event(CTRL, 0, 2, 0); time.sleep(0.2)
+
+
+def molette(x, y, crans, ctrl=False):
+    p = wintypes.POINT(x, y)
+    u.ClientToScreen(fenetre, ctypes.byref(p))
+    u.SetCursorPos(p.x, p.y); time.sleep(0.15)
+    if ctrl: u.keybd_event(CTRL, 0, 0, 0)
+    for _ in range(abs(crans)):
+        u.mouse_event(0x0800, 0, 0, (120 if crans > 0 else -120) & 0xFFFFFFFF, 0); time.sleep(0.03)
+    if ctrl: u.keybd_event(CTRL, 0, 2, 0)
+    time.sleep(0.3)
+
+
 def touche(*codes):
     for c in codes: u.keybd_event(c, 0, 0, 0)
     for c in reversed(codes): u.keybd_event(c, 0, 2, 0)
@@ -132,6 +147,36 @@ assert f["clips"][0]["depuis"] == duree - f["clips"][0]["duree"], f["clips"]
 touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
 
+# Deux morceaux choisis avec Ctrl, même près d'un bord, s'enlèvent et reviennent ensemble.
+cliquer(260, H - 120)
+avec_ctrl(round(188 + (L - 200) * 0.92) - 8, H - 120)
+touche(SUPPR)
+attendre("les deux morceaux sont enlevés", lambda: not film()["clips"])
+touche(CTRL, ord("Z"))
+attendre("un seul Annuler les remet", lambda: len(film()["clips"]) == 2)
+
+# Copier, coller, puis Échap : plus rien n'est choisi, Suppr n'enlève rien.
+cliquer(260, H - 120)
+touche(CTRL, ord("C")); touche(CTRL, ord("V"))
+attendre("le morceau est collé", lambda: len(film()["clips"]) == 3)
+touche(0x1B); touche(SUPPR); time.sleep(1.5); capture("5a-colle")
+assert len(film()["clips"]) == 3, "Échap n'a pas désélectionné"
+touche(CTRL, ord("Z"))
+attendre("Annuler enlève la copie", lambda: len(film()["clips"]) == 2)
+
+# De tout près, on se balade dans le film : la barre de défilement mène à la fin, la molette au début.
+molette(L // 2, H - 262, 8, ctrl=True)
+cliquer(L // 2, H - 8, vers=(L - 20, H - 8))
+cliquer(L // 2, H - 262); cliquer(70, H - 301)
+attendre("la barre de défilement mène à la fin", lambda: len(film()["clips"]) == 3 and film()["clips"][-1]["duree"] < 60)
+capture("5a-defile")
+molette(L // 2, H - 262, 70)
+cliquer(L // 2, H - 262); cliquer(70, H - 301)
+attendre("la molette ramène au début", lambda: len(film()["clips"]) == 4 and film()["clips"][0]["duree"] < 60)
+touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
+attendre("Annuler recolle les morceaux", lambda: len(film()["clips"]) == 2)
+cliquer(L - 70, H - 301)  # Tout voir
+
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
 cliquer(587, 27)
 cliquer(51, 205)
@@ -147,6 +192,9 @@ time.sleep(4); capture("5b-motion")
 milieu = 58 + (H - 54 - min(max(H * 0.34, 200), 310) - 8 - 54) / 2
 cliquer(682, round(milieu), vers=(782, round(milieu)))
 attendre("le rond suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.6)
+avant_x = film()["calques"][0]["x"]["base"]
+touche(0x27)
+attendre("la flèche pousse le rond", lambda: 0.001 < film()["calques"][0]["x"]["base"] - avant_x < 0.005)
 cliquer(1168, 217)  # onglet Réglages
 cliquer(1333, 415)
 attendre("un losange est posé", lambda: len(film()["calques"][0]["x"]["cles"]) == 1)
@@ -217,7 +265,7 @@ assert (v["width"], v["height"], int(v["nb_frames"])) == (1920, 1080, 360), v
 
 touche(0x1B); time.sleep(0.5)
 cliquer(L - 157, 27); time.sleep(0.8); capture("9b-aide")
-cliquer(L // 2 - 161, H // 2 + 149)
+cliquer(L // 2 - 161, H // 2 + 185)
 diagnostic = donnees / "diagnostic-studio.txt"
 attendre("le diagnostic est créé", diagnostic.exists)
 print(diagnostic.read_text("utf-8")[:900])

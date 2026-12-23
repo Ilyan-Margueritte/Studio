@@ -4,13 +4,14 @@ use super::apercu::TUILE;
 use super::panneaux::teinte;
 use super::{cle_a, losange, nom, nom_calque};
 use crate::etat::Etat;
+use crate::frise::{BARRE, attrapable, barre, liste, roue, tirer_la_barre};
 use crate::icones as ic;
 use crate::theme::{appuyable, bouton, mot, temps};
-use crate::timeline::{REGLE, clip, guide, regle};
+use crate::timeline::{REGLE, bandeau, clip, guide};
 use crate::vue::{grand_titre, part_du_bas, rgb};
 use anim::Courbe;
 use projet::{Action, Calque, Forme, Images, Propriete};
-use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, Shape, WheelEvent, col, el, icon, row, spacer};
+use rune::{Color, Cursor, Cx, Drag, El, Phase, Shape, Tx, WheelEvent, col, el, icon, row, spacer};
 
 const NOMS: f32 = 190.0;
 const RANGEE: f32 = 33.0;
@@ -18,9 +19,6 @@ const LIGNE: f32 = 28.0;
 
 pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
     let th = &s.theme;
-    if let Some([l, _]) = cx.layout_size("motion/pistes") {
-        s.largeur.set(l.max(100.0));
-    }
     *s.ecran.borrow_mut() = format!("{:?} points", cx.window_size());
     let normal = (cx.window_size().1 * 0.34).clamp(200.0, 310.0);
     let haut = normal * part_du_bas(s, cx, 0.0, normal);
@@ -30,7 +28,7 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
     let mut dessus = vec![];
     let mut y = 0.0;
     for k in s.projet().calques.iter().rev().filter(|k| Some(k.scene) == s.scene) {
-        let choisi = s.choix == Some(k.id);
+        let choisi = s.est_choisi(k.id);
         noms = noms.child(entete(s, k, choisi));
         fonds = fonds.child(el().w_full().h(RANGEE).pb(1.0).child(el().w_full().h(RANGEE - 1.0).fill(th.piste)));
         let (d, l) = s.place(k.id, k.debut, k.duree);
@@ -39,7 +37,8 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         let barre = clip(s, k.id, d, l, (y, RANGEE), teinte(k, Color::srgb(0x505764)), encre, nom_calque(k), Some(zones(s, k, l)));
         dessus.push(if k.visible { barre } else { barre.opacity(0.4) });
         y += RANGEE;
-        if !choisi {
+        // Plusieurs calques choisis : aucun ne se déplie.
+        if s.choix != Some(k.id) || !s.aussi.is_empty() {
             continue;
         }
         if k.forme != Forme::Image {
@@ -59,34 +58,15 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         noms = noms.child(row().h(RANGEE).pl(12.0).items_center().child(mot("Aucun calque", 15.0, 500.0, th.attenue)));
     }
 
-    let roue = |s: &mut Etat, e: WheelEvent, _: &mut rune::Tx| {
-        if e.mods.cmd {
-            s.zoomer(if e.dy > 0.0 { 1.25 } else { 0.8 });
-        } else if e.dx.abs() > e.dy.abs() {
-            s.faire_defiler(-e.dx);
-        } else {
-            // La liste défile de haut en bas.
-            return false;
-        }
-        true
-    };
-    let aller = |s: &mut Etat, d: &mut Drag, _: &mut rune::Tx| {
-        if d.phase == Phase::Down {
-            s.jouer(false);
-        }
-        s.tirer_la_tete(d.x);
-    };
+    // Sur les calques, la molette seule défile de haut en bas.
+    let roue_liste = |s: &mut Etat, e: WheelEvent, tx: &mut Tx| (e.mods.cmd || e.dx.abs() > e.dy.abs()) && roue(s, e, tx);
     let regle = row().w_full().h(REGLE).shrink_by(0.0).child(el().w(NOMS).shrink_by(0.0)).child(
-        el().key("motion/regle").grow(1.0).min_w(0.0).h(REGLE).clip_soft(0.0).cursor(Cursor::Pointer).on_wheel(roue).on_drag(aller)
-            .child(regle(s))
-            .child(el().absolute(0.0, 0.0).size(2.0, REGLE).fill(th.tete).live_offset(&s.tete)
-                .child(row().absolute(2.0, 0.0).h(20.0).px(6.0).items_center().fill(th.tete)
-                    .child(mot(temps(0, false), 13.0, 700.0, th.sur_tete).live_text(&s.temps_court)))),
+        bandeau(s, "motion/regle", REGLE),
     );
-    let h = y.max(haut - 54.0 - REGLE - 12.0);
-    let pistes = el().key("motion/pistes").grow(1.0).min_w(0.0).h(h).clip_soft(0.0).on_wheel(roue)
+    let h = y.max(haut - 54.0 - REGLE - BARRE);
+    let pistes = attrapable(el().key("motion/pistes").grow(1.0).min_w(0.0).h(h).clip_soft(0.0)).on_wheel(roue_liste)
         .child(fonds)
-        .child(el().key("motion/fond").absolute(0.0, 0.0).w_full().h(h).cursor(Cursor::Pointer).on_drag(aller))
+        .child(el().key("motion/fond").absolute(0.0, 0.0).w_full().h(h).cursor(Cursor::Pointer).on_drag(tirer_la_barre))
         .children(dessus)
         .children(guide(s, h))
         .child(el().absolute(0.0, 0.0).size(2.0, h).fill(th.tete).live_offset(&s.tete));
@@ -106,11 +86,11 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         .child(bouton("motion/pres", Some(&ic::ZOOM_PLUS), "").aide("Voir de plus près").el(th, |s: &mut Etat| s.zoomer(1.4)))
         .child(bouton("motion/tout", None, "Tout voir").el(th, |s: &mut Etat| s.voir_tout()));
     row().w_full().h(haut).shrink_by(0.0).gap(4.0).items_stretch()
-        .child(col().grow(1.0).min_w(0.0).min_h(0.0).px(12.0).pb(12.0).fill(th.timeline)
+        .child(col().grow(1.0).min_w(0.0).min_h(0.0).px(12.0).fill(th.timeline)
             .child(outils)
             .child(regle)
-            .child(col().key("motion/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
-                .child(row().w_full().child(noms).child(pistes))))
+            .child(liste(s, "motion/liste", NOMS + s.largeur.get(), haut - 54.0 - REGLE - BARRE, h, row().w_full().child(noms).child(pistes)))
+            .child(row().w_full().h(BARRE).shrink_by(0.0).child(el().w(NOMS).shrink_by(0.0)).child(barre(s, "motion/barre"))))
 }
 
 /// Passer d'une scène à l'autre, en ajouter une.
@@ -194,14 +174,16 @@ fn teintes(s: &Etat, k: &Calque, debut: Images, y: f32) -> Vec<El> {
         let (a, b) = (s.x(debut + a.t), s.x(debut + b.t));
         r.push(el().absolute(a, y + LIGNE / 2.0 - 1.0).size((b - a).max(0.0), 2.0).fill(th.attenue));
     }
+    let xs: Vec<_> = k.couleurs.iter().map(|c| s.x(debut + c.t)).collect();
     r.extend(k.couleurs.iter().enumerate().map(|(i, c)| {
+        let (gauche, m) = prise(&xs, i);
         let choisie = s.motion.teinte == Some(i);
         let dessin = Shape::new()
-            .fill(losange(11.0, LIGNE / 2.0, if choisie { 11.0 } else { 9.0 }), if choisie { th.exporter } else { th.encre })
-            .fill(losange(11.0, LIGNE / 2.0, 6.5), rgb(c.couleur));
+            .fill(losange(m, LIGNE / 2.0, if choisie { 11.0 } else { 9.0 }), if choisie { th.exporter } else { th.encre })
+            .fill(losange(m, LIGNE / 2.0, 6.5), rgb(c.couleur));
         el().key(format!("losange/{}/couleur/{i}", k.id)).role("button").label(format!("Couleur à {}", temps(c.t, true)))
-            .absolute((s.x(debut + c.t) - 11.0).max(-3.0), y).size(22.0, LIGNE).cursor(Cursor::Grab).shape(dessin)
-            .on_drag(move |s: &mut Etat, d: &mut Drag, _| s.tirer_teinte(d, i))
+            .absolute(gauche, y).size(2.0 * m, LIGNE).cursor(Cursor::Grab).shape(dessin)
+            .on_drag(move |s: &mut Etat, d: &mut Drag, tx| s.tirer_teinte(d, tx, i))
     }));
     r
 }
@@ -221,13 +203,28 @@ fn entete(s: &Etat, k: &Calque, choisi: bool) -> El {
     let nom = row().h(RANGEE - 1.0).grow(1.0).min_w(0.0).gap(8.0).items_center()
         .child(el().size(13.0, 13.0).fill(teinte(k, th.attenue)).border(1.0, encre))
         .child(mot(nom_calque(k), 15.0, 600.0, encre).truncate().grow(1.0).min_w(0.0));
-    let nom = appuyable(nom, &format!("calque/{id}/nom"), &format!("Choisir {}", nom_calque(k)), true, th, move |s: &mut Etat| s.choisir(Some(id)));
+    let nom = appuyable(nom, &format!("calque/{id}/nom"), &format!("Choisir {}", nom_calque(k)), true, th, move |s: &mut Etat, tx: &mut Tx| {
+        let m = tx.mods();
+        let ajoute = m.cmd || m.shift;
+        s.prendre(id, ajoute);
+        if !ajoute {
+            s.aussi.clear();
+        }
+    });
     row().w_full().h(RANGEE).pb(1.0).child(row().w_full().h(RANGEE - 1.0).fill(if choisi { th.choix } else { th.piste }).child(oeil).child(nom))
+}
+
+/// Zone à attraper autour du losange `i` : son bord gauche et sa moitié. Plus large que le dessin,
+/// sauf si un voisin est tout près.
+fn prise(xs: &[f32], i: usize) -> (f32, f32) {
+    let voisins = [i.checked_sub(1).map(|j| xs[i] - xs[j]), xs.get(i + 1).map(|x| x - xs[i])];
+    let m = voisins.into_iter().flatten().fold(16.0f32, |m, ecart| m.min(ecart / 2.0)).max(11.0);
+    // Au tout début du calque, le losange reste entier au bord de la liste.
+    (if xs[i] > -1.0 { (xs[i] - m).max(8.0 - m) } else { xs[i] - m }, m)
 }
 
 /// Les losanges d'un réglage, reliés par un trait.
 fn cles(s: &Etat, k: &Calque, p: Propriete, debut: Images, y: f32) -> Vec<El> {
-    const L: f32 = 22.0;
     let th = &s.theme;
     let id = k.id;
     let place = |t: f64| {
@@ -241,21 +238,20 @@ fn cles(s: &Etat, k: &Calque, p: Propriete, debut: Images, y: f32) -> Vec<El> {
         let (a, b) = (place(a.t), place(b.t));
         r.push(el().absolute(a, y + LIGNE / 2.0 - 1.0).size((b - a).max(0.0), 2.0).fill(th.attenue));
     }
-    r.extend(v.iter().map(|c| {
+    let xs: Vec<_> = v.iter().map(|c| place(c.t)).collect();
+    r.extend(v.iter().enumerate().map(|(i, c)| {
+        let (gauche, milieu) = prise(&xs, i);
         let t = c.t as Images;
         let choisie = s.motion.cle == Some((p, t));
-        let m = [L / 2.0, LIGNE / 2.0];
+        let m = [milieu, LIGNE / 2.0];
         let mut dessin = Shape::new();
         if choisie {
             dessin = dessin.fill(losange(m[0], m[1], 10.0), th.encre);
         }
         dessin = dessin.fill(losange(m[0], m[1], 7.0), if choisie { th.exporter } else { th.encre });
-        // Au tout début du calque, le losange reste entier au bord de la liste.
-        let x = place(c.t);
-        let gauche = if x > -1.0 { (x - L / 2.0).max(-3.0) } else { x - L / 2.0 };
         el().key(format!("losange/{id}/{}/{t}", nom(p))).role("button").label(format!("{} à {}", nom(p), temps(t, true)))
-            .absolute(gauche, y).size(L, LIGNE).cursor(Cursor::Grab).shape(dessin)
-            .on_drag(move |s: &mut Etat, d: &mut Drag, _| s.tirer_cle(d, id, p, t))
+            .absolute(gauche, y).size(2.0 * milieu, LIGNE).cursor(Cursor::Grab).shape(dessin)
+            .on_drag(move |s: &mut Etat, d: &mut Drag, tx| s.tirer_cle(d, tx, id, p, t))
     }));
     r
 }
@@ -356,7 +352,14 @@ pub fn courbe(s: &Etat) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::{point, valeur};
+    use super::{point, prise, valeur};
+
+    #[test]
+    fn les_losanges_se_prennent_de_loin_sans_voler_le_clic_du_voisin() {
+        assert_eq!(prise(&[100.0], 0), (84.0, 16.0));
+        assert_eq!(prise(&[100.0, 126.0], 1), (113.0, 13.0));
+        assert_eq!(prise(&[0.0], 0), (-8.0, 16.0), "entier au bord");
+    }
 
     #[test]
     fn la_souris_retrouve_le_point_de_la_courbe() {

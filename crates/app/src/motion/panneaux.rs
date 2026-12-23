@@ -158,7 +158,7 @@ pub fn animations(s: &Etat) -> El {
                 }
             }));
     }
-    c
+    c.children(crate::sons::bouton_effet(s))
 }
 
 // ---- réglages

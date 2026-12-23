@@ -52,7 +52,7 @@ pub fn battre(s: &mut Etat, t: f64, tx: &mut Tx) -> bool {
         return false;
     }
     let passe = t - *m.depuis.get_or_insert(t);
-    if passe < DUREE && matches!(s.fenetre, Some(Fenetre::Jeter(_) | Fenetre::JeterScene(_))) {
+    if passe < DUREE && matches!(s.fenetre, Some(Fenetre::Jeter(_) | Fenetre::JeterScene(_) | Fenetre::JeterGroupe(_))) {
         m.montrer((passe / DUREE) as f32);
         tx.wake_after(Duration::from_millis(33));
         return false;
@@ -61,6 +61,7 @@ pub fn battre(s: &mut Etat, t: f64, tx: &mut Tx) -> bool {
     match s.fenetre.take() {
         Some(Fenetre::Jeter(nom)) => s.jeter(&nom),
         Some(Fenetre::JeterScene(id)) => s.supprimer_scene(id),
+        Some(Fenetre::JeterGroupe(ids)) => s.supprimer_tous(ids),
         // Fermée en route, avec Échap par exemple.
         autre => s.fenetre = autre,
     }
@@ -162,6 +163,32 @@ mod tests {
         rt.pointer_up(x, y);
         rt.update(|s, _| s.annuler());
         assert_eq!(rt.state.projet().scenes.len(), 1, "elle revient");
+    }
+
+    #[test]
+    fn un_groupe_qui_contient_une_scene_demande_le_meme_appui() {
+        let mut rt = ouvrir();
+        rt.update(|s, _| {
+            s.fenetre = None;
+            s.ouvrir_page(Page::Montage);
+            let titre = s.agir(Action::AjouterTitre { debut: 0, texte: "a".into(), style: projet::StyleTitre::Simple }).unwrap();
+            // La scène n'est pas en tête du groupe.
+            s.prendre(s.projet().scenes[0].id, false);
+            s.prendre(titre, true);
+            s.supprimer();
+        });
+        for _ in 0..30 {
+            rt.frame(1.0 / 30.0);
+        }
+        let (x, y) = rt.find("maintenir").unwrap();
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.frame(0.02);
+        assert_eq!((passer(&mut rt, 10.0, 12.8), rt.state.projet().titres.len()), (1, 1));
+        assert_eq!((passer(&mut rt, 12.8, 13.1), rt.state.projet().titres.len()), (0, 0));
+        rt.pointer_up(x, y);
+        rt.update(|s, _| s.annuler());
+        assert_eq!((rt.state.projet().scenes.len(), rt.state.projet().titres.len()), (1, 1), "un seul Annuler remet tout");
     }
 
     #[test]

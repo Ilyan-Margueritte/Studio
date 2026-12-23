@@ -8,7 +8,7 @@ use crate::dossier::Gouts;
 use crate::theme::{Theme, temps};
 use crate::travaux::{Demande, Fait, Travaux};
 use film::{Ou, Suivi};
-use projet::{Action, DUREE_MIN, Format, Genre, Historique, Id, Images, Piste, Projet, StyleTitre, Titre};
+use projet::{Action, DUREE_MIN, Format, Genre, Historique, Id, Images, Morceaux, Piste, Projet, StyleTitre, Titre};
 use partage::Verrou;
 use rune::{FileDialogOptions, Live, LiveText, Pixels, TextEdit, Tx, Waker};
 use std::cell::{Cell, RefCell};
@@ -21,7 +21,6 @@ use std::time::Duration;
 /// Durée la plus longue permise quand on étire une photo ou un titre : une heure.
 const TRES_LONG: Images = 30 * 3600;
 const AIMANT_PX: f32 = 8.0;
-pub const ECHELLES: (f32, f32) = (0.02, 12.0);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
@@ -49,6 +48,8 @@ pub enum Fenetre {
     Jeter(String),
     /// Supprimer cette scène.
     JeterScene(Id),
+    /// Supprimer plusieurs éléments, dont une scène.
+    JeterGroupe(Vec<Id>),
     /// Changer le nom d'un calque ou d'une scène.
     Nommer(Id),
     Aide,
@@ -135,6 +136,7 @@ pub struct Etat {
     pub page: Page,
     pub motion: crate::motion::Motion,
     pub ecoute: crate::ecoute::Ecoute,
+    pub sons: crate::sons::Sons,
     pub ia: crate::ia::Ia,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
@@ -156,6 +158,10 @@ pub struct Etat {
     reprise: Option<Reprise>,
 
     pub choix: Option<Id>,
+    /// Les autres éléments choisis avec lui.
+    pub aussi: Vec<Id>,
+    /// Ce qui a été copié. Vidé quand on ouvre un autre film.
+    pub presse: Option<Morceaux>,
     pub texte: TextEdit,
     pub glisse: Option<Glisse>,
     pub aimant: bool,
@@ -165,12 +171,18 @@ pub struct Etat {
     pub defile: f32,
     /// Largeur visible des pistes, connue quand la vue se dessine.
     pub largeur: Cell<f32>,
+    /// Bord gauche des pistes dans la fenêtre.
+    pub gauche_frise: f32,
+    /// « Tout voir » est en place : il suit la largeur jusqu'au prochain zoom.
+    pub tout: bool,
     /// Taille et échelle de la fenêtre, pour le diagnostic.
     pub ecran: RefCell<String>,
     /// La fermeture a déjà été refusée une fois, faute d'avoir pu enregistrer.
     pub prevenu: bool,
     pub export_prevenu: bool,
     pub tete: Live<[f32; 2]>,
+    /// Place du pouce de la barre qui défile de haut en bas.
+    pub pouce_haut: Live<[f32; 2]>,
     pub temps: LiveText,
     pub temps_court: LiveText,
 
@@ -218,6 +230,7 @@ impl Etat {
             page: Page::Montage,
             motion: Default::default(),
             ecoute: crate::ecoute::Ecoute::nouveau(),
+            sons: crate::sons::Sons::nouveau(),
             ia: crate::ia::Ia::nouveau(),
             onglet: Onglet::Medias,
             fenetre: None,
@@ -235,16 +248,21 @@ impl Etat {
             sans_son: false,
             reprise: None,
             choix: None,
+            aussi: vec![],
+            presse: None,
             texte: TextEdit::default(),
             glisse: None,
             aimant: true,
             echelle: 0.5,
             defile: 0.0,
             largeur: Cell::new(1190.0),
+            gauche_frise: 0.0,
+            tout: true,
             ecran: RefCell::default(),
             prevenu: false,
             export_prevenu: false,
             tete: Live::new([0.0, 0.0]),
+            pouce_haut: Live::new([0.0, 0.0]),
             temps: LiveText::new(temps(0, true)),
             temps_court: LiveText::new(temps(0, false)),
             fichiers: HashMap::new(),
@@ -305,6 +323,7 @@ impl Etat {
         if let Some(t) = &self.travaux {
             t.surveiller(None);
         }
+        self.sons.arreter();
         (self.accueil, self.fenetre, self.choix) = (true, None, None);
         self.films = dossier::films();
         if let Some(t) = &self.travaux {
@@ -419,7 +438,7 @@ impl Etat {
         self.jouer(false);
         self.film = Historique::nouveau(p);
         (self.choix, self.position, self.fenetre, self.accueil) = (None, 0, None, false);
-        self.motion = Default::default();
+        (self.motion, self.presse, self.aussi) = Default::default();
         self.ia.oublier();
         self.scene = self.projet().scenes.first().map(|s| s.id);
         self.preparer_fichiers();
@@ -511,7 +530,7 @@ impl Etat {
         self.apres(r, true);
     }
 
-    fn apres(&mut self, r: Result<Option<Id>, projet::Refus>, continu: bool) -> Option<Id> {
+    pub fn apres<T: Default>(&mut self, r: Result<T, projet::Refus>, continu: bool) -> T {
         match r {
             Ok(id) => {
                 self.message = None;
@@ -523,15 +542,15 @@ impl Etat {
             }
             Err(e) => {
                 self.dire(e.to_string());
-                None
+                self.recadrer();
+                T::default()
             }
         }
     }
 
     /// Tous les changements de l'IA, en une seule étape.
     pub fn lot_ia(&mut self, actions: Vec<Action>) {
-        let r = self.film.lot(actions).map(|_| None);
-        self.apres(r, false);
+        self.agir_tous(actions);
         self.choisir(self.choix);
     }
 
@@ -559,15 +578,25 @@ impl Etat {
         self.enregistrer_a = None;
         if self.scene.is_some_and(|x| !self.existe(x)) {
             self.scene = self.projet().scene_a(self.position).or(self.projet().scenes.last().map(|s| s.id));
+            if self.page == Page::Motion {
+                self.voir_tout();
+            }
         }
         let (debut, fin) = self.limites();
         self.position = self.position.clamp(debut, fin.max(debut));
         if self.choix.is_some_and(|c| !self.existe(c)) {
             self.choix = None;
         }
-        if matches!(self.fenetre, Some(Fenetre::JeterScene(id) | Fenetre::Nommer(id)) if !self.existe(id)) {
+        let disparu = match &self.fenetre {
+            Some(Fenetre::JeterScene(id) | Fenetre::Nommer(id)) => !self.existe(*id),
+            Some(Fenetre::JeterGroupe(ids)) => ids.iter().any(|id| !self.existe(*id)),
+            _ => false,
+        };
+        if disparu {
             self.fenetre = None;
         }
+        self.oublier_les_disparus();
+        self.recadrer();
         if self.joue {
             self.jouer(true);
         } else {
@@ -575,7 +604,7 @@ impl Etat {
         }
     }
 
-    fn existe(&self, id: Id) -> bool {
+    pub fn existe(&self, id: Id) -> bool {
         let p = self.projet();
         p.clips.iter().any(|c| c.id == id) || p.titres.iter().any(|t| t.id == id) || p.musiques.iter().any(|m| m.id == id) || p.calques.iter().any(|c| c.id == id) || p.scenes.iter().any(|s| s.id == id)
     }
@@ -612,6 +641,7 @@ impl Etat {
     /// Joue ce morceau, puis revient à `retour`.
     pub fn revoir(&mut self, debut: Images, duree: Images, retour: Images) {
         self.position = debut;
+        self.amener(debut);
         self.jouer(true);
         (self.fin_revue, self.retour) = (Some(debut + duree), Some(retour));
     }
@@ -628,6 +658,7 @@ impl Etat {
     pub fn choisir(&mut self, id: Option<Id>) {
         if id != self.choix {
             (self.motion.cle, self.motion.teinte) = (None, None);
+            self.aussi.clear();
         }
         self.choix = id.filter(|i| self.existe(*i));
         if let Some(t) = self.texte_choisi() {
@@ -651,15 +682,29 @@ impl Etat {
     }
 
     pub fn supprimer(&mut self) {
-        match self.choix {
-            Some(id) if self.projet().scenes.iter().any(|x| x.id == id) => self.demander_supprimer_scene(id),
-            Some(id) => _ = self.agir(Action::Supprimer { id }),
-            None => self.dire("Cliquez d'abord sur le clip à supprimer."),
+        let ids: Vec<_> = self.choisis().collect();
+        let scene = ids.iter().copied().find(|id| self.projet().scenes.iter().any(|x| x.id == *id));
+        match scene {
+            _ if ids.is_empty() => self.dire("Cliquez d'abord sur le clip à supprimer."),
+            None => self.supprimer_tous(ids),
+            Some(id) if ids.len() == 1 => self.demander_supprimer_scene(id),
+            // Une scène dans le groupe : on demande avant, pour tout le groupe.
+            Some(_) => {
+                self.jouer(false);
+                self.fenetre = Some(Fenetre::JeterGroupe(ids));
+            }
         }
+    }
+
+    pub fn supprimer_tous(&mut self, ids: Vec<Id>) {
+        self.agir_tous(ids.into_iter().map(|id| Action::Supprimer { id }).collect());
     }
 
     pub fn dupliquer(&mut self) {
         let Some(id) = self.choix else { return };
+        if !self.aussi.is_empty() {
+            return self.dupliquer_tous();
+        }
         let neuf = self.agir(Action::Dupliquer { id });
         self.choisir(neuf);
     }
@@ -728,6 +773,7 @@ impl Etat {
             Fait::Demande(d) => self.servir(d),
             Fait::Paroles(film, r) => self.paroles_recues(&film, r),
             Fait::Modele(r) => self.modele_recu(r),
+            Fait::Sons(r) => self.son_recu(r),
             Fait::Ia(n) => self.ia_recue(n),
             Fait::MiseAJour(p) => {
                 self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
@@ -747,6 +793,21 @@ impl Etat {
         }
     }
 
+    /// Pose un son prêt sur la piste Sons. Un fichier déjà dans le film n'y entre pas deux fois.
+    pub fn poser_son(&mut self, chemin: PathBuf, duree: Images, debut: Images) -> Option<Id> {
+        let premier = self.projet().duree() == 0;
+        let deja = self.projet().medias.iter().find(|m| m.chemin == chemin).map(|m| m.id);
+        let id = self.agir(match deja {
+            Some(media) => Action::Poser { media, debut, piste: Piste::Sons },
+            None => bruitages::poser(chemin, duree, debut),
+        });
+        self.preparer_fichiers();
+        if premier {
+            self.voir_tout();
+        }
+        id
+    }
+
     // ---- lecture
 
     /// L'aperçu lit la copie légère dès qu'elle est prête.
@@ -758,10 +819,15 @@ impl Etat {
     pub fn jouer(&mut self, oui: bool) {
         (self.lecture, self.fin_revue, self.retour, self.reprise) = (None, None, None, None);
         let (debut, fin) = self.limites();
+        let commence = !self.joue;
         self.joue = oui && self.vu().duree() > debut && fin > debut;
         if self.joue {
+            self.sons.arreter();
             if self.position + 1 >= fin || self.position < debut {
                 self.position = debut;
+            }
+            if commence {
+                self.amener(self.position);
             }
             if let Some(f) = &self.fixe {
                 f.taire();
@@ -775,7 +841,7 @@ impl Etat {
     }
 
     /// Ce que l'aperçu montre : tout le film, ou la scène seule.
-    fn a_l_ecran(&self) -> Arc<Projet> {
+    pub fn a_l_ecran(&self) -> Arc<Projet> {
         let mut p = self.vu().clone();
         if self.page == Page::Motion {
             p.coupees.retain(|c| *c != Piste::Motion);
@@ -802,8 +868,13 @@ impl Etat {
         }
     }
 
-    /// Place la tête de lecture.
+    /// Place la tête de lecture, et la garde en vue.
     pub fn aller(&mut self, image: Images) {
+        self.placer(image);
+        self.amener(self.position);
+    }
+
+    fn placer(&mut self, image: Images) {
         let (debut, fin) = self.limites();
         self.suspendre();
         self.position = image.clamp(debut, fin.saturating_sub(1).max(debut));
@@ -812,38 +883,22 @@ impl Etat {
 
     // ---- timeline
 
+    /// Moment du film au bord gauche de la timeline, sans défiler.
+    fn origine(&self) -> Images {
+        self.scene.filter(|_| self.page == Page::Motion).map_or(0, |s| self.projet().bornes(s).0)
+    }
+
     pub fn x(&self, t: Images) -> f32 {
-        (t as f32 - self.limites().0 as f32) * self.echelle - self.defile
+        (t as f32 - self.origine() as f32) * self.echelle - self.defile
     }
 
     pub fn image_a(&self, x: f32) -> Images {
-        self.limites().0 + ((x + self.defile) / self.echelle).round().max(0.0) as Images
-    }
-
-    pub fn zoomer(&mut self, fois: f32) {
-        let x = self.x(self.position).clamp(0.0, self.largeur.get());
-        let sous = (x + self.defile) / self.echelle;
-        self.echelle = (self.echelle * fois).clamp(ECHELLES.0, ECHELLES.1);
-        self.defile = sous * self.echelle - x;
-        self.faire_defiler(0.0);
-    }
-
-    pub fn faire_defiler(&mut self, points: f32) {
-        let (debut, fin) = self.limites();
-        let fin = (fin - debut) as f32 * self.echelle;
-        self.defile = (self.defile + points).clamp(0.0, (fin - self.largeur.get() * 0.5).max(0.0));
-    }
-
-    pub fn voir_tout(&mut self) {
-        let (debut, fin) = self.limites();
-        let duree = (fin - debut).max(if self.page == Page::Motion { 60 } else { 300 }) as f32;
-        self.echelle = (self.largeur.get() * 0.92 / duree).clamp(ECHELLES.0, ECHELLES.1);
-        self.defile = 0.0;
+        self.origine() + ((x + self.defile) / self.echelle).round().max(0.0) as Images
     }
 
     /// Début et durée d'un élément, en tenant compte de ce qu'on est en train de glisser.
     pub fn place(&self, id: Id, debut: Images, duree: Images) -> (Images, Images) {
-        let Some(g) = self.glisse.filter(|g| g.id == id) else { return (debut, duree) };
+        let Some(g) = self.glisse.filter(|g| g.id == id || g.prise == Prise::Milieu && self.est_choisi(id)) else { return (debut, duree) };
         let plus = |a: Images, e: i64| (i64::from(a) + e).max(0) as Images;
         match g.prise {
             Prise::Milieu => (plus(debut, g.ecart), duree),
@@ -852,8 +907,15 @@ impl Etat {
         }
     }
 
+    /// Là où finit, pour l'instant, ce que la souris tient.
+    pub fn fin_tenue(&self) -> Option<Images> {
+        let id = self.glisse?.id;
+        let (d, l) = self.mesures(id).map(|(d, l, ..)| self.place(id, d, l))?;
+        Some(d + l)
+    }
+
     /// (début, durée, déjà caché à gauche, durée totale du fichier, suit la file des clips)
-    fn mesures(&self, id: Id) -> Option<(Images, Images, Images, Images, bool)> {
+    pub fn mesures(&self, id: Id) -> Option<(Images, Images, Images, Images, bool)> {
         let p = self.projet();
         let total = |m: Id| p.media(m).map_or(0, |m| if m.genre == Genre::Image { TRES_LONG } else { m.duree });
         p.clips_places().find(|(_, c)| c.id == id).map(|(d, c)| (d, c.duree, c.depuis, total(c.media), true))
@@ -870,7 +932,8 @@ impl Etat {
     pub fn reperes(&self, sauf: Option<Id>) -> Vec<Images> {
         let p = self.projet();
         let bouts = |d: Images, l: Images| [d, d + l];
-        let autre = |id: Id| Some(id) != sauf;
+        // Ce qui bouge ensemble ne se colle pas à soi-même.
+        let autre = |id: Id| Some(id) != sauf && (sauf.is_none() || !self.est_choisi(id));
         let mut r = vec![0];
         r.extend(p.clips_places().filter(|(_, c)| autre(c.id)).flat_map(|(d, c)| bouts(d, c.duree)));
         if self.page == Page::Motion {
@@ -896,8 +959,8 @@ impl Etat {
 
     /// Tire la tête de lecture : elle se colle aussi.
     pub fn tirer_la_tete(&mut self, x: f32) {
-        let t = self.image_a(x);
-        self.aller(self.repere_pres(t, self.reperes(None)).unwrap_or(t));
+        let t = self.image_a(x.clamp(0.0, self.largeur.get()));
+        self.placer(self.repere_pres(t, self.reperes(None)).unwrap_or(t));
     }
 
     /// Souris déplacée de `points` depuis la prise.
@@ -920,7 +983,7 @@ impl Etat {
         }
         let i = i64::from;
         let ecart = match g.prise {
-            Prise::Milieu => e.max(-i(debut)),
+            Prise::Milieu => e.max(-i(self.premier_tenu(g.id).unwrap_or(debut))),
             Prise::Gauche => e.clamp(-i(depuis).min(i(debut)), i(duree) - i(DUREE_MIN)),
             Prise::Droite if total == TRES_LONG => e.clamp(i(DUREE_MIN) - i(duree), i(TRES_LONG) - i(duree)),
             Prise::Droite => e.clamp(i(DUREE_MIN) - i(duree), (i(total) - i(depuis) - i(duree)).max(0)),
@@ -929,6 +992,10 @@ impl Etat {
             self.guide = None;
         }
         self.glisse = Some(Glisse { ecart, ..g });
+        if file && g.prise != Prise::Milieu {
+            // L'aperçu montre le bord qu'on tire.
+            self.montrer();
+        }
     }
 
     pub fn lacher(&mut self, annule: bool) {
@@ -937,37 +1004,34 @@ impl Etat {
         let m = self.mesures(g.id);
         let place = m.map(|(d, l, ..)| self.place(g.id, d, l));
         self.glisse = None;
+        if g.prise != Prise::Milieu {
+            self.montrer();
+        }
         let (Some((_, _, depuis, _, file)), Some((debut, duree))) = (m, place) else { return };
         if annule || g.ecart == 0 {
-            return;
+            return self.recadrer();
         }
         let id = g.id;
+        if g.prise == Prise::Milieu {
+            return self.deplacer_tenus(g);
+        }
         if self.titre_choisi().is_some() {
             self.modifier_titre("place", |t| (t.debut, t.duree) = (debut, duree));
             self.film.finir();
             return;
         }
         if self.calque_choisi().is_some() {
-            if g.prise == Prise::Milieu {
-                self.modifier_calque("place", |c| c.debut = debut);
-            } else {
-                // Tiré par un bord, ses losanges gardent leur moment dans le film : leur numéro change.
-                self.modifier_calque("place", |c| c.rogner(debut, duree));
-                (self.motion.cle, self.motion.teinte) = (None, None);
-            }
+            // Tiré par un bord, ses losanges gardent leur moment dans le film : leur numéro change.
+            self.modifier_calque("place", |c| c.rogner(debut, duree));
+            (self.motion.cle, self.motion.teinte) = (None, None);
             self.film.finir();
             return;
         }
         match g.prise {
             _ if self.projet().scenes.iter().any(|s| s.id == id) => {
-                self.agir(if g.prise == Prise::Milieu { Action::Deplacer { id, debut } } else { Action::EtirerScene { id, duree } });
+                self.agir(Action::EtirerScene { id, duree });
             }
-            Prise::Milieu if file => {
-                let milieu = debut + duree / 2;
-                let rang = (self.projet().clips_places()).filter(|(d, c)| c.id != id && d + c.duree / 2 < milieu).count();
-                self.agir(Action::DeplacerClip { id, rang });
-            }
-            Prise::Milieu => _ = self.agir(Action::Deplacer { id, debut }),
+            Prise::Milieu => {}
             Prise::Droite => _ = self.agir(Action::Rogner { id, depuis, duree }),
             Prise::Gauche => {
                 let depuis = (i64::from(depuis) + g.ecart).max(0) as Images;
@@ -1084,9 +1148,10 @@ impl Etat {
         if self.joue
             && let Some((p, finie)) = self.lecture.as_ref().map(|l| (l.position(), l.finie()))
         {
+            // Qui regarde ailleurs pendant la lecture n'est pas ramené de force.
+            let suivie = self.tete_visible();
             self.position = p;
-            if self.x(p) > self.largeur.get() {
-                self.defile = (p - self.limites().0) as f32 * self.echelle;
+            if suivie && self.amener(p) {
                 change = true;
             }
             if finie || self.fin_revue.is_some_and(|f| p >= f) {
@@ -1102,7 +1167,8 @@ impl Etat {
             && let Some(f) = &self.fixe
         {
             self.a_montrer = false;
-            f.montrer(self.a_l_ecran(), self.ou(), self.position);
+            let (film, image) = self.image_du_bord().unwrap_or_else(|| (self.a_l_ecran(), self.position));
+            f.montrer(film, self.ou(), image);
         }
         let ici = self.position.saturating_sub(self.limites().0);
         let x = self.x(self.position);
