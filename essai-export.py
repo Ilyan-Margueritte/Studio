@@ -92,6 +92,19 @@ for nom, taille, *option in (("paysage", (1920, 1080)), ("vertical-9x16", (1080,
     for t in (1.0, 2.8, 4.0, 6.0):
         ffmpeg("-ss", t, "-i", video, "-frames:v", "1", "-vf", "scale=-2:480", sortie / f"{nom}-{t}.png")
     assert not list(sortie.glob("*temporaire*"))
+# Vingt calques animés à la fois : le dessin doit rester loin des 33 ms d'une image.
+charge = sortie / "chargé.json"
+cli("nouveau", charge)
+formes = ("texte", "anneau", "cadre", "coeur", "bulle", "hexagone", "trait", "rond", "etoile", "fond")
+cli("faire", charge, *(json.dumps({"action": "ajouter_calque", "debut": 0, "forme": f}) for f in ("fond",) + formes[:-1] * 2 + ("texte",)))
+calques = json.loads(cli("lire", charge))["calques"]
+assert len(calques) == 20 and len({(c["debut"], c["duree"]) for c in calques}) == 1
+for effets in (("eparpille", "vague"), ("curseur", "secoue"), ("compteur", "battement"), ("devoile", "berce"), ("gelatine", "va_et_vient")):
+    cli("faire", charge, *(json.dumps({"action": "animer_calque", "id": c["id"], "moment": m, "effet": e, "duree": 60 if m == "entree" else None})
+                           for c in calques for m, e in zip(("entree", "continu"), effets)))
+    temps = cli("mesurer", charge, 30)
+    print("vingt calques", *effets, ":", temps)
+    assert float(temps.split("suivantes ")[1].split(" ms")[0]) < 33, temps
 
 # Un fichier disparu : seul un fichier utile compte. Déplacé, il se retrouve avec son voisin.
 ici, ailleurs = sortie / "ici", sortie / "là-bas"
