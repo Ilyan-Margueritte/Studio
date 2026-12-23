@@ -20,6 +20,7 @@ mod icones;
 mod lecture;
 mod maintenir;
 mod mesures;
+mod modeles;
 mod motion;
 mod parametres;
 mod planches;
