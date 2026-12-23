@@ -34,6 +34,7 @@ pub fn decrire(p: &Projet, curseur: Images, choisi: Option<Id>) -> Value {
         "scenes": scenes.collect::<Vec<_>>(),
         "calques": p.calques.iter().map(|c| ecrire(serde_json::to_value(c))).collect::<Vec<_>>(),
         "pistes_coupees": p.coupees,
+        "tout_suit": p.tout_suit,
     })
 }
 

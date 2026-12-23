@@ -145,6 +145,7 @@ cliquer(260, H - 120)
 cliquer(193, H - 120, vers=(293, H - 120))
 f = attendre("le morceau est raccourci", lambda: film()["clips"][0]["duree"] < duree and film())
 assert f["clips"][0]["depuis"] == duree - f["clips"][0]["duree"], f["clips"]
+assert f["titres"][0]["debut"] == f["clips"][0]["duree"], "le titre posé au début du second morceau le suit"
 touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
 
@@ -177,6 +178,48 @@ attendre("la molette ramène au début", lambda: len(film()["clips"]) == 4 and f
 touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
 attendre("Annuler recolle les morceaux", lambda: len(film()["clips"]) == 2)
 cliquer(L - 70, H - 301)  # Tout voir
+
+# Depuis Médias : « Poser ici » à la barre de lecture, puis le fichier glissé au début du film.
+cliquer(round(188 + (L - 200) * 0.2), H - 262); cliquer(71, 295)
+attendre("le fichier est posé à la barre de lecture", lambda: [c["duree"] == 360 for c in film()["clips"]] == [False, True, False, False])
+capture("5a-pose-ici")
+touche(CTRL, ord("Z"))
+attendre("un seul Annuler l'enlève et recolle le morceau", lambda: len(film()["clips"]) == 2)
+cliquer(L - 70, H - 301)
+cliquer(71, 195, vers=(200, H - 130))
+attendre("le fichier glissé est au début", lambda: [c["duree"] == 360 for c in film()["clips"]] == [True, False, False])
+touche(CTRL, ord("Z"))
+attendre("Annuler l'enlève", lambda: len(film()["clips"]) == 2)
+cliquer(L - 70, H - 301)
+# Le petit bouton entre les deux morceaux les mélange.
+cliquer(L // 2, H - 118)
+attendre("le fondu enchaîné est posé", lambda: film()["clips"][1]["enchaine"] == 30)
+time.sleep(0.5); capture("5a-enchaine")
+touche(CTRL, ord("Z"))
+attendre("Annuler l'enlève aussi", lambda: film()["clips"][1]["enchaine"] == 0)
+# Vitesse, taille puis place de l'image, sur le premier morceau.
+avant = film()
+cliquer(L // 4, H - 262); cliquer(260, H - 140)
+cliquer(L - 107, 263)
+f = attendre("le morceau va deux fois plus vite", lambda: film()["clips"][0]["vitesse"] == 2 and film())
+assert abs(f["clips"][0]["duree"] * 2 - avant["clips"][0]["duree"]) <= 1, f["clips"]
+assert f["titres"][0]["debut"] == f["clips"][0]["duree"], "le titre suit le morceau d'après"
+time.sleep(1); capture("5a-vitesse")
+touche(CTRL, ord("Z"))
+attendre("Annuler rend la vitesse et la place du titre", lambda: film()["clips"] == avant["clips"] and film()["titres"] == avant["titres"])
+cliquer(L - 193, 334, vers=(L - 120, 334))
+attendre("l'image est agrandie", lambda: film()["clips"][0]["zoom"] > 1.2)
+cliquer(L // 2, 200, vers=(L // 2 - 60, 200))
+attendre("l'image suit la souris", lambda: film()["clips"][0]["cadre"][0] > 0.55 and film()["clips"][0]["cadre"][1] == 0.5)
+time.sleep(1); capture("5a-cadrage")
+touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
+attendre("Annuler remet l'image", lambda: film()["clips"] == avant["clips"])
+# « Tout suit » s'arrête d'un clic.
+cliquer(L - 417, H - 301)
+attendre("plus rien ne suit", lambda: film()["tout_suit"] is False)
+time.sleep(0.5); capture("5a-rien-ne-suit")
+touche(CTRL, ord("Z"))
+attendre("Annuler rend « Tout suit »", lambda: film()["tout_suit"])
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
 cliquer(643, 27)
