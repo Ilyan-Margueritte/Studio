@@ -46,7 +46,7 @@ pub fn jointure(s: &Etat, p: &Place, y: f32, h: f32) -> Vec<El> {
         let e = el().size(COTE, COTE).center().fill(if p.entree > 0 { th.choix } else { th.bouton })
             .child(icon(&ic::ENCHAINE, 16.0).color(if p.entree > 0 { th.sur_choix } else { th.encre }));
         v.push(el().absolute(x + (l - COTE) / 2.0, y + h - COTE - 1.0).size(COTE, COTE)
-            .child(appuyable(e, &format!("clip/{id}/enchainer"), aide, true, th, move |s: &mut Etat| s.poser_un_fondu(id))));
+            .child(appuyable(e, &format!("clip/{id}/enchainer"), aide, true, th, move |s: &mut Etat| s.poser_un_fondu(id)).help(aide)));
     }
     v
 }
