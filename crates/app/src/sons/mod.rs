@@ -241,9 +241,7 @@ impl Etat {
     fn son_rate(&mut self, e: &str) {
         self.sons.arreter();
         dossier::noter(&format!("son : {e}"));
-        let phrase = e.split(" (").next().unwrap_or(e);
-        let suite = if self.sons.volet == Volet::EnLigne { " Les sons de « Bruitages » marchent sans internet." } else { "" };
-        self.dire(format!("{phrase}{suite}"));
+        self.dire(e.split(" (").next().unwrap_or(e));
     }
 
     /// Le bruitage conseillé pour l'effet ouvert sur la page Motion, le moment où le poser, et sa durée s'il suit l'effet.
@@ -322,9 +320,8 @@ mod tests {
 
         s.son_recu(Recu::APoser("Un autre".into(), pret(), 0));
         assert!(s.projet().musiques.is_empty() && s.message.is_some(), "jamais dans le mauvais film");
-        s.sons.volet = Volet::EnLigne;
         s.son_recu(Recu::APoser("Essai".into(), Err("Pas de connexion. (curl 6)".into()), 0));
-        assert_eq!(s.message.as_deref(), Some("Pas de connexion. Les sons de « Bruitages » marchent sans internet."));
+        assert_eq!(s.message.as_deref(), Some("Pas de connexion."));
     }
 
     #[test]

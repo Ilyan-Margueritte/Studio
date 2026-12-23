@@ -132,7 +132,7 @@ fn telecharger(s: &Son, hotes: &[&str], recu: &Path, stop: &AtomicBool) -> Resul
         }
     }
     let _ = std::fs::remove_file(recu);
-    Err(format!("Ce son n'a pas pu être téléchargé. Vérifiez votre connexion à internet. ({})", soucis.join(" ; ")))
+    Err(format!("Ce son n'a pas pu être téléchargé. Vérifiez votre connexion à internet : sans elle, les sons de « Bruitages » marchent toujours. ({})", soucis.join(" ; ")))
 }
 
 /// Un son de quelques millièmes de seconde ne se pose pas dans un film : il est complété par du silence.

@@ -79,7 +79,7 @@ jobs:
           for s in montage titre clair sons bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
-          for s in bruitages sons-en-ligne; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x540 --at 1; done
+          for s in bruitages sons-en-ligne sons-hors-ligne; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x540 --at 1; done
           for s in bruitages sons-en-ligne sons-en-ligne-clair motion; do target/debug/studio --snap captures/$s-haut.png --scene $s --size 1366x1700 --at 1; done
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
           target/debug/studio --snap captures/introuvable-petit.png --scene introuvable --size 900x540 --at 1

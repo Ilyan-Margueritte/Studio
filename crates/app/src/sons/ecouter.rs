@@ -26,7 +26,7 @@ pub fn jouer(m: Matiere, arret: &AtomicBool) -> Result<(), String> {
 
 fn envoyer(morceaux: impl Iterator<Item = Vec<f32>>, arret: &AtomicBool) -> Result<(), String> {
     const PAS: Duration = Duration::from_millis(10);
-    let (sortie, tx) = Sortie::ouvrir()?;
+    let (sortie, tx) = Sortie::ouvrir().map_err(|e| format!("{}. ({e})", crate::fichiers::PAS_DE_SON))?;
     let mut donnes = 0;
     for mut m in morceaux {
         donnes += m.len() / 2;

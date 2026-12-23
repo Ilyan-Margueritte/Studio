@@ -48,6 +48,11 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         (s.sons.usage, s.sons.categories) = (Some("Impacts"), true);
         crate::sons::demo(s, Volet::EnLigne, "impacts/impact-deep-firm");
     }),
+    ("sons-hors-ligne", |s| {
+        montage(s);
+        crate::sons::demo(s, Volet::EnLigne, "");
+        s.dire("Ce son n'a pas pu être téléchargé. Vérifiez votre connexion à internet : sans elle, les sons de « Bruitages » marchent toujours.");
+    }),
     ("sons-en-ligne-rien", |s| {
         montage(s);
         s.sons.recherche = rune::TextEdit::new("xylophone");

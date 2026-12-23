@@ -165,7 +165,7 @@ pub fn bouton_ecouter(s: &Etat, m: &Media) -> El {
     let e = el().size(38.0, 44.0).center().fill(if joue { th.choix } else { th.bouton })
         .child(icon(if joue { &ic::PAUSE } else { &ic::LIRE }, 18.0).color(if joue { th.sur_choix } else { th.encre }));
     let aide = format!("{} {}", if joue { "Arrêter" } else { "Écouter" }, nom(&m.chemin));
-    appuyable(e, &format!("son/ecouter/{}", m.id), &aide, true, th, move |s: &mut Etat| s.ecouter(source.clone()))
+    appuyable(e, &format!("son/ecouter/{}", m.id), &aide, !s.absent(m), th, move |s: &mut Etat| s.ecouter(source.clone()))
 }
 
 /// La forme d'un son du film, en fond de sa ligne.
