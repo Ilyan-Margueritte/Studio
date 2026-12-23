@@ -14,7 +14,8 @@ const PLEIN: &str = "La version n'a pas pu être gardée : le disque est plein o
 impl Etat {
     pub fn voir_versions(&mut self) {
         self.confort.versions = versions::liste(&self.nom);
-        self.confort.texte = TextEdit::default();
+        // Prêt à taper un nom : Entrée garde la version.
+        self.confort.texte = TextEdit { focused: true, ..TextEdit::default() };
         self.ouvrir_fenetre(Fenetre::Versions);
     }
 

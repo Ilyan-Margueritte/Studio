@@ -81,6 +81,7 @@ threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), ser
 
 programme, fenetre = ouvrir()
 capture("0-accueil")
+assert u.SendMessageW(fenetre, 0x7F, 0, 0) and u.SendMessageW(fenetre, 0x7F, 1, 0), "la fenêtre n'a pas son icône"
 cliquer(160, 232)  # nouveau film, Montage
 time.sleep(1)
 r = wintypes.RECT(); u.GetClientRect(fenetre, ctypes.byref(r))
@@ -125,7 +126,7 @@ touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
-cliquer(625, 27)
+cliquer(704, 27)
 cliquer(229, 131)
 attendre("le rond est ajouté", lambda: film()["calques"][0]["forme"] == "rond")
 cliquer(219, 393)
@@ -160,7 +161,7 @@ attendre("la scène est supprimée", lambda: not film()["scenes"] and not film()
 time.sleep(0.5); capture("5d-scene-supprimee")
 touche(CTRL, ord("Z"))
 attendre("Annuler remet la scène", lambda: len(film()["scenes"]) == 1 and len(film()["calques"]) == 1)
-cliquer(510, 27)
+cliquer(582, 27)
 time.sleep(0.5)
 # Tirer les bords des zones, puis revenir au départ par un double-clic.
 gouts = lambda: json.loads((donnees / "gouts.json").read_text("utf-8"))
@@ -180,8 +181,15 @@ cliquer(L // 2, H - 262)
 touche(0x24)  # Début
 touche(ESPACE); time.sleep(2.5); capture("6-lecture"); touche(ESPACE)
 
+# Garder une version : la fenêtre attend déjà un nom, Entrée la garde.
+cliquer(318, 27); time.sleep(0.8)
+coller("Avant l'export"); touche(ENTREE)
+attendre("la version est gardée", lambda: [v.name for v in (donnees / "versions/Film 1").iterdir() if v.name.endswith(" Avant l'export v.json")])
+time.sleep(0.5); capture("6b-versions"); touche(0x1B); time.sleep(0.5)
+cliquer(L - 213, 27); time.sleep(0.8); capture("6c-parametres"); touche(0x1B); time.sleep(0.5)
+
 cliquer(L - 68, 27); time.sleep(1); capture("7-exporter")
-cliquer(L // 2, H // 2 + 85); time.sleep(2); capture("8-enregistrer")
+cliquer(L // 2, H // 2 + 109); time.sleep(2); capture("8-enregistrer")
 coller(str(video)); touche(ENTREE)
 attendre("la vidéo est exportée", video.exists, 60)
 time.sleep(1); capture("9-fini")
@@ -191,7 +199,7 @@ assert (v["width"], v["height"], int(v["nb_frames"])) == (1920, 1080, 360), v
 
 touche(0x1B); time.sleep(0.5)
 cliquer(L - 157, 27); time.sleep(0.8); capture("9b-aide")
-cliquer(L // 2 - 161, H // 2 + 149)
+cliquer(L // 2 - 221, H // 2 + 231)
 diagnostic = donnees / "diagnostic-studio.txt"
 attendre("le diagnostic est créé", diagnostic.exists)
 print(diagnostic.read_text("utf-8")[:900])
@@ -205,9 +213,9 @@ programme, fenetre = ouvrir()
 time.sleep(2); capture("10-rouvert")
 # Supprimer le film depuis l'accueil, puis le remettre.
 fichier = donnees / "films/Film 1.json"
-cliquer(L - 54, 27); time.sleep(0.5)  # « D'accord » : le bandeau de mise à jour décale la page
-cliquer(556, 210); time.sleep(0.8); capture("10b-supprimer")
-cliquer(L // 2 - 180, H // 2 + 44)
+capture("10a-accueil")
+cliquer(556, 242); time.sleep(0.8); capture("10b-supprimer")
+cliquer(L // 2 - 180, H // 2 + 58)
 attendre("le film est dans la corbeille", lambda: not fichier.exists() and list((donnees / "corbeille").iterdir()))
 time.sleep(0.5); capture("10c-supprime")
 cliquer(L - 97, 87)

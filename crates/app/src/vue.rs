@@ -556,7 +556,7 @@ fn gestes(th: &Theme) -> El {
         ("← →", "Une image. Avec Maj : une seconde"),
         ("Début, Fin", "Aller au bout du film"),
         ("Double-clic", "Ouvrir une scène rose"),
-        ("Tirer un bord", "Agrandir une zone. Double-clic : retour"),
+        ("Tirer un bord", "Agrandir une zone"),
     ];
     row().w_full().flex_wrap().gap(8.0).children(GESTES.into_iter().map(|(touche, effet)| {
         row().w(296.0).gap(8.0).items_center()

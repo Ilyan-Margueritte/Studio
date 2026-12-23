@@ -44,6 +44,7 @@ impl Theme {
         kit.metrics.dialog = Some(DialogMetrics {
             close_button_size: Some(ControlSize::ExtraLarge),
             title: Some(TextStyle::new(19.0, 800.0)),
+            padding: 20.0,
             ..DialogMetrics::kit(&kit)
         });
         for s in [&mut kit.ty.ui, &mut kit.ty.ui_medium, &mut kit.ty.ui_compact, &mut kit.ty.body] {
