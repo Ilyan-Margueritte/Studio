@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn un_bouton_sans_texte_a_une_bulle() {
-        for scene in ["montage", "motion", "motion-texte", "accueil", "parametres", "versions"] {
+        for scene in ["montage", "motion", "motion-texte", "accueil", "parametres", "versions", "ia-proposition", "ia-assistants"] {
             let rt = studio(scene);
             let tous = rt.elements();
             // Un losange est une marque à tirer, et son nom est écrit au début de sa ligne. La croix vient de la bibliothèque.

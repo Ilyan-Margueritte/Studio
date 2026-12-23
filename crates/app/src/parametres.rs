@@ -83,7 +83,11 @@ pub fn fenetre(s: &Etat) -> El {
         .child(ligne("Aimant", row()
             .child(choix("param/aimant", "Activé", s.aimant, |s| s.aimant = true))
             .child(choix("param/libre", "Coupé", !s.aimant, |s| s.aimant = false))))
-        .child(ligne("Sous-titres", row().child(bouton("param/ecoute", None, "Régler l'écoute").el(th, |s: &mut Etat| s.ouvrir_fenetre(Fenetre::Parole)))))
+        .child(ligne("Sous-titres et IA", row().child(bouton("param/ecoute", None, "Régler l'écoute").el(th, |s: &mut Etat| s.ouvrir_fenetre(Fenetre::Parole)))
+            .child(bouton("param/ia", None, "Choisir l'assistant").aide("Installer, connecter ou changer l'assistant du Studio IA").el(th, |s: &mut Etat| {
+                s.ouvrir_ia();
+                s.ouvrir_les_assistants();
+            }))))
         .child(ligne("Copies légères", row().h(32.0).child(mot(place, 15.0, 500.0, th.attenue).wrap())))
         .child(mot(version, 14.0, 500.0, th.attenue).wrap())
 }

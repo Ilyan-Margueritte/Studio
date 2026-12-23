@@ -37,7 +37,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Mouvement
 - Il montre d'où vient une chose, jamais pour décorer. Rien ne bouge au repos, ni pendant la lecture.
 - Deux ressorts pour toute l'application, dans `confort.rs` : `VIF` (0,25 s) pour un choix qui glisse, `POSE` (0,3 s) pour ce qui arrive ou s'en va. Aucun rebond.
-- Un bouton se serre à 97 % quand on appuie. Le fond de Montage / Motion et le trait des onglets glissent vers le choix.
+- Un bouton se serre à 97 % quand on appuie. Le fond de Montage, Motion, IA et le trait des onglets glissent vers le choix.
 - Fenêtre et message : 12 points et un fondu. Tuiles de l'accueil : 8 points, l'une après l'autre, 0,03 s d'écart, six au plus.
 - Changer de page, d'onglet ou d'élément choisi : l'ancien contenu part d'un coup, le nouveau apparaît en fondu. Les deux ne se mélangent jamais.
 - « Mouvements de Studio : le moins possible », ou le même choix dans le PC, coupe les déplacements.
@@ -49,7 +49,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 
 ## Mise en page (1366 x 768)
 - 4 px entre les panneaux, 12 px dans les panneaux, boutons de 38 px de haut.
-- En-tête 54 px. « Versions » y est à partir de 1240 de large ; en dessous, il est dans la fenêtre du nom du film. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
+- En-tête 54 px. Montage, Motion et IA y font chacun 110. « Versions » y est à partir de 1320 de large ; en dessous, il est dans la fenêtre du nom du film. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
 - Ces tailles sont celles de départ. On tire le bord entre deux zones pour les changer ; un trait gris de 3 x 36 marque la prise, un double-clic revient au départ. L'image garde au moins 340 x 130. Les tailles et les paramètres sont gardés d'une fois sur l'autre.
 - Timeline en bas : outils 46 px, règle 24 px, en-têtes de piste 172 px. Pistes : Titres 34, Vidéo 66 (vignettes), Sons 40 et Musique 40 (forme du son).
 

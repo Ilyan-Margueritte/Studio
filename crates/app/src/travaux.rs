@@ -53,6 +53,7 @@ pub enum Fait {
     Modele(Result<(), String>),
     /// Octets que prennent les copies légères.
     Place(u64),
+    Ia(crate::ia::Nouvelle),
 }
 
 /// Compte un travail tant qu'il existe : on ne quitte pas en laissant un `ffmpeg` derrière.
