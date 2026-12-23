@@ -1,10 +1,12 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
 use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
+use crate::fichiers::Copie;
 use crate::motion::Souris;
 use crate::theme::Theme;
 use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
 use rune::{Phase, Pixels};
+use std::sync::atomic::Ordering;
 
 pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("montage", montage),
@@ -131,7 +133,52 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         }
     }),
     ("accueil-vide", |s| s.accueil = true),
+    ("introuvable", introuvable),
+    ("introuvable-clair", |s| {
+        introuvable(s);
+        s.theme = Theme::nouveau(false);
+        s.onglet = Onglet::Sons;
+    }),
+    ("preparation", |s| {
+        montage(s);
+        fichier(s, "Plage du matin avec les enfants.mp4").copie = Copie::EnCours(0.62);
+        fichier(s, "Marché.mp4").copie = Copie::EnCours(0.0);
+    }),
+    ("sans-son", |s| {
+        montage(s);
+        s.compteurs.sans_son("démonstration".into());
+        s.sans_son = true;
+    }),
+    ("export-son", |s| {
+        montage(s);
+        s.suivi.sons.store(300, Ordering::Relaxed);
+        s.fenetre = Some(Fenetre::EnCours);
+    }),
+    ("export-fermer", |s| {
+        montage(s);
+        s.suivi.faites.store(500, Ordering::Relaxed);
+        s.export_prevenu = true;
+        s.fenetre = Some(Fenetre::EnCours);
+    }),
+    ("export-abime", |s| {
+        montage(s);
+        s.suivi.illisibles.lock().unwrap().push("Marché.mp4".into());
+        s.fenetre = Some(Fenetre::Fini("Vacances à la mer.mp4".into()));
+    }),
 ];
+
+fn fichier<'a>(s: &'a mut Etat, nom: &str) -> &'a mut Fichier {
+    s.fichiers.get_mut(std::path::Path::new(nom)).expect("dans le film de démonstration")
+}
+
+fn introuvable(s: &mut Etat) {
+    montage(s);
+    let clip = s.projet().clips[1].id;
+    s.agir(Action::Supprimer { id: clip });
+    fichier(s, "Plage du matin avec les enfants.mp4").absent = true;
+    fichier(s, "Vagues.wav").absent = true;
+    s.figer();
+}
 
 fn motion(s: &mut Etat) {
     s.page = Page::Motion;
@@ -172,7 +219,7 @@ fn montage(s: &mut Etat) {
     for (i, (nom, genre, duree, c)) in noms.into_iter().enumerate() {
         s.agir(Action::Importer { chemin: nom.into(), genre, duree, a_du_son: genre == Genre::Video, bruitage: None, proportion: 0.0, calque: None });
         let v = (0..8).map(|k| Pixels::from_rgba(96, 54, paysage(96, 54, c, i * 9 + k * 3))).collect();
-        s.fichiers.insert(nom.into(), Fichier { vignettes: v, copie: true, ..Default::default() });
+        s.fichiers.insert(nom.into(), Fichier { vignettes: v, copie: Copie::Prete, ..Default::default() });
     }
     for (nom, duree, bruitage) in [("Musique douce.mp3", 760, None), ("Vagues.wav", 150, Some(60))] {
         s.agir(Action::Importer { chemin: nom.into(), genre: Genre::Son, duree, a_du_son: true, bruitage, proportion: 0.0, calque: None });

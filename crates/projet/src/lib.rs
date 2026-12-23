@@ -67,6 +67,9 @@ pub struct Media {
     /// Largeur divisée par hauteur, pour une image. 0 : inconnue.
     #[serde(default)]
     pub proportion: f64,
+    /// Piste où ce son a été rangé à l'import. Absent des anciens films.
+    #[serde(default)]
+    pub piste: Option<Piste>,
 }
 
 /// Un morceau de vidéo ou une image. Les clips se suivent sans trou : leur place dans la liste
@@ -274,6 +277,22 @@ impl Projet {
 
     pub fn active(&self, piste: Piste) -> bool {
         !self.coupees.contains(&piste)
+    }
+
+    /// Les fichiers dont le film a vraiment besoin.
+    pub fn medias_utiles(&self) -> impl Iterator<Item = &Media> {
+        self.medias.iter().filter(|m| {
+            self.clips.iter().any(|c| c.media == m.id)
+                || self.musiques.iter().any(|s| s.media == m.id)
+                || self.calques.iter().any(|c| c.media == Some(m.id))
+        })
+    }
+
+    /// La piste d'un son : celle de son import, sinon celle où il sert déjà.
+    pub fn piste_du_son(&self, media: Id) -> Piste {
+        (self.media(media).and_then(|m| m.piste))
+            .or_else(|| self.musiques.iter().find(|m| m.media == media).map(|m| m.piste))
+            .unwrap_or(Piste::Musique)
     }
 
     pub fn media(&self, id: Id) -> Option<&Media> {
