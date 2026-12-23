@@ -5,7 +5,9 @@ Référence approuvée : la maquette « Studio » (thème sombre par défaut, th
 ## Principes
 - À plat : aucune ombre, aucun flou, aucun dégradé, **angles droits partout**.
 - Une couleur = un rôle. Le jaune ne sert qu'à ce qui est choisi ou à l'action principale.
-- Boutons avec icône **et** texte. Icône seule uniquement pour début, zoom, œil et volume de piste.
+- Boutons avec icône **et** texte. Icône seule uniquement pour début, zoom, œil et volume de piste, paramètres, et les petits outils d'une scène ou d'un film.
+- Un bouton sans texte a toujours une bulle d'aide, à la souris comme au clavier, avec sa touche s'il en a une. Bulle à plat, couleurs inversées, après une demi-seconde.
+- Zone à cliquer d'au moins 32 points.
 - Mots de tous les jours. Les réglages fins sont derrière « Avancé ».
 - Aucun effet qui oblige à passer par la carte graphique (flou, shader, calque tourné).
 
@@ -19,7 +21,7 @@ Jost (embarquée, SIL OFL), chiffres à largeur fixe. Titres 19/800, onglets 18/
 | panneau | `#1f2127` | `#dfe4ea` |
 | champ | `#2c2f37` | `#ffffff` |
 | encre | `#f3f4f6` | `#17181c` |
-| texte atténué | `#a9afbb` | `#505764` |
+| texte atténué | `#a9afbb` | `#464d59` |
 | bouton | `#33363f` | `#ffffff` |
 | timeline | `#1f2127` | `#dfe4ea` |
 | piste | `#282b32` | `#f4f6f9` |
@@ -30,17 +32,34 @@ Jost (embarquée, SIL OFL), chiffres à largeur fixe. Titres 19/800, onglets 18/
 | tête de lecture | `#ffffff` | `#e0102f` |
 | autour de l'image | `#121317` | `#bcc4cf` |
 
-Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#17181c`, focus clavier `#1e8bff`.
+Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#17181c`. Focus clavier : `#1e8bff` en sombre, `#1e50d8` en clair. Un essai vérifie les contrastes des textes (4,5) et du focus (3) dans les deux thèmes.
+
+## Mouvement
+- Il montre d'où vient une chose, jamais pour décorer. Rien ne bouge au repos, ni pendant la lecture.
+- Deux ressorts pour toute l'application, dans `confort.rs` : `VIF` (0,25 s) pour un choix qui glisse, `POSE` (0,3 s) pour ce qui arrive ou s'en va. Aucun rebond.
+- Un bouton se serre à 97 % quand on appuie. Le fond de Montage / Motion et le trait des onglets glissent vers le choix.
+- Fenêtre et message : 12 points et un fondu. Tuiles de l'accueil : 8 points, l'une après l'autre, 0,03 s d'écart, six au plus.
+- « Mouvements de Studio : le moins possible », ou le même choix dans le PC, coupe les déplacements.
+
+## Messages
+- Posés par-dessus, en haut de l'image (en bas sur l'accueil) : la page ne bouge pas. Couleurs inversées, 560 de large au plus.
+- Trait vert : une bonne nouvelle, elle part seule après 6 secondes. Trait orange : un problème, il reste jusqu'à « D'accord ».
+- Un problème né dans une fenêtre se dit dans cette fenêtre, sur fond orange.
 
 ## Mise en page (1366 x 768)
 - 4 px entre les panneaux, 12 px dans les panneaux, boutons de 38 px de haut.
-- En-tête 54 px. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
-- Ces tailles sont celles de départ. On tire le bord entre deux zones pour les changer ; un trait gris de 3 x 36 marque la prise, un double-clic revient au départ. L'image garde au moins 340 x 130. Les tailles et le thème sont gardés d'une fois sur l'autre.
+- En-tête 54 px. « Versions » y est à partir de 1240 de large ; en dessous, il est dans la fenêtre du nom du film. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
+- Ces tailles sont celles de départ. On tire le bord entre deux zones pour les changer ; un trait gris de 3 x 36 marque la prise, un double-clic revient au départ. L'image garde au moins 340 x 130. Les tailles et les paramètres sont gardés d'une fois sur l'autre.
 - Timeline en bas : outils 46 px, règle 24 px, en-têtes de piste 172 px. Pistes : Titres 34, Vidéo 66 (vignettes), Sons 40 et Musique 40 (forme du son).
 
 ## Accueil
 - Premier écran. Gauche, 320 : le format, puis deux grands blocs de 116 de haut, Montage (vert) et Motion (rose).
-- Droite : les films en tuiles de 232, une vraie image du film, son nom, sa durée, une corbeille. Supprimer demande confirmation, puis une ligne propose « Le remettre ».
+- Droite : les films en tuiles de 232, une vraie image du film, son nom sur toute la largeur, puis sa durée, dupliquer et une corbeille. Supprimer demande confirmation, puis une ligne propose « Le remettre ».
+
+## Fenêtres
+- 520 de large ; 640 pour Paramètres, Versions et Aide. Titre 19/800, croix de 36. Le contenu défile si la fenêtre de Studio est petite.
+- Paramètres : huit lignes au plus, le nom à gauche (168), les choix à droite, l'actuel en jaune. Pas de bouton « Enregistrer » : tout est gardé tout de suite.
+- Versions : garder en haut, puis une ligne par version, la plus récente d'abord, avec « Revenir à celle-ci » et « Rouvrir en nouveau film ».
 
 ## Page Motion
 - Une scène à la fois : règle à zéro, lecture limitée à la scène. « Film derrière » montre ou cache le montage dessous.
@@ -57,7 +76,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 
 ## Écouter les vidéos
 - Onglet Titres : « Sous-titres automatiques » et « Régler l'écoute » avant les modèles. Pendant l'écoute, une phrase et « Arrêter l'écoute » les remplacent.
-- Fenêtre de 520 : le choix « Ce PC » ou « Un service en ligne » en premier, puis une phrase qui dit où va le son, puis les réglages. La clé est toujours masquée.
+- Fenêtre de 520 : le choix « Ce PC » ou « Un service en ligne » en premier, puis une phrase qui dit où va le son, puis les réglages. La clé est toujours masquée. L'adresse et le modèle sont derrière « Avancé ».
 
 ## Composants
 - `rune-kit` pour les champs de texte et les fenêtres ; `rune_kit::headless` pour les curseurs (poignée rectangulaire 16 x 20).
