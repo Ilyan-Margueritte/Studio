@@ -70,7 +70,8 @@ pub fn animations(s: &Etat) -> El {
     let ouvert = s.motion.moment;
     let onglet = |m: Moment, titre: &'static str, mis: bool| {
         let choisi = ouvert == m;
-        let e = row().grow(1.0).h(36.0).gap(5.0).items_center().justify_center()
+        // « En continu » est plus long : sa part aussi.
+        let e = row().grow(if m == Moment::Continu { 1.3 } else { 1.0 }).h(36.0).gap(5.0).items_center().justify_center()
             .border_sides([0.0, 0.0, 4.0, 0.0], if choisi { th.choix } else { th.ligne })
             .child(mot(titre, 15.0, 700.0, if choisi { th.encre } else { th.attenue }))
             .children(mis.then(|| pastille(s)));

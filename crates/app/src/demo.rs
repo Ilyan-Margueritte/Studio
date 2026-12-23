@@ -45,9 +45,12 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("motion", motion),
     ("fiche-animation", |s| {
         motion(s);
-        (s.motion.cle, s.motion.animation) = (None, true);
+        let nom = s.projet().calques.last().map(|c| c.id);
+        s.choisir(nom);
+        s.motion.animation = true;
         s.agir(Action::AnimerCalque { id: s.choix.expect("la maison"), moment: Moment::Continu, effet: Some(Effet::Berce), duree: None });
         s.aller(8);
+        peindre(s);
         s.figer();
     }),
     ("fiche-continu", |s| {
@@ -61,6 +64,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         motion(s);
         s.motion.animation = true;
         s.modifier_calque("démo", |c| c.y.cles[0].courbe = anim::Courbe::REBOND);
+        peindre(s);
         s.figer();
     }),
     ("fiche-scene", |s| {
@@ -140,6 +144,14 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("accueil-vide", |s| s.accueil = true),
 ];
 
+/// L'image du film à la tête de lecture.
+fn peindre(s: &mut Etat) {
+    let (l, h) = Format::Paysage.taille_apercu();
+    let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
+    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), s.position, &mut image);
+    s.image.set(l, h, image);
+}
+
 fn motion(s: &mut Etat) {
     s.page = Page::Motion;
     let mut ajouter = |forme, couleur, taille, y, texte: &str| {
@@ -167,10 +179,7 @@ fn motion(s: &mut Etat) {
     s.motion.cle = Some((Propriete::Y, 15));
     s.position = 36;
     s.voir_tout();
-    let (l, h) = Format::Paysage.taille_apercu();
-    let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
-    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), 36, &mut image);
-    s.image.set(l, h, image);
+    peindre(s);
     s.figer();
 }
 

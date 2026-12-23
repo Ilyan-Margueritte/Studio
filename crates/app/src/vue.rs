@@ -510,7 +510,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             let n = s.projet().calques.iter().filter(|c| c.scene == *id).count();
             let siens = match n { 0 => "disparaîtra".into(), 1 => "et son calque disparaîtront".into(), n => format!("et ses {n} calques disparaîtront") };
             ("Supprimer cette scène ?", col().gap(14.0)
-                .child(phrase(format!("« {} » {siens} du film. « Annuler » remet tout.", timeline::nom_scene(s, *id))))
+                .child(phrase(format!("«\u{a0}{}\u{a0}» {siens} du film. «\u{a0}Annuler\u{a0}» remet tout.", timeline::nom_scene(s, *id))))
                 .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
                 .child(maintenir::boutons(s)))
         }

@@ -314,7 +314,7 @@ pub fn courbe(s: &Etat) -> El {
             let i = i.min(cles.len().saturating_sub(2));
             let c = c.child(row().w_full().gap(8.0).items_center()
                 .child(mot(nom(p), 19.0, 800.0, th.encre).truncate().grow(1.0).min_w(0.0))
-                .child(bouton("losange/enlever", None, "Enlever ce losange").el(th, |s: &mut Etat| s.enlever_cle())));
+                .child(bouton("losange/enlever", None, "Enlever").aide("Enlever ce losange").el(th, |s: &mut Etat| s.enlever_cle())));
             if cles.len() < 2 {
                 c.child(phrase("Avancez la barre blanche, puis changez ce réglage : un deuxième losange se pose et le calque bouge."))
             } else {
