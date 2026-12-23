@@ -85,7 +85,8 @@ mod tests {
 
     #[test]
     fn chaque_film_retrouve_ses_discussions() {
-        crate::etat::tests::dossier_d_essai();
+        let _films = crate::etat::tests::FILMS.lock().unwrap_or_else(|e| e.into_inner());
+        std::fs::create_dir_all(crate::etat::tests::dossier_d_essai().join("films")).unwrap();
         let mut s = Etat::nouveau(Arc::default());
         s.nouveau_film(Format::Paysage, Page::Ia);
         let film = s.nom.clone();
@@ -108,6 +109,7 @@ mod tests {
         dire(&mut s, "quatre");
         assert_eq!(s.ia.discussions.iter().map(|d| d.fil.len()).collect::<Vec<_>>(), [1, 3], "elle repasse en dernier");
         assert_eq!(lire(&film), s.ia.discussions);
-        s.jeter(&film);
+        std::fs::remove_file(partage::chemin(&film)).unwrap();
+        std::fs::remove_dir_all(versions::discussions(&film).parent().unwrap()).unwrap();
     }
 }

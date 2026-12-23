@@ -1304,6 +1304,9 @@ pub mod tests {
     use super::*;
 
     /// À appeler avant tout `Etat::nouveau` : les essais ne touchent jamais aux vrais films.
+    /// Pris par les essais qui créent ou comptent des films : ils partagent le même dossier.
+    pub static FILMS: Mutex<()> = Mutex::new(());
+
     pub fn dossier_d_essai() -> PathBuf {
         static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
         D.get_or_init(|| {
@@ -1324,6 +1327,7 @@ pub mod tests {
 
     #[test]
     fn un_film_abime_ou_un_disque_en_panne_ne_perd_rien() {
+        let _films = FILMS.lock().unwrap_or_else(|e| e.into_inner());
         let d = dossier_d_essai();
         let abime = d.join("films/Film 1.json");
         std::fs::write(&abime, "{ coupé en plein mil").unwrap();

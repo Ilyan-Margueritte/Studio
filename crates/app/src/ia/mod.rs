@@ -623,6 +623,8 @@ mod tests {
 
     #[test]
     fn une_reponse_ne_reecrit_pas_un_film_ferme() {
+        let _films = crate::etat::tests::FILMS.lock().unwrap_or_else(|e| e.into_inner());
+        std::fs::create_dir_all(crate::etat::tests::dossier_d_essai().join("films")).unwrap();
         let mut s = etat();
         s.nouveau_film(Format::Paysage, Page::Ia);
         let film = s.nom.clone();
