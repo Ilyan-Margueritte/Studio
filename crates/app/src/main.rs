@@ -173,6 +173,7 @@ fn main() {
         s.ecoute.arreter();
         s.sons.arreter();
         s.ia.quitter();
+        s.quitter_les_plugins();
         // Leurs ffmpeg s'arrêtent avec eux.
         (s.lecture, s.fixe) = (None, None);
         if let Some(t) = &s.travaux {

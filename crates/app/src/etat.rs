@@ -461,6 +461,7 @@ impl Etat {
         (self.motion, self.presse, self.aussi) = Default::default();
         self.ia.oublier();
         self.vignettes.oublier();
+        self.plugins_au_nouveau_film();
         self.scene = self.projet().scenes.first().map(|s| s.id);
         self.preparer_fichiers();
         self.voir_tout();

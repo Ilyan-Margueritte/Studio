@@ -283,6 +283,13 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         crate::plugins::demo(s, true);
         s.prendre_le_theme(Some("nuit-d-ete"));
     }),
+    ("plugins-generique", |s| {
+        crate::plugins::demo(s, true);
+        crate::plugins::demo_clic(s, "generique", "creer");
+        s.page = Page::Motion;
+        (s.scene, s.position) = (s.projet().scenes.first().map(|x| x.id), 75);
+        peindre(s);
+    }),
     ("plugins-theme", |s| {
         montage(s);
         crate::plugins::demo(s, true);

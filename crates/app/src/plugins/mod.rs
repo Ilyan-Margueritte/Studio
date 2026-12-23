@@ -166,6 +166,20 @@ impl Etat {
         }
     }
 
+    /// Ce qui attendait parlait du film d'avant.
+    pub fn plugins_au_nouveau_film(&mut self) {
+        self.plugins.file.clear();
+        self.plugins.panneaux.clear();
+        self.plugins.vieux = true;
+    }
+
+    /// Une fermeture normale n'est pas une panne du plugin qui travaillait.
+    pub fn quitter_les_plugins(&mut self) {
+        if std::mem::take(&mut self.plugins.en_cours) {
+            self.plugins.magasin.finir();
+        }
+    }
+
     /// Le film a changé : les panneaux ouverts se recalculeront.
     pub fn panneaux_a_revoir(&mut self) {
         self.plugins.vieux = true;
@@ -266,18 +280,26 @@ impl Etat {
 
     /// Recalcule les panneaux qu'on voit, quand plus rien ne bouge.
     pub fn plugins_battre(&mut self, t: f64, tx: &mut Tx) {
+        if let Some(attente) = self.revoir_les_panneaux(t) {
+            tx.wake_after(Duration::from_secs_f64(attente));
+        }
+    }
+
+    /// Secondes à attendre s'il est trop tôt.
+    fn revoir_les_panneaux(&mut self, t: f64) -> Option<f64> {
         let visible = self.page == Page::Montage && self.onglet == Onglet::Plugins && !self.accueil;
         if !visible || !self.plugins.vieux || self.joue || self.glisse.is_some() || self.plugins.en_cours {
-            return;
+            return None;
         }
         if t < self.plugins.prochain {
-            return tx.wake_after(Duration::from_secs_f64(self.plugins.prochain - t));
+            return Some(self.plugins.prochain - t);
         }
         (self.plugins.vieux, self.plugins.prochain) = (false, t + PAUSE);
         let ids: Vec<_> = self.plugins.magasin.actifs().filter(|p| p.panneau).map(|p| p.id.clone()).collect();
         for id in ids {
             self.demander_au_plugin(&id, Demande::Panneau);
         }
+        None
     }
 }
 
@@ -295,6 +317,14 @@ pub fn demo(s: &mut Etat, installes: bool) {
         let r = executer(&p, &Demande::Panneau, film, &s.plugins.valeurs(&p.id)).expect("un exemple livré marche");
         s.panneau_recu(&p.id, r.panneau);
     }
+}
+
+/// Un clic sur un bouton de plugin, sans attendre.
+pub fn demo_clic(s: &mut Etat, id: &str, bouton: &str) {
+    let p = s.plugins.magasin.actifs().find(|p| p.id == id).cloned().expect("installé par la démo");
+    let film = ia::decrire(s.projet(), s.position, s.choix);
+    let r = executer(&p, &Demande::Clic(bouton.into()), film, &s.plugins.valeurs(id)).expect("un exemple livré marche");
+    s.suivre_le_plugin(&p.nom, r, false);
 }
 
 #[cfg(test)]
@@ -361,6 +391,25 @@ mod tests {
         s.prevenir_les_plugins(Evenement::FilmOuvert);
         attendre(&mut s);
         assert_eq!(s.confort.annonce.as_ref().unwrap().0, "Essai : film_ouvert 1");
+    }
+
+    #[test]
+    fn au_lancement_suivant_le_panneau_se_remplit() {
+        let mut p = plugin("fn clic(id, film, valeurs) {} fn panneau(film, valeurs) { [#{ genre: \"titre\", texte: `${film.calques.len()}` }] }");
+        p["panneau"] = true.into();
+        etat("plugin-relance", p);
+        let mut s = Etat::nouveau(Arc::default());
+        let d = crate::etat::tests::dossier_d_essai().join("plugin-relance");
+        s.plugins.magasin = Magasin::ouvrir(d.clone(), false);
+        s.travaux = Some(crate::travaux::Travaux::demarrer(Arc::new(|| {})));
+        s.nouveau_film(projet::Format::Paysage, Page::Montage);
+        s.onglet = Onglet::Plugins;
+        assert_eq!(s.revoir_les_panneaux(10.0), None);
+        assert!(s.plugins.en_cours, "le panneau est demandé sans rien toucher");
+        // Fermer maintenant n'est pas une panne.
+        assert!(d.join("en-cours.txt").exists());
+        s.quitter_les_plugins();
+        assert_eq!(Magasin::ouvrir(d, false).actifs().count(), 1);
     }
 
     #[test]
