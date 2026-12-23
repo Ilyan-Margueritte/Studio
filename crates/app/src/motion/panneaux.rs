@@ -120,7 +120,7 @@ fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
         let (loin, fois) = if continu { (340.0, 4.0) } else { (180.0, 1.0) };
         let echelle = |v: f64| (1.0 + (v as f32 - 1.0) * fois).clamp(0.0, 1.6) * r;
         let x = cx + depuis + (m.dx as f32 * loin + m.hors.0 as f32 * 30.0).clamp(-30.0, 30.0);
-        let y = cy + (m.dy as f32 * loin * 0.5 + m.hors.1 as f32 * 16.0).clamp(-13.0, 13.0);
+        let y = cy + (m.dy as f32 * loin * 0.5 + m.hors.1 as f32 * 16.0).clamp(-12.0, 8.0);
         let tours = if continu && e != Effet::TourneSansFin { f64::from(fois) } else { 1.0 };
         let (debut, fin) = (m.bande.0 as f32, m.bande.1 as f32);
         let taille = [echelle(m.large) * (fin - debut), echelle(m.haut)];

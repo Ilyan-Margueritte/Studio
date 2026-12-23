@@ -925,9 +925,13 @@ impl Etat {
             return;
         }
         if self.calque_choisi().is_some() {
-            // Tiré par un bord, ses losanges gardent leur moment dans le film.
-            self.modifier_calque("place", |c| if g.prise == Prise::Milieu { c.debut = debut } else { c.rogner(debut, duree) });
-            (self.motion.cle, self.motion.teinte) = (None, None);
+            if g.prise == Prise::Milieu {
+                self.modifier_calque("place", |c| c.debut = debut);
+            } else {
+                // Tiré par un bord, ses losanges gardent leur moment dans le film : leur numéro change.
+                self.modifier_calque("place", |c| c.rogner(debut, duree));
+                (self.motion.cle, self.motion.teinte) = (None, None);
+            }
             self.film.finir();
             return;
         }

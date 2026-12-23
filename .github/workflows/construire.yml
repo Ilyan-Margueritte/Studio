@@ -80,6 +80,9 @@ jobs:
           for s in effets-1 effets-2 effets-texte effets-titres continus formes; do
             target/debug/studio --snap captures/$s.png --scene $s --size 2300x1500 --at 1
           done
+          for s in titre-animations motion-texte; do
+            target/debug/studio --snap captures/$s-haut.png --scene $s --size 1100x1900 --at 1
+          done
           target/debug/studio --snap captures/titre-petit.png --scene titre-animations --size 900x540 --at 1
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
           target/debug/studio --snap captures/parole-petit.png --scene parole-en-ligne --size 900x540 --at 1
