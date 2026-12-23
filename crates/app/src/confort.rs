@@ -115,6 +115,12 @@ pub fn arrivee(y: f32) -> Transition {
     Transition::offset(0.0, y).combined(Transition::opacity())
 }
 
+/// Ce qui se déplie sous un bouton descend en apparaissant. Refermé, il part d'un coup : ce qui
+/// remonte ne passe pas à travers.
+pub fn deplie(e: El, cle: &str) -> El {
+    e.key(cle.to_owned()).transition(Transition::asymmetric(arrivee(-8.0), Transition::none())).motion(POSE)
+}
+
 /// Une partie de la fenêtre qui en remplace une autre d'un coup : sans cela, les deux se
 /// mélangent le temps d'un fondu.
 pub fn d_un_coup(e: El, cle: String) -> El {
@@ -135,7 +141,9 @@ pub fn regler(s: &Etat, cx: &mut Cx<Etat>) {
     // Tab atteint toujours chaque bouton.
     cx.keyboard_focus_only();
     cx.help_look(bulles(&s.theme));
-    cx.reduced_motion(cx.system_reduced_motion() || s.gouts.calme);
+    let calme = cx.system_reduced_motion() || s.gouts.calme;
+    cx.reduced_motion(calme);
+    s.theme.calme.set(calme);
     let pc = Some(cx.system_dark());
     if s.confort.pc_sombre.replace(pc) != pc && s.gouts.comme_le_pc {
         // `battre` changera le thème.

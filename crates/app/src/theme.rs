@@ -30,6 +30,8 @@ pub struct Theme {
     pub noir: Color,
     pub focus: Color,
     pub kit: Kit,
+    /// Les mouvements sont réduits : dit à chaque vue.
+    pub calme: std::cell::Cell<bool>,
 }
 
 impl Theme {
@@ -85,6 +87,7 @@ impl Theme {
             noir: c(0x17181c),
             focus: v(0x1e8bff, 0x1e50d8),
             kit,
+            calme: Default::default(),
         }
     }
 }
@@ -181,6 +184,8 @@ pub fn appuyable<M>(e: El, cle: &str, aide: &str, actif: bool, th: &Theme, actio
     if !actif {
         return e.disabled(true).opacity(0.45);
     }
+    // Le survol s'allume et s'éteint en douceur, seulement pendant que la souris passe.
+    let e = if th.calme.get() { e } else { e.hover_motion(crate::confort::VIF, crate::confort::VIF) };
     e.focusable(true)
         .cursor(Cursor::Pointer)
         .hover(th.encre.alpha(0.1))
@@ -319,6 +324,15 @@ mod tests {
                 assert!(contraste(t.focus, fond) >= 3.0, "cadre du clavier, sombre : {sombre}");
             }
         }
+    }
+
+    #[test]
+    fn avec_les_mouvements_reduits_le_survol_ne_s_anime_pas() {
+        let t = super::Theme::nouveau(true);
+        let bouton = || super::appuyable(rune::el(), "x", "x", true, &t, |_: &mut ()| {});
+        assert!(bouton().hover_motion_curves().is_some());
+        t.calme.set(true);
+        assert!(bouton().hover_motion_curves().is_none());
     }
 
     #[test]

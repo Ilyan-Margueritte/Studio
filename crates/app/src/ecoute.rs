@@ -1,5 +1,6 @@
 //! Sous-titres automatiques, et le choix de qui écoute : ce PC, ou un service en ligne.
 
+use crate::confort::deplie;
 use crate::etat::{Etat, Fenetre};
 use crate::icones as ic;
 use crate::theme::{Allure, bouton, mot};
@@ -186,8 +187,9 @@ pub fn fenetre(s: &Etat) -> El {
             })))
             .child(champ("parole/cle", "Clé API", &e.cle, |s| &mut s.ecoute.cle, true))
             .child(row().child(bouton("parole/avance", Some(if e.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.ecoute.avance = !s.ecoute.avance)))
-            .children(e.avance.then(|| champ("parole/adresse", "Adresse du service", &e.adresse, |s| &mut s.ecoute.adresse, false)))
-            .children(e.avance.then(|| champ("parole/modele", "Modèle", &e.modele, |s| &mut s.ecoute.modele, false)))
+            .children(e.avance.then(|| deplie(col().w_full().gap(12.0)
+                .child(champ("parole/adresse", "Adresse du service", &e.adresse, |s| &mut s.ecoute.adresse, false))
+                .child(champ("parole/modele", "Modèle", &e.modele, |s| &mut s.ecoute.modele, false)), "parole/reglages")))
             .child(row().child(garder()));
     }
     c = c.child(phrase("Gratuit et privé : rien ne sort de votre PC. C'est plus lent, surtout sur un petit PC."));

@@ -116,6 +116,8 @@ jobs:
           target/debug/studio --snap captures/bulle.png --scene montage --script bulle.json --size 1366x768 --at 1.5
           echo '[{"t":0.03,"type":"click","key":"onglet/Titres"}]' > titres.json
           echo '[{"t":0.03,"type":"click","key":"entete/accueil"}]' > accueil.json
+          echo '[{"t":0.03,"type":"click","key":"ligne/categories"}]' > deplier.json
+          target/debug/studio --strip captures/film-deplier.png --scene sons-en-ligne --script deplier.json --size 1366x768 --fps 30 --frames 12 --cols 4
           for s in onglet ouvrir titres accueil; do target/debug/studio --strip captures/film-$s.png --scene montage --script $s.json --size 1366x768 --fps 30 --frames 12 --cols 4; done
           for s in accueil exporter aide jeter; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
