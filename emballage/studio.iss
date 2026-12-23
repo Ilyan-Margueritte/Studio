@@ -50,9 +50,13 @@ Type: filesandordirs; Name: "{app}\agent"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+// La classe et le titre ensemble : un dossier nommé « Studio » ouvert porte le même titre.
+function FindWindowW(Classe, Titre: String): HWND;
+  external 'FindWindowW@user32.dll stdcall uninstallonly';
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
-  while Result and (FindWindowByWindowName('Studio') <> 0) do
+  while Result and (FindWindowW('RuneWindow', 'Studio') <> 0) do
     Result := SuppressibleMsgBox('Fermez Studio, puis cliquez sur OK.', mbInformation, MB_OKCANCEL, IDCANCEL) = IDOK;
 end;

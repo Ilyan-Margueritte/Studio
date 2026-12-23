@@ -83,6 +83,11 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.confort.place = Some(1_240_000_000);
         s.fenetre = Some(Fenetre::Parametres);
     }),
+    ("parametres-maj", |s| {
+        montage(s);
+        s.version_disponible = Some("0.5.0".into());
+        s.fenetre = Some(Fenetre::Parametres);
+    }),
     ("versions", |s| {
         montage(s);
         let il_y_a = |minutes: u64| std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as u64) - minutes * 60_000;
