@@ -86,7 +86,7 @@
     "    if geste == \"\" { return #{ dire: \"écrivez ce qu'on fait à cette étape.\" }; }",
     "    let n = valeurs.numero.to_int();",
     "    let calques = [",
-    "        #{ forme: \"carre\", duree: 120, couleur: [23, 24, 28], taille: 0.2, largeur: if haut { 4.6 } else { 8.0 }, y: 0.84, entree: #{ effet: \"devoile\", duree: 14 }, sortie: sortie },",
+    "        #{ forme: \"carre\", duree: 120, couleur: [23, 24, 28], taille: if haut { 0.23 } else { 0.2 }, largeur: if haut { 4.0 } else { 8.0 }, y: 0.84, entree: #{ effet: \"devoile\", duree: 14 }, sortie: sortie },",
     "        #{ forme: \"rond\", debut: 4, duree: 116, couleur: [249, 200, 14], taille: 0.19, x: if haut { 0.17 } else { 0.16 }, y: 0.84, entree: #{ effet: \"rebondit\", duree: 18 }, sortie: sortie },",
     "        #{ forme: \"texte\", texte: `${n}`, debut: 8, duree: 112, couleur: [23, 24, 28], police: \"Bebas Neue\", taille: 0.14, x: if haut { 0.17 } else { 0.16 }, y: 0.84, entree: #{ effet: \"grandit\", duree: 14 }, sortie: sortie },",
     "        #{ forme: \"texte\", texte: geste, debut: 14, duree: 106, couleur: [255, 255, 255], taille: if haut { 0.05 } else { 0.066 }, x: if haut { 0.61 } else { 0.57 }, y: 0.84, colonne: 0.66, entree: #{ effet: \"monte\", duree: 14 }, sortie: sortie }",

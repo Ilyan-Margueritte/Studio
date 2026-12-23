@@ -57,7 +57,7 @@
     "    let sortie = #{ effet: \"fondu\", duree: 10 };",
     "    let mer = valeurs.decor == \"Mer\";",
     "    let desert = valeurs.decor == \"Désert\";",
-    "    let ciel = if mer { [79, 141, 196] } else if desert { [217, 131, 80] } else { [122, 170, 214] };",
+    "    let ciel = if mer { [79, 141, 196] } else if desert { [180, 92, 52] } else { [62, 108, 158] };",
     "    let sol = if mer { [30, 66, 100] } else if desert { [120, 62, 34] } else { [45, 82, 62] };",
     "    let calques = [",
     "        #{ forme: \"fond\", duree: 150, couleur: ciel, entree: #{ effet: \"fondu\", duree: 10 }, sortie: sortie },",

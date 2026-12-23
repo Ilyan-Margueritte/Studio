@@ -58,7 +58,7 @@
     "    let calques = [#{ forme: \"fond\", duree: 150, couleur: fond, entree: #{ effet: \"fondu\", duree: 10 }, sortie: sortie }];",
     "    let formes = [\"etoile\", \"rond\", \"triangle\", \"coeur\"];",
     "    let couleurs = [[249, 200, 14], [242, 84, 45], [122, 226, 207], [244, 154, 193]];",
-    "    let places = [[0.09, 0.14], [0.91, 0.17], [0.1, 0.66], [0.9, 0.68], [0.08, 0.86], [0.92, 0.84], [0.14, 0.31], [0.86, 0.36]];",
+    "    let places = [[0.09, 0.14], [0.91, 0.17], [0.1, 0.66], [0.9, 0.68], [0.08, 0.93], [0.92, 0.93], [0.14, 0.31], [0.86, 0.36]];",
     "    for (p, i) in places {",
     "        calques.push(#{ forme: formes[i % 4], debut: 6 + i * 3, duree: 144 - i * 3, couleur: couleurs[(i + 1) % 4], taille: 0.075, x: p[0], y: p[1], continu: \"berce\", entree: #{ effet: \"tombe\", duree: 22 }, sortie: sortie });",
     "    }",
