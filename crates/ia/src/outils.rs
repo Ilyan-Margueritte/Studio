@@ -195,7 +195,9 @@ fn claude(programme: &Path, p: &Passage, consignes: &str) -> std::io::Result<Com
         // Ni consignes, ni extensions, ni automatismes de la personne. Sa connexion et son modèle restent.
         .args(["--safe-mode", "--setting-sources", "user", "--disable-slash-commands", "--no-chrome"])
         .args(["--no-session-persistence", "--max-turns", "1", "--system-prompt-file"])
-        .arg(p.ecrire("consignes.md", consignes)?);
+        .arg(p.ecrire("consignes.md", consignes)?)
+        // Une réponse qui s'emballe coûterait cher : la nôtre tient largement dedans.
+        .env("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "32000");
     Ok(c)
 }
 

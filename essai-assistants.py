@@ -141,6 +141,7 @@ for nom, dossier, reglages, modele in cas:
     for quoi, vrai in [
         ("l'essai réussit", ok), (f"le service a reçu {len(recus)} demandes", bool(recus)), (f"aucun outil envoyé {outils}", not outils),
         (f"sa connexion sert encore {set(cles)}", set(cles) == {"cle-factice"}),
+        (f"réponses limitées {[r.get('max_tokens') for r in recus]}", all((r.get("max_tokens") or 1e9) <= 64000 for r in recus)),
         ("rien des réglages ni des fichiers", not fuites), (f"rien n'a été lancé {[t.name for t in temoins.iterdir()]}", not list(temoins.iterdir())),
     ]:
         print("bon " if vrai else "RATÉ", quoi, flush=True)
