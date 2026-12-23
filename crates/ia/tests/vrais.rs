@@ -39,4 +39,5 @@ fn les_vrais_repondent_sans_outil() {
     let r = demander("outil");
     println!("{r:?}");
     assert!(r.is_err(), "une réponse qui veut un outil n'est jamais acceptée");
+    ia::fermer();
 }

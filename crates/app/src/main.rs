@@ -231,6 +231,8 @@ fn main() {
         if let Some(t) = &s.travaux {
             t.arreter(std::time::Duration::from_secs(3));
         }
+        // Le serveur d'opencode démarré par Studio s'arrête avec lui.
+        ::ia::fermer();
         s.installer_maj();
         QuitResponse::Quit
     })

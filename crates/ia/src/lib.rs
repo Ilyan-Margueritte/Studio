@@ -8,6 +8,7 @@ mod modeles;
 mod outils;
 mod processus;
 mod resume;
+mod serveur;
 
 pub use actions::resoudre;
 pub use film::decrire;
@@ -16,6 +17,7 @@ pub use installation::{Recette, connecter, installer};
 pub use modeles::{Modele, modele_gratuit, modeles};
 pub use outils::{Outil, Trouve, chercher, chercher_dans};
 pub use processus::Arret;
+pub use serveur::{arreter_serveur, fermer};
 pub use resume::{moment, resume};
 
 use projet::{Id, Images, Projet};

@@ -31,8 +31,12 @@ fn verifier(plugin: &str) -> Result<(), String> {
     if plugin.contains("\"bon\"") { Ok(()) } else { Err("identifiant".into()) }
 }
 
+fn modele(t: &Trouve) -> &'static str {
+    if t.outil == Outil::OpenCode { "essai/opus" } else { "" }
+}
+
 fn demander(t: &Trouve, texte: &str) -> Result<Reponse, Erreur> {
-    ia::demander(t, "", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte, verifier: &verifier }, &Arret::default())
+    ia::demander(t, modele(t), &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte, verifier: &verifier }, &Arret::default())
 }
 
 #[test]
@@ -51,6 +55,7 @@ fn les_deux_assistants_repondent_verrouilles() {
         assert_eq!(demander(t, "outil"), Err(Erreur::PasVerrouille));
         assert_eq!(demander(t, "connecte"), Err(Erreur::PasConnecte));
     }
+    ia::arreter_serveur(&trouves[1].programme);
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -61,6 +66,7 @@ fn une_limite_atteinte_se_dit_tout_de_suite() {
     let debut = Instant::now();
     for t in ia::chercher_dans(&[d.clone()], &Arret::default()).iter().filter(|t| t.outil == Outil::OpenCode) {
         assert_eq!(demander(t, "limite"), Err(Erreur::Limite("Free usage limit reached.".into())));
+        ia::arreter_serveur(&t.programme);
     }
     assert!(debut.elapsed() < Duration::from_secs(30), "{:?}", debut.elapsed());
     let _ = std::fs::remove_dir_all(d);
@@ -94,4 +100,51 @@ fn arreter_tue_aussi_les_enfants() {
         }
     }
     let _ = std::fs::remove_dir_all(d);
+}
+
+/// Avec un agent mal verrouillé, la demande ne part pas.
+#[test]
+fn opencode_sans_verrou_ne_recoit_rien() {
+    let d = installer("ouvert");
+    std::fs::write(d.join("ouvert"), "").unwrap();
+    let t = ia::chercher_dans(&[d.clone()], &Arret::default()).remove(1);
+    assert_eq!(demander(&t, "titre"), Err(Erreur::PasVerrouille));
+    assert!(!d.join("recus").exists(), "rien n'a été envoyé");
+    ia::arreter_serveur(&t.programme);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Arrêter une demande laisse le serveur, qui sert à la suivante. Studio qui se ferme le tue.
+/// Seul essai à fermer pour de bon : les autres tournent dans le même programme, d'où son nom à part.
+#[test]
+#[ignore = "ferme tout le module : lancé seul par le test suivant"]
+fn fermeture_a_part() {
+    let d = installer("fermeture");
+    let t = ia::chercher_dans(&[d.clone()], &Arret::default()).remove(1);
+    let arret = Arret::default();
+    let pid = || std::fs::read_to_string(d.join("serveur")).unwrap();
+    std::thread::scope(|s| {
+        let fil = s.spawn(|| ia::demander(&t, "essai/opus", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte: "dors", verifier: &verifier }, &arret));
+        let debut = Instant::now();
+        while !d.join("recus").exists() {
+            assert!(debut.elapsed() < Duration::from_secs(20), "la demande n'est pas partie");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        arret.arreter();
+        assert_eq!(fil.join().unwrap(), Err(Erreur::Arrete));
+    });
+    let premier = pid();
+    assert!(demander(&t, "titre").is_ok());
+    assert_eq!(pid(), premier, "le même serveur ressert");
+    ia::fermer();
+    #[cfg(target_os = "linux")]
+    assert!(!std::path::Path::new(&format!("/proc/{premier}")).exists(), "le serveur vit encore");
+    assert_eq!(demander(&t, "titre"), Err(Erreur::Arrete), "rien ne redémarre");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn fermer_studio_arrete_son_serveur() {
+    let r = std::process::Command::new(std::env::current_exe().unwrap()).args(["fermeture_a_part", "--exact", "--ignored"]).output().unwrap();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stdout));
 }
