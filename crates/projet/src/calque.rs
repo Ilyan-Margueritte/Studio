@@ -213,6 +213,7 @@ impl Calque {
             sortie: None,
             continu: None,
             epaisseur: 0.0,
+            colonne: 0.0,
         }
     }
 
