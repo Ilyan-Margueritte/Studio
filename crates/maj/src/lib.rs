@@ -13,6 +13,8 @@ const CLE: [u8; 32] = [
     250, 192, 244, 7, 78, 86, 216,
 ];
 const VIEUX: &str = "vieux";
+/// Fichier copié à côté de celui qu'il va remplacer.
+const NEUF: &str = "neuf";
 
 /// Contenu de `maj.json`, publié à côté du zip.
 #[derive(Deserialize)]
@@ -79,19 +81,30 @@ pub fn chercher(adresse: &str, actuelle: &str, travail: &Path, programme: &Path)
 
 /// Remplace les fichiers du programme. Sous Windows, un programme ouvert peut être renommé mais
 /// pas effacé : l'ancien est mis de côté, et `nettoyer` l'efface au démarrage suivant.
-/// Au moindre souci, tout revient comme avant.
+/// Tout est d'abord copié à côté : l'échange lui-même ne fait que renommer, une coupure ne laisse
+/// jamais de fichier à moitié écrit. Au moindre souci, tout revient comme avant.
 pub fn installer(p: &Prete, programme: &Path) -> io::Result<()> {
+    let mut liste = fichiers(&p.dossier)?;
+    // Le programme en dernier : si l'échange s'arrête avant, l'ancien s'ouvre encore.
+    liste.sort_by_key(|f| f.file_stem().is_some_and(|n| n == "studio"));
+    let copies = liste.iter().try_for_each(|f| {
+        let cible = programme.join(f);
+        std::fs::create_dir_all(cible.parent().expect("dans le programme"))?;
+        let neuf = a_cote(&cible, NEUF);
+        std::fs::copy(p.dossier.join(f), &neuf)?;
+        std::fs::File::options().write(true).open(neuf)?.sync_all()
+    });
     let mut faits = vec![];
-    let r = fichiers(&p.dossier).and_then(|liste| {
-        for f in liste {
-            let (cible, vieux) = (programme.join(&f), mis_de_cote(&programme.join(&f)));
-            std::fs::create_dir_all(cible.parent().expect("dans le programme"))?;
+    let r = copies.and_then(|()| {
+        for f in &liste {
+            let cible = programme.join(f);
+            let (vieux, neuf) = (a_cote(&cible, VIEUX), a_cote(&cible, NEUF));
             let existait = cible.exists();
             if existait {
                 std::fs::rename(&cible, &vieux)?;
             }
             faits.push((cible.clone(), existait.then_some(vieux)));
-            std::fs::copy(p.dossier.join(f), &cible)?;
+            std::fs::rename(neuf, &cible)?;
         }
         Ok(())
     });
@@ -102,23 +115,26 @@ pub fn installer(p: &Prete, programme: &Path) -> io::Result<()> {
                 let _ = std::fs::rename(v, cible);
             }
         }
+        for f in &liste {
+            let _ = std::fs::remove_file(a_cote(&programme.join(f), NEUF));
+        }
     }
     r
 }
 
-/// Efface les anciennes versions laissées par `installer`.
+/// Efface les anciennes versions laissées par `installer`, et les copies d'une installation coupée.
 pub fn nettoyer(programme: &Path) {
     for f in fichiers(programme).unwrap_or_default() {
-        if f.extension().is_some_and(|e| e == VIEUX) {
+        if f.extension().is_some_and(|e| e == VIEUX || e == NEUF) {
             let _ = std::fs::remove_file(programme.join(f));
         }
     }
 }
 
-fn mis_de_cote(f: &Path) -> PathBuf {
+fn a_cote(f: &Path, extension: &str) -> PathBuf {
     let mut n = f.as_os_str().to_owned();
     n.push(".");
-    n.push(VIEUX);
+    n.push(extension);
     n.into()
 }
 
@@ -223,6 +239,7 @@ mod tests {
         assert!(installer(&p, &prog).is_err());
         assert_eq!([lire("a"), lire("outils/b"), lire("c")], [Some("1".into()), Some("1".into()), Some("1".into())]);
 
+        assert!(!prog.join("a.neuf").exists() && !prog.join("c.neuf").exists());
         std::fs::remove_dir_all(prog.join("c.vieux")).unwrap();
         installer(&p, &prog).unwrap();
         assert_eq!([lire("a"), lire("outils/b"), lire("c")], [Some("2".into()), Some("2".into()), Some("2".into())]);

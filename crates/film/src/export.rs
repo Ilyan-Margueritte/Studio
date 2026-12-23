@@ -3,9 +3,10 @@
 use crate::{Images, Son, origine};
 use media::{Encodeur, Erreur};
 use projet::Projet;
+use std::collections::BTreeSet;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Partagé avec l'interface pendant l'export.
@@ -13,7 +14,18 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 pub struct Suivi {
     /// Images écrites.
     pub faites: AtomicU32,
+    /// Morceaux de son préparés, un par image, avant la première image.
+    pub sons: AtomicU32,
     pub annuler: AtomicBool,
+    /// Noms des fichiers dont l'image ou le son manque dans la vidéo.
+    pub illisibles: Mutex<Vec<String>>,
+}
+
+/// `sortie` est-elle un fichier du film, même écrite autrement ? L'exporter le détruirait.
+pub fn sert_dans_le_film(projet: &Projet, sortie: &Path) -> bool {
+    let vrai = |f: &Path| std::fs::canonicalize(f).ok();
+    let ici = vrai(sortie);
+    projet.medias.iter().any(|m| m.chemin == sortie || ici.is_some() && vrai(&m.chemin) == ici)
 }
 
 struct Temporaire(PathBuf);
@@ -44,6 +56,7 @@ pub fn exporter(projet: Projet, taille: (u32, u32), sortie: &Path, suivi: &Suivi
         if stop() {
             return Ok(false);
         }
+        suivi.sons.fetch_add(1, Ordering::Relaxed);
         for s in m {
             f.write_all(&s.to_le_bytes()).map_err(disque)?;
         }
@@ -52,7 +65,7 @@ pub fn exporter(projet: Projet, taille: (u32, u32), sortie: &Path, suivi: &Suivi
     drop(f);
 
     let mut encodeur = Encodeur::nouveau(&video.0, taille.0, taille.1, &son.0)?;
-    let mut images = Images::nouveau(projet, origine(), 0, taille);
+    let mut images = Images::nouveau(projet.clone(), origine(), 0, taille);
     while let Some((n, i)) = images.suivante() {
         if stop() {
             return Ok(false);
@@ -60,7 +73,12 @@ pub fn exporter(projet: Projet, taille: (u32, u32), sortie: &Path, suivi: &Suivi
         encodeur.image(&i)?;
         suivi.faites.store(n + 1, Ordering::Relaxed);
     }
-    encodeur.finir()?;
+    if !encodeur.finir(stop)? {
+        return Ok(false);
+    }
+    let ids: BTreeSet<_> = lecteur.illisibles().chain(images.illisibles()).collect();
+    let nom = |m: &projet::Media| m.chemin.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    *suivi.illisibles.lock().expect("jamais empoisonné") = ids.into_iter().filter_map(|id| projet.media(id)).map(nom).collect();
     std::fs::rename(&video.0, sortie).map_err(disque)?;
     Ok(true)
 }

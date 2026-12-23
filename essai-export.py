@@ -47,7 +47,7 @@ assert "image_fixe: true" in infos[photo.name] and "vignettes=1" in infos[photo.
 assert "video: false, son: true } vignettes=0 volumes=100" in infos[musique.name]
 
 copie = sortie / "copie.mp4"
-cli("copie", paysage, copie)
+assert "vignettes=2 " in cli("copie", paysage, copie)
 assert [sonder(copie)["streams"][0][k] for k in ("width", "height", "nb_read_frames")] == [960, 540, "90"]
 
 for nom, taille, *option in (("paysage", (1920, 1080)), ("vertical-9x16", (1080, 1920), "vertical")):
@@ -115,4 +115,33 @@ for m in p["medias"]:
     ffmpeg("-i", f, "-lavfi", "showspectrumpic=s=480x240:legend=0:scale=log:fscale=log", sortie / "sons" / f"{f.stem}.png")
 assert not [f for f in (sortie / "donnees").rglob("*") if f.suffix in (".partiel", ".nouveau")]
 print(len(p["medias"]), "bruitages vérifiés")
+
+# Un fichier disparu : seul un fichier utile compte. Déplacé, il se retrouve avec son voisin.
+ici, ailleurs = sortie / "ici", sortie / "là-bas"
+ici.mkdir(exist_ok=True); ailleurs.mkdir(exist_ok=True)
+for f in (paysage, musique):
+    (ici / f.name).write_bytes(f.read_bytes())
+projet, video = sortie / "déplacé.json", sortie / "déplacé.mp4"
+cli("nouveau", projet)
+cli("importer", projet, ici / paysage.name, ici / musique.name)
+for f in (paysage, musique):
+    (ici / f.name).replace(ailleurs / f.name)
+lire = lambda: json.loads(cli("lire", projet))
+dit = cli("exporter", projet, video)
+assert f"illisible : {paysage.name}" in dit and f"illisible : {musique.name}" in dit, dit
+cli("retrouver", projet, lire()["medias"][0]["id"], ailleurs / paysage.name)
+assert [m["chemin"] for m in lire()["medias"]] == [str(ailleurs / f.name) for f in (paysage, musique)], lire()["medias"]
+dit = cli("exporter", projet, video)
+assert "illisible" not in dit, dit
+
+# Une vidéo coupée en route : la vidéo se fait, et son nom est dit.
+entiere, coupee = sortie / "entière.mp4", ailleurs / paysage.name
+ffmpeg("-i", paysage, "-c", "copy", "-movflags", "+faststart", entiere)
+octets = entiere.read_bytes()
+coupee.write_bytes(octets[: len(octets) // 2])
+dit = cli("exporter", projet, video)
+print(dit)
+assert f"illisible : {paysage.name}" in dit and musique.name not in dit, dit
+assert int(sonder(video)["streams"][0]["nb_read_frames"]) == 90
+assert not list(sortie.glob("*temporaire*"))
 print("export vérifié")

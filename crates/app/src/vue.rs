@@ -4,7 +4,7 @@ use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
-use crate::{accueil, ecoute, motion, timeline};
+use crate::{accueil, ecoute, fichiers, motion, timeline};
 use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
@@ -47,6 +47,10 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
                 .child(mot(m.as_str(), 15.0, 600.0, th.sur_choix).wrap().grow(1.0).min_w(0.0))
                 .child(bouton("message/fermer", None, "D'accord").el(th, |s: &mut Etat| s.message = None)),
         );
+    }
+    // Une petite fenêtre n'a pas la place de le dire dans la barre de lecture.
+    if s.sans_son && !s.accueil && large < 1000.0 {
+        page = page.child(row().w_full().px(12.0).py(4.0).role("status").child(mot(fichiers::PAS_DE_SON, 14.0, 600.0, th.encre)));
     }
     if s.accueil {
         let mut dessus = vec![];
@@ -179,18 +183,13 @@ fn gauche(s: &Etat) -> El {
         )
 }
 
-fn attente(s: &Etat) -> Option<El> {
-    let th = &s.theme;
-    (s.imports > 0).then(|| mot("Import en cours…", 15.0, 600.0, th.encre))
-}
-
 fn medias(s: &Etat) -> El {
     let th = &s.theme;
     let liste: Vec<_> = s.projet().medias.iter().filter(|m| m.genre != Genre::Son).collect();
     let mut c = col().child(
         bouton("medias/importer", Some(&ic::PLUS), "Importer").allure(Allure::Fort)
             .el(th, |s: &mut Etat, tx: &mut rune::Tx| s.demander_fichiers(Piste::Video, tx)).w_full(),
-    ).children(attente(s));
+    ).children(fichiers::nouvelles(s));
     if liste.is_empty() {
         return c.child(mot("Ajoutez vos vidéos et vos photos. Vous pouvez aussi les glisser ici depuis un dossier.", 15.0, 500.0, th.attenue).wrap());
     }
@@ -200,16 +199,19 @@ fn medias(s: &Etat) -> El {
         let id = m.id;
         let f = s.fichiers.get(&m.chemin);
         let mut image = el().size(L, 66.0).fill(th.ecran);
-        if let Some(v) = f.and_then(|f| f.vignettes.first()) {
+        if s.absent(m) {
+            image = image.center().fill(th.choix).child(mot("Introuvable", 15.0, 700.0, th.sur_choix));
+        } else if let Some(v) = f.and_then(|f| f.vignettes.first()) {
             image = image.pixels_fit(v, SurfaceFit::Fill);
         }
-        let duree = if m.genre == Genre::Image { "Photo".into() } else { temps(m.duree, false) };
+        let duree = f.and_then(|f| f.mot_de_la_copie()).unwrap_or_else(|| if m.genre == Genre::Image { "Photo".into() } else { temps(m.duree, false) });
         let e = col().w(L).gap(3.0).pb(4.0)
             .child(image)
             .child(mot(nom(&m.chemin), 14.0, 600.0, th.encre).max_w(L).truncate())
             .child(mot(duree, 13.0, 500.0, th.attenue));
         let aide = format!("Remettre {} à la fin du film", nom(&m.chemin));
-        grille = grille.child(appuyable(e, &format!("media/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Video)));
+        let tuile = appuyable(e, &format!("media/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Video));
+        grille = grille.child(col().w(L).gap(4.0).child(tuile).children(fichiers::boutons(s, m, L)));
     }
     c = c.child(grille);
     c.child(mot("Cliquez sur un fichier pour le remettre à la fin du film.", 14.0, 500.0, th.attenue).wrap())
@@ -240,15 +242,16 @@ fn sons(s: &Etat) -> El {
         .child(bouton("sons/bruitage", Some(&ic::SON), "Importer un bruitage")
             .el(th, |s: &mut Etat, tx: &mut rune::Tx| s.demander_fichiers(Piste::Sons, tx)).w_full())
         .child(mot("Une musique part du début du film. Un bruitage se pose à la tête de lecture.", 14.0, 500.0, th.attenue).wrap())
-        .children(attente(s));
+        .children(fichiers::nouvelles(s));
     for m in s.projet().medias.iter().filter(|m| m.genre == Genre::Son) {
         let id = m.id;
         let e = row().w(s.cotes.get().0 - MARGES).h(44.0).px(10.0).gap(8.0).items_center().fill(th.champ)
             .child(icon(&ic::MUSIQUE, 18.0).color(th.encre))
             .child(mot(nom(&m.chemin), 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
-            .child(mot(temps(m.duree, false), 13.0, 500.0, th.attenue));
+            .child(mot(if s.absent(m) { "Introuvable".into() } else { temps(m.duree, false) }, 13.0, 500.0, th.attenue));
         let aide = format!("Poser {} à la tête de lecture", nom(&m.chemin));
-        c = c.child(appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Sons)));
+        c = c.child(appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id))))
+            .children(fichiers::boutons(s, m, 118.0));
     }
     c
 }
@@ -288,7 +291,7 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
             .child(lire.allure(Allure::Fort).actif(!vide).el(th, |s: &mut Etat| s.jouer(!s.joue)))
             .child(mot(temps(0, true), 18.0, 700.0, th.encre).w(84.0).live_text(&s.temps))
             .children(large.then(|| mot(format!("sur {}", temps(s.limites().1 - s.limites().0, true)), 15.0, 500.0, th.attenue)))
-            .child(spacer())
+            .child(fichiers::etat_de_lecture(s, large))
             .child(format(Format::Paysage, "16:9", "Format large, pour YouTube"))
             .child(format(Format::Portrait, "9:16", "Format vertical, pour téléphone")),
     )
@@ -305,7 +308,7 @@ fn reglages(s: &Etat) -> El {
     } else if let Some(x) = p.clips.iter().find(|x| Some(x.id) == s.choix) {
         let (id, zoom, lumiere) = (x.id, x.zoom, x.lumiere);
         let m = p.media(x.media);
-        let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin))));
+        let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, x.media));
         let c = if m.is_some_and(|m| m.a_du_son) { c.child(volume(s, id, x.volume)) } else { c };
         c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, unite: Unite::Pourcent, repos: Some(1.0) }
             .el(th, s.dedans(), move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
@@ -313,7 +316,7 @@ fn reglages(s: &Etat) -> El {
                 .el(th, s.dedans(), move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
             .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"]))
     } else if let Some(m) = p.musiques.iter().find(|m| Some(m.id) == s.choix) {
-        c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).child(volume(s, m.id, m.volume))
+        c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, m.media)).child(volume(s, m.id, m.volume))
             .child(fondus(s, m.id, m.fondu, ["Monte doucement", "Baisse doucement"]))
     } else if let Some(x) = p.scenes.iter().find(|x| Some(x.id) == s.choix) {
         let id = x.id;
@@ -327,6 +330,16 @@ fn reglages(s: &Etat) -> El {
             .child(mot("Cliquez sur un clip, un titre ou un son pour le régler ici.", 15.0, 500.0, th.attenue).wrap())
     };
     col().key("reglages").w(s.cotes.get().1).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
+}
+
+/// Le fichier de ce morceau est introuvable : le dire là où on le règle.
+fn manque(s: &Etat, media: projet::Id) -> Option<El> {
+    let th = &s.theme;
+    s.projet().media(media).filter(|m| s.absent(m)).map(|m| {
+        col().w_full().gap(6.0)
+            .child(mot("Le fichier de ce morceau a été déplacé ou effacé.", 15.0, 600.0, th.encre).wrap())
+            .children(fichiers::boutons(s, m, s.dedans()))
+    })
 }
 
 pub fn grand_titre(th: &Theme, texte: &str) -> El {
@@ -472,17 +485,27 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
         Fenetre::Exporter => ("Exporter la vidéo", exporter(s)),
         Fenetre::EnCours => {
             let (faites, total) = (s.suivi.faites.load(Ordering::Relaxed), s.projet().duree().max(1));
-            let part = (faites as f32 / total as f32).min(1.0);
+            // Le son se prépare avant la première image : la barre le montre à part.
+            let son = faites == 0;
+            let part = (if son { s.suivi.sons.load(Ordering::Relaxed) } else { faites } as f32 / total as f32).min(1.0);
+            let ou_en_est = if s.export_prevenu {
+                "La vidéo n'est pas finie. Fermez encore une fois pour l'arrêter et quitter.".into()
+            } else if son {
+                format!("Préparation du son… {:.0} %. Laissez Studio ouvert.", part * 100.0)
+            } else {
+                format!("{:.0} % terminé. Laissez Studio ouvert.", part * 100.0)
+            };
             ("Création de la vidéo…", col().gap(14.0)
                 .child(el().w(480.0).h(14.0).fill(th.ligne).role("progressbar").label(format!("{:.0} %", part * 100.0))
-                    .child(el().absolute(0.0, 0.0).size(480.0 * part, 14.0).fill(th.exporter)))
-                .child(phrase(format!("{:.0} % terminé. Laissez Studio ouvert.", part * 100.0)))
+                    .child(el().absolute(0.0, 0.0).size(480.0 * part, 14.0).fill(if son { th.son } else { th.exporter })))
+                .child(phrase(ou_en_est))
                 .child(row().child(bouton("export/arreter", None, "Arrêter").el(th, |s: &mut Etat| s.arreter_export()))))
         }
         Fenetre::Fini(f) => {
             let (voir, dossier) = (f.clone(), f.clone());
             ("Votre vidéo est prête", col().gap(14.0)
                 .child(phrase(format!("Elle s'appelle « {} ».", nom(f))))
+                .children(illisibles(s))
                 .child(row().gap(8.0)
                     .child(bouton("fini/voir", Some(&ic::LIRE), "Regarder").allure(Allure::Fort).el(th, move |_: &mut Etat, tx: &mut rune::Tx| _ = tx.open_path(&voir)))
                     .child(bouton("fini/dossier", None, "Voir dans le dossier").el(th, move |_: &mut Etat, tx: &mut rune::Tx| _ = tx.reveal_path(&dossier)))
@@ -520,6 +543,15 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
         .on_close(|s: &mut Etat| s.fenetre = None)
         .child(contenu.w_full().px(20.0).pt(4.0).pb(20.0))
         .build(&th.kit, dessus);
+}
+
+/// Fichiers abîmés rencontrés pendant l'export : la vidéo est faite, mais il lui manque quelque chose.
+fn illisibles(s: &Etat) -> Option<El> {
+    let th = &s.theme;
+    let noms = s.suivi.illisibles.lock().expect("jamais empoisonné").join(", ");
+    (!noms.is_empty()).then(|| col().w_full().padding(10.0).gap(3.0).fill(th.choix).role("alert")
+        .child(mot(format!("Pas entièrement lu : {noms}"), 15.0, 700.0, th.sur_choix).wrap())
+        .child(mot("L'image ou le son peut y manquer. Regardez la vidéo avant de l'envoyer.", 15.0, 500.0, th.sur_choix).wrap()))
 }
 
 fn exporter(s: &Etat) -> El {

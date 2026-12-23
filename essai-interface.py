@@ -183,6 +183,10 @@ touche(ESPACE); time.sleep(2.5); capture("6-lecture"); touche(ESPACE)
 cliquer(L - 68, 27); time.sleep(1); capture("7-exporter")
 cliquer(L // 2, H // 2 + 85); time.sleep(2); capture("8-enregistrer")
 coller(str(video)); touche(ENTREE)
+# Fermer pendant l'export demande confirmation, et n'arrête rien.
+time.sleep(0.7); u.PostMessageW(fenetre, 0x10, 0, 0)
+time.sleep(1); capture("8b-fermer-pendant-l-export")
+assert programme.poll() is None, "Studio s'est fermé pendant l'export"
 attendre("la vidéo est exportée", video.exists, 60)
 time.sleep(1); capture("9-fini")
 infos = json.loads(subprocess.run([studio / "outils/ffprobe.exe", "-v", "error", "-of", "json", "-show_streams", video], capture_output=True, check=True).stdout)
@@ -213,10 +217,24 @@ time.sleep(0.5); capture("10c-supprime")
 cliquer(L - 97, 87)
 attendre("le film est revenu", fichier.exists)
 time.sleep(0.5)
+# La vidéo d'origine a changé de dossier : on la retrouve.
+ailleurs = sortie / "déplacé" / clip.name
+ailleurs.parent.mkdir()
+clip.rename(ailleurs)
 cliquer(460, 150)
-time.sleep(2); capture("11-film-repris")
+time.sleep(2); capture("11-introuvable")
 assert len(film()["clips"]) == 2
+cliquer(L - 54, 85); time.sleep(0.5)  # « D'accord », sous l'en-tête
+cliquer(260, H - 120)  # le morceau : ses réglages proposent « Retrouver »
+time.sleep(0.5); capture("11a-reglages")
+cliquer(L - 138, 172); time.sleep(2); capture("11b-retrouver")
+coller(str(ailleurs)); touche(ENTREE)
+attendre("le fichier est retrouvé", lambda: film()["medias"][0]["chemin"] == str(ailleurs))
+time.sleep(1); capture("11c-retrouve")
+assert len(list((donnees / "copies").glob("*.mp4"))) == 1, "la copie légère resservie"
 u.PostMessageW(fenetre, 0x10, 0, 0)
 programme.wait(20)
+assert not list((donnees / "copies").glob("*.partiel")) and not list(sortie.glob("*temporaire*"))
+attendre("aucun ffmpeg n'est laissé", lambda: "ffmpeg.exe" not in subprocess.run("tasklist", capture_output=True, text=True, errors="replace").stdout)
 print((donnees / "journal.txt").read_text("utf-8"))
 print("interface vérifiée")

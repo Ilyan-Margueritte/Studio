@@ -26,6 +26,7 @@ studio-cli voir     <film> <dossier> <image>...   écrit image-000090.png
 studio-cli ecouter  <fichier>                     ce qui est dit : debut et fin en images du fichier
 studio-cli sous-titres <film>                     écoute les clips et pose les sous-titres
 studio-cli parole   installer                     télécharge le modèle (190 Mo), une fois
+studio-cli retrouver <film> <numéro> <fichier>    remplace un fichier déplacé, et ses voisins
 studio-cli exporter <film> <video.mp4>
 studio-cli mesurer  <film> <image>                temps pour redessiner une image
 studio-cli infos    <fichier>
@@ -146,6 +147,15 @@ fn faire() -> Resultat<()> {
             let suivantes = moyenne(30, &mut || drop(apercu.image(&p, &film::origine(), n)));
             let de_zero = moyenne(5, &mut || drop(film::Images::nouveau(p.clone(), film::origine(), n, taille).suivante()));
             println!("première {premiere:.1} ms, suivantes {suivantes:.1} ms, tout recharger {de_zero:.1} ms");
+            // Se déplacer à l'arrêt : 20 pas, dans chaque sens, puis de saut en saut.
+            let mut parcours = |nom: &str, images: Vec<u32>| {
+                let mut temps: Vec<_> = images.into_iter().map(|i| moyenne(1, &mut || drop(apercu.image(&p, &film::origine(), i.min(p.duree() - 1))))).collect();
+                temps.sort_by(f64::total_cmp);
+                println!("{nom} : {:.1} ms au milieu, {:.1} ms au pire", temps[temps.len() / 2], temps[temps.len() - 1]);
+            };
+            parcours("avancer", (n..n + 20).collect());
+            parcours("reculer", (n + 60..n + 80).rev().collect());
+            parcours("sauter", (0..10).map(|i| i * 7919 % p.duree().max(1)).collect());
         }
         (Some("faire"), [_, ..]) => {
             let actions = reste.iter().map(|r| Ok(serde_json::from_str(r.to_str().ok_or("action illisible")?)?)).collect::<Resultat<_>>()?;
@@ -176,23 +186,37 @@ fn faire() -> Resultat<()> {
             agir(fichier, vec![Action::AjouterSousTitres { titres }])?;
         }
         (Some("parole"), []) if fichier.as_os_str() == "installer" => parole().installer(&AtomicBool::new(false))?,
+        (Some("retrouver"), [id, choisi]) => {
+            let id = id.to_str().and_then(|i| i.parse().ok()).ok_or("Donnez le numéro du fichier : « id » dans « medias ».")?;
+            let actions = film::retrouver(&ouvrir(fichier)?, id, &std::path::absolute(choisi)?)?;
+            println!("{} fichiers retrouvés", actions.len());
+            agir(fichier, actions)?;
+        }
         (Some("exporter"), [sortie]) => {
             let p = ouvrir(fichier)?;
-            if p.medias.iter().any(|m| m.chemin == *sortie || std::path::absolute(sortie).is_ok_and(|s| m.chemin == s)) {
+            if film::sert_dans_le_film(&p, &std::path::absolute(sortie)?) {
                 return Err("Choisissez un autre nom : ce fichier sert dans le film.".into());
             }
             let (taille, images, debut) = (p.format.taille_export(), p.duree(), std::time::Instant::now());
-            film::exporter(p, taille, sortie, &Suivi::default())?;
+            let suivi = Suivi::default();
+            film::exporter(p, taille, sortie, &suivi)?;
+            for f in suivi.illisibles.lock().expect("jamais empoisonné").iter() {
+                println!("illisible : {f}");
+            }
             println!("{images} images en {:.1} s", debut.elapsed().as_secs_f64());
         }
         (Some("infos"), []) => {
             let i = media::sonder(fichier)?;
-            let vignettes = if i.video { media::vignettes(fichier)?.len() } else { 0 };
+            let vignettes = if i.video { media::vignettes(fichier, false)?.len() } else { 0 };
             let forces = if i.son { media::volumes(fichier)? } else { vec![] };
             let fort = forces.iter().copied().fold(0.0, f32::max);
             println!("{i:?} vignettes={vignettes} volumes={} fort={fort:.2}", forces.len());
         }
-        (Some("copie"), [copie]) => media::copie_legere(fichier, copie, &AtomicBool::new(false))?,
+        (Some("copie"), [copie]) => {
+            let (mut vignettes, debut) = (0, std::time::Instant::now());
+            media::copie_legere(fichier, copie, &AtomicBool::new(false), |_| vignettes += 1)?;
+            println!("vignettes={vignettes} en {:.1} s", debut.elapsed().as_secs_f64());
+        }
         _ => return Err(AIDE.into()),
     }
     Ok(())

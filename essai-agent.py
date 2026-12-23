@@ -57,6 +57,12 @@ f = film()
 assert len(f["clips"]) == 1 and f["clips"][0]["duree"] == 90 and len(f["titres"]) >= 2, f
 assert f["calques"][0]["couleur"] == [249, 200, 14] and (ici / "resultat.mp4").stat().st_size > 10_000
 cli("voir", "Film 1", "images", "45")
+# Un fichier qui ne sert plus se retire.
+clip = int(cli("importer", "Film 1", "video.mp4").split()[-1])
+cli("faire", "Film 1", json.dumps({"action": "supprimer", "id": clip}))
+retirer = json.loads(re.search(r'`(\{"action":"retirer_media".*?\})`', texte)[1])
+cli("faire", "Film 1", json.dumps({**retirer, "id": film()["medias"][-1]["id"]}))
+assert len(film()["medias"]) == 1
 
 # Film neuf : les numéros de l'exemple sont les vrais.
 for ligne in lire("animer-un-film")[1]:
