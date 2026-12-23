@@ -4,6 +4,7 @@
 
 mod accueil;
 mod apporter;
+mod cadrer;
 mod choix;
 mod demo;
 mod dossier;

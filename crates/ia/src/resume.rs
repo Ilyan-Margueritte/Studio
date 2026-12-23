@@ -168,6 +168,12 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
         if x.zoom != y.zoom || x.lumiere != y.lumiere {
             l.push(format!("Règle le zoom ou la lumière du clip à {ou}."));
         }
+        if x.cadre != y.cadre {
+            l.push(format!("Déplace l'image dans le cadre du clip à {ou}."));
+        }
+        if x.zoom_lent != y.zoom_lent {
+            l.push(if y.zoom_lent == (1.0, 1.0) { format!("Enlève le zoom lent du clip à {ou}.") } else { format!("Met un zoom lent sur le clip à {ou}.") });
+        }
         if x.vitesse != y.vitesse {
             l.push(format!("Met le clip à {ou} à la vitesse {}\u{a0}×.", y.vitesse.to_string().replace('.', ",")));
         }

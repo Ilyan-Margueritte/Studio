@@ -185,6 +185,15 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         let id = s.projet().clips[0].id;
         s.agir(Action::Vitesse { id, vitesse: 2.0 });
     }),
+    ("cadrage", |s| {
+        montage(s);
+        let id = s.projet().clips[2].id;
+        s.agir(Action::ReglerClip { id, zoom: 1.6, lumiere: 1.0 });
+        s.agir(Action::ZoomerLentement { id, debut: 1.0, fin: 1.15 });
+        s.position = 760;
+        s.choisir(Some(id));
+        s.avance = true;
+    }),
     ("apporter-son", |s| {
         montage(s);
         s.theme = Theme::nouveau(false);

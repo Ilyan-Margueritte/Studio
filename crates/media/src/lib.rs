@@ -124,8 +124,9 @@ impl Flux {
     /// Images RGBA de `largeur` x `hauteur`, à cadence fixe, à partir de `debut` secondes.
     /// À `zoom` 1 le plan remplit toute l'image et ce qui dépasse est coupé ; plus petit, il est
     /// entouré de noir.
+    /// (x, y), de 0 à 1 : la partie gardée d'une image trop grande, ou la place d'une petite.
     /// `vitesse` 2 : deux fois moins d'images pour la même partie du fichier.
-    pub fn images(f: &Path, debut: f64, largeur: u32, hauteur: u32, zoom: f32, vitesse: f32) -> Result<Self, Erreur> {
+    pub fn images(f: &Path, debut: f64, largeur: u32, hauteur: u32, zoom: f32, (x, y): (f32, f32), vitesse: f32) -> Result<Self, Erreur> {
         let mut c = commande("ffmpeg")?;
         let grand = |v: u32| (v as f32 * zoom).round() as u32;
         c.args(["-v", "error", "-ss", &debut.to_string(), "-i"]).arg(f).args([
@@ -133,7 +134,7 @@ impl Flux {
             "-vf",
             &format!(
                 "{}fps={IMAGES_PAR_SECONDE},scale={}:{}:force_original_aspect_ratio=increase:flags=bilinear,\
-                 crop='min(iw,{largeur})':'min(ih,{hauteur})',pad={largeur}:{hauteur}:(ow-iw)/2:(oh-ih)/2",
+                 crop='min(iw,{largeur})':'min(ih,{hauteur})':(iw-ow)*{x}:(ih-oh)*{y},pad={largeur}:{hauteur}:(ow-iw)*{x}:(oh-ih)*{y}",
                 if vitesse == 1.0 { String::new() } else { format!("setpts=(PTS-STARTPTS)/{vitesse},") },
                 grand(largeur),
                 grand(hauteur)

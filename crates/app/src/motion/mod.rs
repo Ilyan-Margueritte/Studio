@@ -361,7 +361,7 @@ impl Etat {
     }
 
     /// Place de l'image du film dans une zone : (gauche, haut, largeur, hauteur).
-    fn cadre_image(&self, l: f32, h: f32) -> (f32, f32, f32, f32) {
+    pub fn cadre_image(&self, l: f32, h: f32) -> (f32, f32, f32, f32) {
         let (fl, fh) = self.projet().format.taille_apercu();
         let e = (l / fl as f32).min(h / fh as f32);
         let (il, ih) = (fl as f32 * e, fh as f32 * e);

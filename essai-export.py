@@ -4,7 +4,7 @@
 Usage : python3 essai-export.py <dossier de studio-cli> <dossier de sortie>
 ffmpeg et ffprobe sont pris dans <dossier de studio-cli>/outils.
 """
-import array, json, os, pathlib, subprocess, sys
+import array, json, os, pathlib, subprocess, sys, time
 
 programmes, sortie = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
 sortie.mkdir(parents=True, exist_ok=True)
@@ -217,5 +217,25 @@ for v in (0.25, 0.5, 1.5, 2, 4):
     print(f"vitesse {v} : {images} images, image {n * v:.0f} du fichier attendue, vue {vus[0]:.1f} et {vus[1]:.1f}, son à {hz:.0f} Hz, force {force(f, 0.15, 0.4):.3f}")
     assert all(abs(x - n * v) <= 3 + v for x in vus), (vus, n * v)
     assert abs(hz - 440) < 15, hz
+
+# Le cadrage : moitié rouge, moitié bleue ; agrandie deux fois, on choisit le côté. Puis un zoom lent.
+moities, cadre = sortie / "moitiés.png", sortie / "cadré.json"
+ffmpeg("-f", "lavfi", "-i", "color=red:s=800x900:d=1", "-f", "lavfi", "-i", "color=blue:s=800x900:d=1", "-filter_complex", "hstack", "-frames:v", "1", moities)
+cli("nouveau", cadre); cli("importer", cadre, moities)
+photo_id = json.loads(cli("lire", cadre))["clips"][0]["id"]
+for zoom, x, attendu in ((2, 0, (255, 0)), (2, 1, (0, 255)), (2, 0.5, (127, 127))):
+    cli("faire", cadre, json.dumps({"action": "regler_clip", "id": photo_id, "zoom": zoom, "lumiere": 1}), json.dumps({"action": "cadrer_clip", "id": photo_id, "x": x, "y": 0.5}))
+    c = couleur("-i", cli("voir", cadre, sortie / "cadré", 5))
+    print("cadrage", zoom, x, c)
+    assert abs(c[0] - attendu[0]) < 8 and abs(c[2] - attendu[1]) < 8, c
+print("redessiner sans zoom lent :", cli("mesurer", cadre, 40).splitlines()[0])
+cli("faire", cadre, json.dumps({"action": "regler_clip", "id": photo_id, "zoom": 0.5, "lumiere": 1}), json.dumps({"action": "zoomer_lentement", "id": photo_id, "debut": 1, "fin": 1.5}))
+parts = [sum(couleur("-i", cli("voir", cadre, sortie / "cadré", n))) for n in (0, 45, 89)]
+print("zoom lent, surface de la photo :", parts, "; redessiner :", cli("mesurer", cadre, 40).splitlines()[0])
+assert parts[0] < parts[1] < parts[2] and abs(parts[2] / parts[0] - 2.25) < 0.2, parts
+debut = time.time(); cli("exporter", cadre, sortie / "cadré.mp4"); lent = time.time() - debut
+cli("faire", cadre, json.dumps({"action": "zoomer_lentement", "id": photo_id, "debut": 1, "fin": 1}))
+debut = time.time(); cli("exporter", cadre, sortie / "cadré.mp4")
+print(f"exporter 3 s de photo : {lent:.1f} s avec zoom lent, {time.time() - debut:.1f} s sans")
 print("se déplacer dans le fondu :", cli("mesurer", projet, 60))
 print("export vérifié")

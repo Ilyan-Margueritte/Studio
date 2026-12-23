@@ -281,6 +281,7 @@ fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     } else {
         zone.child(el().key("ecran").w_full().h_full().role("img").label("Image du film").pixels_fit(&s.image, SurfaceFit::Fit))
             .children((s.page == Page::Motion).then(|| motion::prises(s, cx)))
+            .children(crate::cadrer::prise(s))
     };
     let format = |f: Format, titre: &'static str, aide: &'static str| {
         bouton(titre, None, titre).aide(aide).fort_si(s.projet().format == f)
@@ -318,11 +319,13 @@ fn reglages(s: &Etat) -> El {
         let c = c.children(m.filter(|m| m.genre != Genre::Image).map(|_| crate::vitesse::reglage(s, x)));
         c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, unite: Unite::Pourcent, repos: Some(1.0) }
             .el(th, s.dedans(), move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
+            .child(crate::cadrer::reglage(s, x))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
                 .el(th, s.dedans(), move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
             .children(crate::enchainer::reglage(s, &lieu))
             // Du côté d'un fondu enchaîné, pas de noir.
             .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"], [lieu.entree == 0, lieu.sortie == 0]))
+            .child(crate::cadrer::avance(s, x))
     } else if let Some(m) = p.musiques.iter().find(|m| Some(m.id) == s.choix) {
         c.child(grand_titre(th, &p.media(m.media).map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, m.media)).child(volume(s, m.id, m.volume))
             .child(fondus(s, m.id, m.fondu, ["Monte doucement", "Baisse doucement"], [true; 2]))

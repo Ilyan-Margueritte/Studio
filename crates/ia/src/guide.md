@@ -41,6 +41,8 @@ Supprimer, raccourcir, déplacer ou accélérer un clip change la place des clip
 {"action":"enchainer","id":2,"duree":30} — fondu enchaîné entre le clip 2 et celui d'avant ; le film raccourcit d'autant. 0 l'enlève
 {"action":"vitesse","id":2,"vitesse":2.0} — de 0.25 à 4, pour une vidéo ; le clip raccourcit ou s'allonge, la voix garde sa hauteur
 {"action":"regler_clip","id":2,"zoom":1.0,"lumiere":1.0} — zoom de 0.3 à 3, lumière de 0.4 à 1.7
+{"action":"cadrer_clip","id":2,"x":0.5,"y":0.2} — la partie gardée d'une image plus grande que le cadre : 0 montre la gauche ou le haut, 1 la droite ou le bas
+{"action":"zoomer_lentement","id":2,"debut":1.0,"fin":1.15} — de 1 à 1.5 ; l'image avance doucement, ou recule si `debut` est plus grand ; 1 et 1 l'enlève
 {"action":"couper_piste","piste":"musique","coupee":true} — "titres", "motion", "video", "sons", "musique"
 {"action":"ajouter_titre","debut":0,"texte":"Bonjour","style":"grand"} — "simple", "bandeau", "grand", "sous_titre" ; dure 90 images
 {"action":"modifier_titre","titre":{"id":-1,"duree":60,"texte":"Bonsoir","couleur":[255,255,255],"fond":null,"taille":0.2,"position":[0.5,0.5],"police":"Jost","animation":"rebondit"}} — n'écris que ce qui change ; animations : "aucune", "apparait", "glisse", "rebondit", "lettre_par_lettre"

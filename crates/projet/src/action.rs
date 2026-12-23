@@ -72,6 +72,10 @@ pub enum Action {
     /// Mélange ce clip avec celui d'avant pendant `duree` images. 0 : ils se suivent sans mélange.
     /// Les deux se chevauchent : le film dure d'autant moins.
     Enchainer { id: Id, duree: Images },
+    /// Place l'image du clip dans le cadre, de 0 à 1. Sans effet là où elle remplit tout juste le cadre.
+    CadrerClip { id: Id, x: f32, y: f32 },
+    /// Zoom lent, du début à la fin du clip : agrandissements de 1 à 1,5. Deux fois 1 l'enlève.
+    ZoomerLentement { id: Id, debut: f32, fin: f32 },
     /// Titres, sons et scènes suivent-ils les clips ?
     Suivre { oui: bool },
     /// Vitesse d'un clip, de 0,25 à 4 fois. Montre la même partie du fichier : le clip raccourcit ou s'allonge.
@@ -294,6 +298,8 @@ impl Projet {
                 let fondu = clip.or_else(|| self.musiques.iter_mut().find(|m| m.id == id).map(|m| &mut m.fondu));
                 *fondu.ok_or(INTROUVABLE)? = (debut, fin);
             }
+            Action::CadrerClip { id, x, y } => self.cadrer(id, |c| c.cadre = (x, y))?,
+            Action::ZoomerLentement { id, debut, fin } => self.cadrer(id, |c| c.zoom_lent = (debut, fin))?,
             Action::Suivre { oui } => self.tout_suit = oui,
             Action::Vitesse { id, vitesse } => self.regler_la_vitesse(id, vitesse)?,
             Action::Enchainer { id, duree } => self.enchainer(id, duree)?,
@@ -311,6 +317,9 @@ impl Projet {
                 let rang = self.clips.iter().position(|c| c.id == id).expect("trouvé juste avant");
                 let mut droite = self.clips[rang].clone();
                 droite.id = neuf;
+                // Le zoom lent continue d'un morceau à l'autre.
+                let zoom = droite.zoom_lent_a(gauche);
+                (droite.zoom_lent.0, self.clips[rang].zoom_lent.1) = (zoom, zoom);
                 droite.depuis = droite.depuis_decale(gauche.into());
                 droite.duree -= gauche;
                 // Chaque morceau garde le fondu de son bord.
@@ -554,7 +563,7 @@ impl Projet {
             self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0, fondu: (0, 0) });
         } else {
             let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
-            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0, vitesse: 1.0 });
+            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0, vitesse: 1.0, cadre: (0.5, 0.5), zoom_lent: (1.0, 1.0) });
         }
         Ok(id)
     }

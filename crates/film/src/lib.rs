@@ -36,7 +36,7 @@ pub fn importer(chemin: &Path) -> Result<Action, Erreur> {
         let p = photo(chemin).ok_or_else(|| Erreur::Fichier("cette image est illisible.".into()))?;
         f64::from(p.width()) / f64::from(p.height())
     } else {
-        0.0
+        i.proportion
     };
     let duree = (i.duree * f64::from(IMAGES_PAR_SECONDE)).floor() as Temps;
     Ok(Action::Importer { chemin: chemin.to_owned(), genre, duree, a_du_son: i.son, bruitage: None, proportion, calque: None })
@@ -100,6 +100,14 @@ fn poser(image: &mut Vec<u8>, vue: &[u8], p: &Place, n: Temps, (l, h): (u32, u32
         noir = [0, 0, 0, 255].repeat(octets / 4);
         &noir
     };
+    let zoom = p.clip.zoom_lent_a(n - p.debut);
+    let agrandie;
+    let vue = if zoom == 1.0 {
+        vue
+    } else {
+        agrandie = rendu::agrandir(vue, l as usize, zoom);
+        &agrandie
+    };
     let lumiere = p.lumiere(n);
     if image.is_empty() {
         image.extend_from_slice(vue);
@@ -130,6 +138,7 @@ struct Cle {
     /// Images du film après `depuis`.
     image: Temps,
     zoom: f32,
+    cadre: (f32, f32),
     vitesse: f32,
 }
 
@@ -183,7 +192,7 @@ impl Apercu {
             let derniere = lues.find(|d| depart_de_lecture(cle.image, Some(*d)) != cle.image);
             let debut = if fixe { 0 } else { depart_de_lecture(cle.image, derniere) };
             self.ouvertes.drain(..(self.ouvertes.len() + 1).saturating_sub(ensemble));
-            let flux = Flux::images(&cle.fichier, instant(cle.depuis, debut, cle.vitesse), self.taille.0, self.taille.1, cle.zoom, cle.vitesse).ok()?;
+            let flux = Flux::images(&cle.fichier, instant(cle.depuis, debut, cle.vitesse), self.taille.0, self.taille.1, cle.zoom, cle.cadre, cle.vitesse).ok()?;
             self.ouvertes.push((Cle { image: debut, ..cle.clone() }, flux));
         }
         loop {
@@ -217,7 +226,7 @@ impl Apercu {
                 t if c.vitesse == 1.0 => (0, c.depuis + t),
                 t => (c.depuis, t),
             };
-            let vue = self.fond(Cle { fichier: ou(m), depuis, image: rang, zoom: c.zoom, vitesse: c.vitesse }, fixe, visibles.len()).unwrap_or_default();
+            let vue = self.fond(Cle { fichier: ou(m), depuis, image: rang, zoom: c.zoom, cadre: c.cadre, vitesse: c.vitesse }, fixe, visibles.len()).unwrap_or_default();
             poser(&mut image, &vue, p, n, self.taille);
         }
         // Le fondu est fini : une seule vidéo reste ouverte.
@@ -291,7 +300,7 @@ impl Images {
         let (l, h) = self.taille;
         // Une photo n'a qu'une image, au temps zéro.
         let debut = if m.genre == Genre::Image { 0.0 } else { instant(c.depuis, dans, c.vitesse) };
-        let flux = Flux::images(&(self.ou)(m), debut, l, h, c.zoom, c.vitesse)?;
+        let flux = Flux::images(&(self.ou)(m), debut, l, h, c.zoom, c.cadre, c.vitesse)?;
         Ok(Plan { lu: Lu::nouveau(flux), fixe: m.genre == Genre::Image, derniere: vec![], manquantes: 0 })
     }
 

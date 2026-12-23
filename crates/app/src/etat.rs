@@ -176,6 +176,8 @@ pub struct Etat {
     pub haut_frise: f32,
     /// Fichier qu'on glisse vers la timeline.
     pub apporte: Option<crate::apporter::Apporte>,
+    /// Clip dont on tire l'image dans l'aperçu, et sa place avant.
+    pub cadrage: Option<(Id, (f32, f32))>,
     /// « Tout voir » est en place : il suit la largeur jusqu'au prochain zoom.
     pub tout: bool,
     /// Taille et échelle de la fenêtre, pour le diagnostic.
@@ -262,6 +264,7 @@ impl Etat {
             gauche_frise: 0.0,
             haut_frise: f32::MAX,
             apporte: None,
+            cadrage: None,
             tout: true,
             ecran: RefCell::default(),
             prevenu: false,

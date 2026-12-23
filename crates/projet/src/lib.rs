@@ -5,6 +5,7 @@
 
 mod action;
 mod calque;
+mod cadrer;
 mod coller;
 mod enchainer;
 mod historique;
@@ -17,6 +18,7 @@ mod rogner;
 pub use action::{Action, DUREE_MIN, LUMIERES, Refus, VOLUMES, ZOOMS};
 pub use anim::Effet;
 pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
+pub use cadrer::ZOOMS_LENTS;
 pub use coller::Morceaux;
 pub use enchainer::Place;
 pub use vitesse::VITESSES;
@@ -75,7 +77,7 @@ pub struct Media {
     /// Longueur du fichier. Sans objet pour une image, qui dure autant qu'on veut.
     pub duree: Images,
     pub a_du_son: bool,
-    /// Largeur divisée par hauteur, pour une image. 0 : inconnue.
+    /// Largeur divisée par hauteur, telle qu'on la voit. 0 : inconnue (les vidéos des anciens films).
     #[serde(default)]
     pub proportion: f64,
     /// Piste où ce son a été rangé à l'import. Absent des anciens films.
@@ -106,6 +108,12 @@ pub struct Clip {
     /// 2 : deux fois plus vite. `duree` compte dans le film, `depuis` dans le fichier.
     #[serde(default = "vitesse::normale")]
     pub vitesse: f32,
+    /// Où se place l'image dans le cadre, de gauche à droite et de haut en bas, de 0 à 1.
+    #[serde(default = "cadrer::au_milieu")]
+    pub cadre: (f32, f32),
+    /// Agrandissement au début et à la fin du clip : l'image avance ou recule doucement.
+    #[serde(default = "cadrer::immobile")]
+    pub zoom_lent: (f32, f32),
 }
 
 /// Part visible, ou audible, `t` images après le début d'un morceau. Trop court : chaque fondu en prend la moitié.
@@ -289,7 +297,7 @@ impl Projet {
         }
         // Mêmes limites que les actions : une valeur folle ferait planter le dessin ou le son.
         if !self.clips.iter().all(|c| action::VOLUMES.contains(&c.volume) && action::ZOOMS.contains(&c.zoom) && action::LUMIERES.contains(&c.lumiere))
-            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX || !VITESSES.contains(&c.vitesse))
+            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX || !VITESSES.contains(&c.vitesse) || !c.bien_cadre())
             || self.clips.iter().map(|c| c.fondu).chain(self.musiques.iter().map(|m| m.fondu)).any(|(d, f)| d.max(f) > action::FONDU_MAX)
             || !self.musiques.iter().all(|m| action::VOLUMES.contains(&m.volume) && m.debut <= action::TEMPS_MAX)
         {
