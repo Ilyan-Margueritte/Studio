@@ -33,6 +33,8 @@ fn montrer(s: &mut Etat, rangees: &[(Projet, [Images; COLONNES])]) {
             }
         }
     }
+    // Un film vide cacherait la planche.
+    s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Fond, scene: None, media: None });
     s.page = Page::Motion;
     s.image.set(large as u32, haut as u32, planche);
     s.figer();

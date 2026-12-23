@@ -107,13 +107,14 @@ fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
     for i in 0..3 {
         let clair = [0.3, 0.55, 1.0][if depart { 2 - i } else { i }];
         let continu = moment == Moment::Continu;
+        // Ce qui change de place le montre lui-même ; le reste se lit de gauche à droite.
+        let bouge = matches!(e, Effet::Gauche | Effet::Droite | Effet::Haut | Effet::Bas | Effet::Tombe | Effet::Flotte | Effet::VaEtVient);
         let m = if continu {
             e.sans_fin(if e == Effet::Battement { [0.0, 0.42, 0.17] } else { [0.05, 0.3, 0.65] }[i], [0.0, 0.5, 1.0][i])
         } else {
-            e.passage([0.12, 0.4, 1.0][if depart { 2 - i } else { i }], depart)
+            // Une arrivée ralentit : ses premiers instants montrent d'où elle vient.
+            e.passage(if depart { [1.0, 0.4, 0.12] } else if bouge { [0.02, 0.12, 1.0] } else { [0.12, 0.4, 1.0] }[i], depart)
         };
-        // Ce qui change de place le montre lui-même ; le reste se lit de gauche à droite.
-        let bouge = matches!(e, Effet::Gauche | Effet::Droite | Effet::Haut | Effet::Bas | Effet::Tombe | Effet::Flotte | Effet::VaEtVient);
         let depuis = if bouge { 0.0 } else { (i as f32 - 1.0) * 23.0 };
         // Ces effets sont discrets : la tuile les exagère.
         let (loin, fois) = if continu { (340.0, 4.0) } else { (180.0, 1.0) };
@@ -148,7 +149,7 @@ static AUTRES: [(Forme, &str, &Icon); 7] = [
 pub fn gauche(s: &Etat) -> El {
     let th = &s.theme;
     let tuile = |titre: &'static str, icone| {
-        col().size(57.0, 50.0).fill(th.bouton).center().gap(3.0).child(icon(icone, 19.0).color(th.encre)).child(mot(titre, 13.0, 600.0, th.encre))
+        col().size(57.0, 50.0).fill(th.bouton).center().gap(3.0).child(icon(icone, 19.0).color(th.encre)).child(mot(titre, if titre.len() > 7 { 12.0 } else { 13.0 }, 600.0, th.encre))
     };
     let ajouter = |forme: Forme, titre: &'static str, icone| {
         appuyable(tuile(titre, icone), titre, titre, true, th, move |s: &mut Etat| s.ajouter_calque(forme))

@@ -115,7 +115,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Cadre, scene: None, media: None });
         s.choisir(s.projet().calques.last().map(|c| c.id));
         s.motion.formes = true;
-        s.figer();
+        peindre(s);
     }),
     ("motion-continu", |s| {
         motion(s);
@@ -167,9 +167,14 @@ fn motion(s: &mut Etat) {
     s.motion.cle = Some((Propriete::Y, 15));
     s.position = 36;
     s.voir_tout();
+    peindre(s);
+}
+
+/// Dessine la scène à la place du curseur.
+fn peindre(s: &mut Etat) {
     let (l, h) = Format::Paysage.taille_apercu();
     let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
-    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), 36, &mut image);
+    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), s.position, &mut image);
     s.image.set(l, h, image);
     s.figer();
 }

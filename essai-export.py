@@ -98,6 +98,7 @@ cli("nouveau", charge)
 formes = ("texte", "anneau", "cadre", "coeur", "bulle", "hexagone", "trait", "rond", "etoile", "fond")
 cli("faire", charge, *(json.dumps({"action": "ajouter_calque", "debut": 0, "forme": f}) for f in ("fond",) + formes[:-1] * 2 + ("texte",)))
 calques = json.loads(cli("lire", charge))["calques"]
+assert len(calques) == 20 and len({(c["debut"], c["duree"]) for c in calques}) == 1
 for effets in (("eparpille", "vague"), ("curseur", "secoue"), ("compteur", "battement"), ("devoile", "berce"), ("gelatine", "va_et_vient")):
     cli("faire", charge, *(json.dumps({"action": "animer_calque", "id": c["id"], "moment": m, "effet": e, "duree": 60 if m == "entree" else None})
                            for c in calques for m, e in zip(("entree", "continu"), effets)))
