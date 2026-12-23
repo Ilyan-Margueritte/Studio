@@ -413,7 +413,7 @@ impl Son {
         // Force au début et à la fin de cette image : par paliers, un fondu grésille.
         let des_clips = projet.places().map(|p| (p.clip.id, p.clip.media, p.debut, p.clip.depuis, p.clip.duree, p.clip.vitesse, [p.son(n), p.son(n + 1)], Piste::Video));
         let des_sons = projet.musiques.iter().map(|m| {
-            let force = [n, n + 1].map(|t| m.volume * projet::fondu(t.saturating_sub(m.debut), m.duree, m.fondu));
+            let force = [n, n + 1].map(|t| m.force(t, fin_du_film));
             (m.id, m.media, m.debut, m.depuis, m.duree, 1.0, force, m.piste)
         });
         let mut melange = vec![0.0; PAR_IMAGE];

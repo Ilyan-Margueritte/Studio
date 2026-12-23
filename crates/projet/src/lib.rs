@@ -195,6 +195,14 @@ pub struct Musique {
     pub fondu: (Images, Images),
 }
 
+impl Musique {
+    /// Force à l'image `t` d'un film qui finit à `fin` : le fondu de fin suit ce qu'on entend.
+    pub fn force(&self, t: Images, fin: Images) -> f32 {
+        let entendue = self.duree.min(fin.saturating_sub(self.debut));
+        self.volume * fondu(t.saturating_sub(self.debut), entendue, self.fondu)
+    }
+}
+
 /// Un morceau de motion : des calques qui vont ensemble. Un seul bloc dans le montage.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Scene {
@@ -414,5 +422,19 @@ impl Projet {
     /// Les calques visibles à `image`, du dessous au dessus.
     pub fn calques_a(&self, image: Images) -> impl Iterator<Item = &Calque> {
         self.calques.iter().filter(move |c| self.active(Piste::Motion) && c.visible && (c.debut..c.debut + c.duree).contains(&image) && !self.est_rangee(c.scene))
+    }
+}
+
+#[cfg(test)]
+mod tests_musique {
+    use super::*;
+
+    #[test]
+    fn une_musique_plus_longue_que_le_film_s_eteint_avec_lui() {
+        let m = Musique { id: 1, piste: Piste::Musique, media: 1, debut: 100, depuis: 0, duree: 1000, volume: 0.5, fondu: (0, 60) };
+        let force = |t| m.force(t, 400);
+        assert_eq!([force(340), force(370), force(400)], [0.5, 0.25, 0.0]);
+        // Un film plus long que la musique : rien ne change.
+        assert_eq!((m.force(400, 9000), m.force(1100, 9000)), (0.5, 0.0));
     }
 }
