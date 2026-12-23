@@ -198,8 +198,13 @@ pub struct Musique {
 impl Musique {
     /// Force à l'image `t` d'un film qui finit à `fin` : le fondu de fin suit ce qu'on entend.
     pub fn force(&self, t: Images, fin: Images) -> f32 {
-        let entendue = self.duree.min(fin.saturating_sub(self.debut));
-        self.volume * fondu(t.saturating_sub(self.debut), entendue, self.fondu)
+        let reste = fin.saturating_sub(self.debut);
+        let mut f = self.fondu;
+        // Coupée par la fin du film sans fondu réglé : elle s'éteint au lieu de s'arrêter net.
+        if self.piste == Piste::Musique && f.1 == 0 && self.duree > reste {
+            f.1 = IMAGES_PAR_SECONDE;
+        }
+        self.volume * fondu(t.saturating_sub(self.debut), self.duree.min(reste), f)
     }
 }
 
@@ -436,5 +441,15 @@ mod tests_musique {
         assert_eq!([force(340), force(370), force(400)], [0.5, 0.25, 0.0]);
         // Un film plus long que la musique : rien ne change.
         assert_eq!((m.force(400, 9000), m.force(1100, 9000)), (0.5, 0.0));
+    }
+
+    #[test]
+    fn une_musique_coupee_par_la_fin_du_film_s_eteint_meme_sans_reglage() {
+        let mut m = Musique { id: 1, piste: Piste::Musique, media: 1, debut: 0, depuis: 0, duree: 1000, volume: 1.0, fondu: (0, 0) };
+        assert_eq!([m.force(270, 300), m.force(285, 300), m.force(300, 300)], [1.0, 0.5, 0.0]);
+        // Elle finit avant le film, ou c'est un bruitage : rien n'est ajouté.
+        assert_eq!(m.force(999, 1000), 1.0);
+        m.piste = Piste::Sons;
+        assert_eq!(m.force(299, 300), 1.0);
     }
 }
