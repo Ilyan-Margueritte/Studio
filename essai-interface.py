@@ -133,7 +133,7 @@ touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
-cliquer(625, 27)
+cliquer(587, 27)
 cliquer(51, 205)
 attendre("le rond est ajouté", lambda: film()["calques"][0]["forme"] == "rond")
 cliquer(1292, 217)  # onglet Animation
@@ -180,7 +180,9 @@ attendre("la scène est supprimée", lambda: not film()["scenes"] and not film()
 time.sleep(0.5); capture("5d-scene-supprimee")
 touche(CTRL, ord("Z"))
 attendre("Annuler remet la scène", lambda: len(film()["scenes"]) == 1 and len(film()["calques"]) == 1)
-cliquer(510, 27)
+cliquer(680, 27)  # page IA : aucun assistant sur cette machine
+time.sleep(3); capture("5d-ia")
+cliquer(471, 27)
 time.sleep(0.5)
 # Tirer les bords des zones, puis revenir au départ par un double-clic.
 gouts = lambda: json.loads((donnees / "gouts.json").read_text("utf-8"))

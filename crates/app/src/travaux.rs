@@ -51,6 +51,7 @@ pub enum Fait {
     Paroles(String, Result<Vec<(Id, Vec<Phrase>)>, String>),
     /// Modèle de parole téléchargé.
     Modele(Result<(), String>),
+    Ia(crate::ia::Nouvelle),
 }
 
 /// Compte un travail tant qu'il existe : on ne quitte pas en laissant un `ffmpeg` derrière.

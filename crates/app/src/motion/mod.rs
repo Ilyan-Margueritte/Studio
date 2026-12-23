@@ -173,6 +173,9 @@ impl Etat {
                 // La scène sous la tête de lecture, sinon la dernière ouverte.
                 self.scene = self.projet().scene_a(self.position).or(self.scene).or(self.projet().scenes.first().map(|s| s.id));
             }
+            if p == Page::Ia {
+                self.ouvrir_ia();
+            }
             self.voir_tout();
             self.aller(self.position);
         }
@@ -201,7 +204,7 @@ impl Etat {
         let voisine = toutes.get(i + 1).or(i.checked_sub(1).and_then(|i| toutes.get(i))).copied();
         self.agir(Action::Supprimer { id });
         match voisine {
-            _ if self.page == Page::Montage => {}
+            _ if self.page != Page::Motion => {}
             Some(v) => self.ouvrir_scene(v),
             None => self.voir_tout(),
         }

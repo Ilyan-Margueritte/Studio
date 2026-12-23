@@ -27,6 +27,7 @@ pub const ECHELLES: (f32, f32) = (0.02, 12.0);
 pub enum Page {
     Montage,
     Motion,
+    Ia,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -53,6 +54,8 @@ pub enum Fenetre {
     Aide,
     /// Qui écoute les vidéos pour les sous-titres.
     Parole,
+    /// Quel assistant pour la page IA.
+    Ia,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -132,6 +135,7 @@ pub struct Etat {
     pub page: Page,
     pub motion: crate::motion::Motion,
     pub ecoute: crate::ecoute::Ecoute,
+    pub ia: crate::ia::Ia,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
     pub maintien: crate::maintenir::Maintien,
@@ -214,6 +218,7 @@ impl Etat {
             page: Page::Montage,
             motion: Default::default(),
             ecoute: crate::ecoute::Ecoute::nouveau(),
+            ia: crate::ia::Ia::nouveau(),
             onglet: Onglet::Medias,
             fenetre: None,
             maintien: Default::default(),
@@ -415,6 +420,7 @@ impl Etat {
         self.film = Historique::nouveau(p);
         (self.choix, self.position, self.fenetre, self.accueil) = (None, 0, None, false);
         self.motion = Default::default();
+        self.ia.oublier();
         self.scene = self.projet().scenes.first().map(|s| s.id);
         self.preparer_fichiers();
         self.voir_tout();
@@ -522,6 +528,13 @@ impl Etat {
         }
     }
 
+    /// Tous les changements de l'IA, en une seule étape.
+    pub fn lot_ia(&mut self, actions: Vec<Action>) {
+        let r = self.film.lot(actions).map(|_| None);
+        self.apres(r, false);
+        self.choisir(self.choix);
+    }
+
     /// Un réglage continu, ou la tête qu'on déplace : rouvrir les vidéos à chaque pas couperait tout.
     fn suspendre(&mut self) {
         if self.joue {
@@ -541,6 +554,7 @@ impl Etat {
     }
 
     pub fn film_change(&mut self) {
+        self.proposition_a_revoir();
         self.a_enregistrer = true;
         self.enregistrer_a = None;
         if self.scene.is_some_and(|x| !self.existe(x)) {
@@ -714,6 +728,7 @@ impl Etat {
             Fait::Demande(d) => self.servir(d),
             Fait::Paroles(film, r) => self.paroles_recues(&film, r),
             Fait::Modele(r) => self.modele_recu(r),
+            Fait::Ia(n) => self.ia_recue(n),
             Fait::MiseAJour(p) => {
                 self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
                 self.maj = Some(p);
@@ -743,7 +758,7 @@ impl Etat {
     pub fn jouer(&mut self, oui: bool) {
         (self.lecture, self.fin_revue, self.retour, self.reprise) = (None, None, None, None);
         let (debut, fin) = self.limites();
-        self.joue = oui && self.projet().duree() > debut && fin > debut;
+        self.joue = oui && self.vu().duree() > debut && fin > debut;
         if self.joue {
             if self.position + 1 >= fin || self.position < debut {
                 self.position = debut;
@@ -761,7 +776,7 @@ impl Etat {
 
     /// Ce que l'aperçu montre : tout le film, ou la scène seule.
     fn a_l_ecran(&self) -> Arc<Projet> {
-        let mut p = self.projet().clone();
+        let mut p = self.vu().clone();
         if self.page == Page::Motion {
             p.coupees.retain(|c| *c != Piste::Motion);
             if !self.derriere {
@@ -783,7 +798,7 @@ impl Etat {
                 let (d, l) = self.projet().bornes(s);
                 (d, d + l)
             }
-            None => (0, self.projet().duree()),
+            None => (0, self.vu().duree()),
         }
     }
 
@@ -1112,6 +1127,7 @@ impl Etat {
             tx.wake_after(Duration::from_millis(250));
             change = true;
         }
+        change |= self.ia.battre(tx);
         self.mesurer(t, tx);
         change
     }

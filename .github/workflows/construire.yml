@@ -38,7 +38,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p parole -p cli
+      - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p parole -p ia -p cli
       - run: cargo build --locked --release -p cli
       - name: Exporter un film et le vérifier
         run: |
@@ -74,7 +74,7 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime jeter-scene fiche-animation fiche-continu fiche-losange fiche-scene nommer; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene fiche-animation fiche-continu fiche-losange fiche-scene nommer; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           for s in effets-1 effets-2 effets-texte effets-titres continus formes; do
@@ -90,6 +90,7 @@ jobs:
           target/debug/studio --snap captures/parole-petit.png --scene parole-en-ligne --size 900x540 --at 1
           target/debug/studio --snap captures/motion-petit.png --scene motion --size 900x540 --at 1
           target/debug/studio --snap captures/fiche-petit.png --scene fiche-animation --size 900x540 --at 1
+          for s in ia-vide ia-proposition ia-assistants; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
           target/debug/studio --snap captures/accueil-petit.png --scene accueil --size 900x540 --at 1
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
           target/debug/studio --tree captures/arbre-motion.json --scene motion --size 1366x768
@@ -101,6 +102,27 @@ jobs:
         with:
           name: captures
           path: captures
+
+  # Les vrais assistants avec un faux service : ce qu'ils envoient, et qu'ils ne lancent rien. Aucun compte.
+  assistants:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: rustup default 1.99.1
+      - run: python essai-assistants.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assistants-${{ matrix.os }}
+          path: essai-assistants/*.json
 
   linux-paquet:
     # Les lots en cours n'ont pas besoin d'un paquet.
