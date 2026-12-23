@@ -4,7 +4,7 @@ use super::apercu::pastille;
 use super::calques::courbe;
 use super::panneaux::{animations, reglages_calque};
 use super::nom_calque;
-use crate::etat::{Etat, Fenetre};
+use crate::etat::{Etat, Fenetre, Page};
 use crate::icones as ic;
 use crate::theme::{appuyable, bouton, mot};
 use crate::timeline::nom_scene;
@@ -43,7 +43,8 @@ pub fn fiche(s: &Etat) -> El {
         // Le losange qu'on vient de choisir passe devant les effets.
         col().child(courbe(s)).child(animations(s))
     } else {
-        col().child(animations(s)).child(courbe(s))
+        // Les losanges se posent dans Motion, où la timeline les montre.
+        col().child(animations(s)).children((s.page != Page::Montage).then(|| courbe(s)))
     };
     // Une clé par contenu : chacun garde sa place dans la liste.
     let cle = if !s.motion.animation { "motion/reglages" } else if tenu { "motion/mouvement" } else { "motion/animation" };
@@ -75,11 +76,14 @@ fn actions(s: &Etat, k: &Calque) -> El {
             }
         }).px(4.0).w(MOITIE)
     };
-    row().w_full().flex_wrap().gap(6.0)
+    let c = row().w_full().flex_wrap().gap(6.0)
         .child(bouton("calque/dupliquer", Some(&ic::COPIER), "Dupliquer").el(th, |s: &mut Etat| s.dupliquer()).px(4.0).w(MOITIE))
-        .child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").el(th, |s: &mut Etat| s.supprimer()).px(4.0).w(MOITIE))
-        .child(ordre("calque/devant", "Vers l'avant", devant))
-        .child(ordre("calque/derriere", "Vers l'arrière", derriere))
+        .child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").el(th, |s: &mut Etat| s.supprimer()).px(4.0).w(MOITIE));
+    if s.page == Page::Montage {
+        // Un élément est seul dans sa scène : rien devant ni derrière.
+        return c;
+    }
+    c.child(ordre("calque/devant", "Vers l'avant", devant)).child(ordre("calque/derriere", "Vers l'arrière", derriere))
 }
 
 /// Rien n'est choisi : la fiche montre la scène ouverte.

@@ -92,6 +92,9 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
                 if let Some(t) = s.trait_d_insertion().or(s.trait_d_arrivee()) {
                     voiles.push(el().absolute(s.x(t) - 2.0, y).size(4.0, h).fill(th.motion));
                 }
+                if let Some((d, l)) = s.clip_vise() {
+                    voiles.push(el().absolute(s.x(d), y).size(l as f32 * s.echelle, h).border(4.0, th.motion));
+                }
             }
             Piste::Sons | Piste::Musique => {
                 for (id, d, l, r) in en_vue(s, if piste == Piste::Sons { &sons.0 } else { &musique.0 }) {
@@ -190,6 +193,9 @@ pub fn nom_scene(s: &Etat, id: Id) -> String {
     let rang = p.scenes_de_medias().iter().position(|x| p.copies(id).any(|c| c.id == x.id)).map_or(0, |i| i + 1);
     if let Some(x) = p.scenes.iter().find(|x| x.id == id && !x.nom.is_empty()) {
         return x.nom.clone();
+    }
+    if let Some(c) = p.element(id) {
+        return nom_calque(c).to_owned();
     }
     let texte = p.calques.iter().find(|c| c.scene == id && !c.texte.trim().is_empty());
     texte.map_or_else(|| format!("Scène {rang}"), |c| format!("Scène {rang} : {}", nom_calque(c)))
@@ -373,7 +379,7 @@ fn avec_les_autres(d: &Drag) -> bool {
 fn glisser(s: &mut Etat, d: &mut Drag, tx: &mut Tx, id: Id, prise: Prise) {
     match d.phase {
         // Un double-clic ouvre la scène dans la page Motion.
-        Phase::Down if d.clicks == 2 && s.projet().scenes.iter().any(|x| x.id == id) => s.ouvrir_scene(id),
+        Phase::Down if d.clicks == 2 && s.projet().scenes.iter().any(|x| x.id == id) && s.projet().element(id).is_none() => s.ouvrir_scene(id),
         Phase::Down => {
             // Avec Ctrl, le bord d'un clip sert à le choisir comme le reste.
             let ajoute = avec_les_autres(d);

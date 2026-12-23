@@ -10,6 +10,7 @@ mod confort;
 mod demo;
 mod dossier;
 mod ecoute;
+mod elements;
 mod enchainer;
 mod etat;
 mod fichiers;
@@ -36,7 +37,7 @@ mod vue;
 
 use etat::{Etat, Page};
 use mesures::Compteurs;
-use projet::{Action, Effet, Format, Forme, Historique, Moment, Projet, StyleTitre};
+use projet::{Action, Effet, Format, Forme, Historique, Moment, Projet, StyleFiltre, StyleTitre, Transition};
 use rune::{App, AppSpec, CpuFirst, Key, KeyEvent, QuitResponse, Tx};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -53,11 +54,13 @@ struct Options {
     fondu: projet::Images,
     /// Vitesse du premier clip de l'essai.
     vitesse: f32,
+    /// Ajoute à l'essai un filtre sur chaque clip, une transition et des autocollants.
+    elements: bool,
 }
 
 fn options() -> Options {
     let (mut fichiers, mut duree, mut rapport) = (vec![], None, PathBuf::from("rapport.json"));
-    let (mut fondu, mut vitesse, mut sans_plugins) = (0, 1.0, false);
+    let (mut fondu, mut vitesse, mut sans_plugins, mut elements) = (0, 1.0, false, false);
     let mut args = rune::extra_args().iter();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -65,14 +68,15 @@ fn options() -> Options {
             "--vitesse" => vitesse = args.next().and_then(|d| d.parse().ok()).unwrap_or(1.0),
             "--fondu" => fondu = args.next().and_then(|d| d.parse().ok()).unwrap_or(0),
             "--rapport" => rapport = args.next().map(PathBuf::from).unwrap_or(rapport),
+            "--elements" => elements = true,
             "--sans-plugins" => sans_plugins = true,
             _ => fichiers.push(a.into()),
         }
     }
-    Options { fichiers, essai: duree.map(|d| (d, rapport)), sans_plugins, fondu, vitesse }
+    Options { fichiers, essai: duree.map(|d| (d, rapport)), sans_plugins, fondu, vitesse, elements }
 }
 
-fn film_d_essai(Options { fichiers, fondu, vitesse, .. }: &Options) -> Result<Projet, Box<dyn std::error::Error>> {
+fn film_d_essai(Options { fichiers, fondu, vitesse, elements, .. }: &Options) -> Result<Projet, Box<dyn std::error::Error>> {
     let mut p = Projet::nouveau(Format::Paysage);
     for f in fichiers {
         p.appliquer(film::importer(f)?)?;
@@ -82,6 +86,18 @@ fn film_d_essai(Options { fichiers, fondu, vitesse, .. }: &Options) -> Result<Pr
     }
     if let Some(id) = p.clips.first().map(|c| c.id).filter(|_| *vitesse != 1.0) {
         p.appliquer(Action::Vitesse { id, vitesse: *vitesse })?;
+    }
+    if *elements {
+        // Le zoom est la transition la plus lourde à calculer.
+        for (i, id) in p.clips.iter().map(|c| c.id).collect::<Vec<_>>().into_iter().enumerate() {
+            p.appliquer(Action::Filtrer { id, style: Some(StyleFiltre::Ancien), force: 0.8 })?;
+            if i > 0 {
+                p.appliquer(Action::ChangerTransition { id, transition: Transition::Zoom })?;
+            }
+        }
+        for debut in (0..p.duree()).step_by(90) {
+            p.appliquer(serde_json::from_value(serde_json::json!({"action": "ajouter_element", "debut": debut, "calque": {"forme": "feu", "duree": 90, "taille": 0.4, "x": 0.2}}))?)?;
+        }
     }
     let duree = p.duree();
     let fond = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Carre, scene: None, media: None })?.expect("un calque est créé");

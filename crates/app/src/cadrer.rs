@@ -12,7 +12,7 @@ const PRES: f32 = 1.15;
 
 impl Etat {
     /// Le clip choisi, s'il se voit en ce moment dans la page Montage.
-    fn clip_a_cadrer(&self) -> Option<&Clip> {
+    pub fn clip_a_cadrer(&self) -> Option<&Clip> {
         let id = self.choix.filter(|_| self.page == Page::Montage && self.aussi.is_empty())?;
         self.projet().places_a(self.position).map(|p| p.clip).find(|c| c.id == id)
     }
@@ -24,7 +24,7 @@ impl Etat {
     }
 
     /// Tire l'image de (dx, dy) points, dans une zone de (l, h) points.
-    fn tirer_l_image(&mut self, phase: Phase, (dx, dy): (f32, f32), (l, h): (f32, f32), annule: bool) {
+    pub fn tirer_l_image(&mut self, phase: Phase, (dx, dy): (f32, f32), (l, h): (f32, f32), annule: bool) {
         if phase == Phase::Down {
             self.cadrage = self.clip_a_cadrer().map(|c| (c.id, c.cadre));
             return;

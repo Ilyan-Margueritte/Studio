@@ -1,5 +1,6 @@
 //! Les scènes animées dans Médias : leur image, les poser dans le montage, en prendre une toute prête.
 
+use crate::apporter::{Quoi, attrapable};
 use crate::etat::{Etat, Fenetre, Page};
 use crate::icones as ic;
 use crate::theme::{Allure, appuyable, bouton, mot, temps};
@@ -93,7 +94,10 @@ impl Etat {
 
     /// Pose une scène à la tête de lecture. Si elle y est déjà, à la suite.
     pub fn poser_scene(&mut self, id: Id) {
-        let debut = place_libre(self.projet(), id, self.position);
+        self.poser_scene_a(id, place_libre(self.projet(), id, self.position));
+    }
+
+    pub fn poser_scene_a(&mut self, id: Id, debut: Images) {
         let premier = self.projet().duree() == 0;
         let Some(posee) = self.agir(Action::PoserScene { id, debut }) else { return };
         self.choisir(Some(posee));
@@ -189,9 +193,9 @@ pub fn dans_medias(s: &Etat) -> El {
         let boutons = row().gap(4.0)
             .child(bouton(&format!("scene/{id}/modifier"), None, "Modifier").aide("Ouvrir cette scène dans Motion").el(th, move |s: &mut Etat| s.ouvrir_scene(id)).w(TUILE - 42.0))
             .child(bouton(&format!("scene/{id}/supprimer"), Some(&ic::CORBEILLE), "").aide("Supprimer cette scène").el(th, move |s: &mut Etat| s.demander_supprimer_scene(id)).px(0.0).w(38.0));
-        grille = grille.child(col().w(TUILE).gap(4.0).child(poser).child(boutons));
+        grille = grille.child(col().w(TUILE).gap(4.0).child(if vide { poser } else { attrapable(poser, Quoi::Scene(id)) }).child(boutons));
     }
-    c.child(grille).child(mot("Cliquez sur une scène pour la poser à la tête de lecture, autant de fois que vous voulez.", 14.0, 500.0, th.attenue).wrap())
+    c.child(grille).child(mot("Cliquez sur une scène, ou glissez-la dans la timeline, autant de fois que vous voulez.", 14.0, 500.0, th.attenue).wrap())
 }
 
 /// Dit que cette scène a des copies, et permet de l'en séparer.

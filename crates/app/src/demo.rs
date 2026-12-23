@@ -1,5 +1,7 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
+use crate::apporter::Quoi;
+use crate::elements::Volet;
 use crate::etat::{Etat, Fenetre, Fichier, Glisse, Miniature, Onglet, Page, Prise};
 use crate::fichiers::Copie;
 use crate::ia::demo as ia;
@@ -7,7 +9,7 @@ use crate::motion::Souris;
 use crate::planches;
 use crate::sons::Volet;
 use crate::theme::Theme;
-use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleTitre};
+use projet::{Action, Effet, Format, Forme, Genre, Moment, Propriete, StyleFiltre, StyleTitre, Transition};
 use rune::{Phase, Pixels};
 use std::sync::atomic::Ordering;
 
@@ -204,7 +206,8 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     }),
     ("apporter", |s| {
         montage(s);
-        crate::apporter::demo(s, 2, 430);
+        let photo = s.projet().medias[2].id;
+        crate::apporter::demo(s, Quoi::Media(photo), 430);
     }),
     ("enchaine", |s| {
         montage(s);
@@ -212,6 +215,52 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.agir(Action::Enchainer { id, duree: 60 });
         s.choisir(Some(id));
     }),
+    ("elements", |s| elements(s, Volet::Formes)),
+    ("elements-clair", |s| {
+        elements(s, Volet::Formes);
+        s.theme = Theme::nouveau(false);
+    }),
+    ("autocollants", |s| {
+        elements(s, Volet::Autocollants);
+        s.motion.animation = true;
+        crate::apporter::demo(s, Quoi::Element(12), 500);
+    }),
+    ("autocollants-clair", |s| {
+        elements(s, Volet::Autocollants);
+        s.theme = Theme::nouveau(false);
+        s.choisir(None);
+    }),
+    ("transitions", |s| {
+        montage(s);
+        s.voir_les_elements(Volet::Transitions);
+        let id = s.projet().clips[1].id;
+        s.poser_transition(Some(Transition::Volet), Some(id));
+        s.figer();
+    }),
+    ("transitions-clair", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        s.voir_les_elements(Volet::Transitions);
+        crate::apporter::demo(s, Quoi::Transition(Some(Transition::Rond)), 500);
+    }),
+    ("filtres", |s| {
+        montage(s);
+        s.voir_les_elements(Volet::Filtres);
+        s.poser_filtre(Some(StyleFiltre::Ancien), None);
+        s.figer();
+    }),
+    ("filtres-clair", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        s.voir_les_elements(Volet::Filtres);
+        crate::apporter::demo(s, Quoi::Filtre(Some(StyleFiltre::Froid)), 600);
+    }),
+    ("elements-plugins", |s| {
+        montage(s);
+        crate::plugins::demo(s, true);
+        s.voir_les_elements(Volet::Formes);
+    }),
+    ("planche-autocollants", planches::autocollants),
     ("vitesse", |s| {
         montage(s);
         s.theme = Theme::nouveau(false);
@@ -231,7 +280,8 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         montage(s);
         s.theme = Theme::nouveau(false);
         s.onglet = Onglet::Sons;
-        crate::apporter::demo(s, 4, 500);
+        let son = s.projet().medias[4].id;
+        crate::apporter::demo(s, Quoi::Media(son), 500);
     }),
     ("long-film", |s| {
         montage(s);
@@ -441,6 +491,28 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
 
 fn fichier<'a>(s: &'a mut Etat, nom: &str) -> &'a mut Fichier {
     s.fichiers.get_mut(std::path::Path::new(nom)).expect("dans le film de démonstration")
+}
+
+/// Des éléments posés sur le film, une flèche choisie.
+fn elements(s: &mut Etat, volet: Volet) {
+    montage(s);
+    s.voir_les_elements(volet);
+    let mut poser = |rang, x, y| {
+        s.ajouter_element(rang, 90);
+        s.modifier_calque("démo", |c| (c.x.base, c.y.base) = (x, y));
+        s.film.finir();
+    };
+    poser(1, 0.24, 0.32);
+    poser(10, 0.82, 0.3);
+    poser(3, 0.5, 0.5);
+    poser(0, 0.42, 0.68);
+    s.modifier_calque("démo", |c| c.rotation.base = -20.0);
+    s.film.finir();
+    let (l, h) = Format::Paysage.taille_apercu();
+    let mut image = paysage(l, h, [70, 130, 180], 4);
+    rendu::Moteur::nouveau(l as u16, h as u16).dessiner(s.projet(), s.position, &mut image);
+    s.image.set(l, h, image);
+    s.figer();
 }
 
 /// Des scènes dans Médias, dont une posée deux fois et choisie.

@@ -33,6 +33,7 @@ pub enum Page {
 pub enum Onglet {
     Medias,
     Titres,
+    Elements,
     Sons,
     Plugins,
 }
@@ -190,6 +191,8 @@ pub struct Etat {
     pub haut_frise: f32,
     /// Fichier qu'on glisse vers la timeline.
     pub apporte: Option<crate::apporter::Apporte>,
+    /// Ce que montre l'onglet Éléments.
+    pub elements: crate::elements::Volet,
     /// Clip dont on tire l'image dans l'aperçu, et sa place avant.
     pub cadrage: Option<(Id, (f32, f32))>,
     /// « Tout voir » est en place : il suit la largeur jusqu'au prochain zoom.
@@ -284,6 +287,7 @@ impl Etat {
             gauche_frise: 0.0,
             haut_frise: f32::MAX,
             apporte: None,
+            elements: Default::default(),
             cadrage: None,
             tout: true,
             ecran: RefCell::default(),
@@ -437,7 +441,7 @@ impl Etat {
         self.verrouiller();
         match dossier::ouvrir(nom) {
             Ok(p) => {
-                self.page = if p.clips.is_empty() && !p.calques.is_empty() { Page::Motion } else { Page::Montage };
+                self.page = if p.clips.is_empty() && !p.scenes_de_medias().is_empty() { Page::Motion } else { Page::Montage };
                 self.remplacer(p);
                 self.prevenir_les_plugins(plugins::Evenement::FilmOuvert);
             }
@@ -473,7 +477,7 @@ impl Etat {
         self.ia.oublier(&self.nom);
         self.vignettes.oublier();
         self.plugins_au_nouveau_film();
-        self.scene = self.projet().scenes.first().map(|s| s.id);
+        self.scene = self.projet().scenes_de_medias().first().map(|s| s.id);
         self.preparer_fichiers();
         self.voir_tout();
         self.montrer();
@@ -629,7 +633,7 @@ impl Etat {
         // Ce travail-là n'a pas encore été annoncé comme perdu.
         self.prevenu = false;
         if self.scene.is_some_and(|x| !self.existe(x)) {
-            self.scene = self.projet().scene_a(self.position).or(self.projet().scenes.last().map(|s| s.id));
+            self.scene = self.projet().scene_a(self.position).or(self.projet().scenes_de_medias().last().map(|s| s.id));
             if self.page == Page::Motion {
                 self.voir_tout();
             }
@@ -667,7 +671,7 @@ impl Etat {
             self.film_change();
             if self.page == Page::Motion && self.scene.is_none() {
                 // La seule scène du film vient de revenir.
-                self.scene = self.projet().scenes.first().map(|s| s.id);
+                self.scene = self.projet().scenes_de_medias().first().map(|s| s.id);
                 self.voir_tout();
             }
             self.choisir(self.choix);
@@ -739,7 +743,8 @@ impl Etat {
             return self.dire("Cliquez d'abord sur le clip à supprimer.");
         }
         let scene = |id: Id| self.projet().scenes.iter().any(|x| x.id == id);
-        let une = ids.iter().any(|id| scene(*id));
+        // Un élément, lui, n'est pas dans Médias : il s'enlève pour de bon.
+        let une = ids.iter().any(|id| scene(*id) && self.projet().element(*id).is_none());
         // Une scène ne se perd pas : elle quitte seulement le montage.
         let actions = ids.into_iter().map(|id| if scene(id) { Action::RangerScene { id } } else { Action::Supprimer { id } }).collect();
         self.agir_tous(actions);
@@ -753,7 +758,7 @@ impl Etat {
         if !self.aussi.is_empty() {
             return self.dupliquer_tous();
         }
-        if self.projet().scenes.iter().any(|s| s.id == id) {
+        if self.projet().scenes.iter().any(|s| s.id == id) && self.projet().element(id).is_none() {
             return self.poser_scene(id);
         }
         let neuf = self.agir(Action::Dupliquer { id });
@@ -761,14 +766,18 @@ impl Etat {
     }
 
     pub fn ajouter_titre(&mut self, style: StyleTitre) {
+        self.ajouter_titre_a(style, self.position);
+    }
+
+    pub fn ajouter_titre_a(&mut self, style: StyleTitre, debut: Images) {
         if self.projet().duree() == 0 {
             return self.dire("Importez d'abord une vidéo ou une image.");
         }
-        let id = self.agir(Action::AjouterTitre { debut: self.position, texte: "Votre titre".into(), style });
+        let id = self.agir(Action::AjouterTitre { debut, texte: "Votre titre".into(), style });
         self.choisir(id);
         self.texte.focused = true;
         // Montre le titre une fois son arrivée finie.
-        self.aller(self.position + 24);
+        self.aller(debut + 24);
     }
 
     // ---- fichiers
@@ -1098,7 +1107,7 @@ impl Etat {
             self.film.finir();
             return;
         }
-        if self.calque_choisi().is_some() {
+        if self.calque_choisi().is_some_and(|c| c.id == id) {
             // Tiré par un bord, ses losanges gardent leur moment dans le film : leur numéro change.
             self.modifier_calque("place", |c| c.rogner(debut, duree));
             (self.motion.cle, self.motion.teinte) = (None, None);

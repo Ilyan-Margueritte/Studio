@@ -68,7 +68,7 @@ impl Etat {
         self.choisir(None);
         self.film_change();
         if self.page == Page::Motion && self.scene.is_none() {
-            self.scene = self.projet().scenes.first().map(|s| s.id);
+            self.scene = self.projet().scenes_de_medias().first().map(|s| s.id);
         }
         self.preparer_fichiers();
         self.voir_tout();

@@ -2,7 +2,7 @@
 
 use super::apercu::{self, HAUT, TUILE, pastille};
 use super::{cle_a, losange, mettre, nom, oter_cle, oter_couleur};
-use crate::etat::Etat;
+use crate::etat::{Etat, Page};
 use crate::icones as ic;
 use crate::theme::{Curseur, Unite, appuyable, bouton, mot};
 use crate::vue::{champ_texte, couleurs, grand_titre, rgb};
@@ -168,6 +168,8 @@ pub fn animations(s: &Etat) -> El {
 pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
     let th = &s.theme;
     let t = s.moment(k);
+    // Sur un élément du montage, la souris place, et rien ne montre les losanges.
+    let montage = s.page == Page::Montage;
     if let Some(x) = s.motion.teinte.and_then(|i| k.couleurs.get(i)) {
         let dessin = Shape::new().fill(losange(12.0, 12.0, 12.0), th.exporter).fill(losange(12.0, 12.0, 8.0), rgb(x.couleur));
         let phrase = if x.t == t { "Losange de couleur choisi" } else { "Losange choisi, ailleurs" };
@@ -198,7 +200,7 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
             let pose = s.calque_choisi().and_then(|c| c.couleurs.iter().position(|k| k.t == t));
             (s.motion.cle, s.motion.teinte) = (None, pose);
         });
-        c = c.child(couleurs(s, k.teinte(t), Some(losange), |s, rvb| {
+        c = c.child(couleurs(s, k.teinte(t), (!montage).then_some(losange), |s, rvb| {
             let Some(t) = s.calque_choisi().map(|c| s.moment(c)) else { return };
             s.modifier_calque("couleur", |c| if c.couleurs.is_empty() { c.couleur = rvb } else { c.poser_couleur(t, rvb) });
         }));
@@ -213,7 +215,7 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
         }));
     }
     // L'étirement et la transparence servent moins : derrière « Avancé ».
-    let rare = |p: &Propriete| matches!(p, Propriete::Largeur | Propriete::Opacite);
+    let rare = |p: &Propriete| matches!(p, Propriete::Largeur | Propriete::Opacite) || montage && matches!(p, Propriete::X | Propriete::Y);
     let (rares, courants): (Vec<_>, Vec<_>) = Propriete::TOUTES.into_iter().partition(rare);
     let avance = bouton("motion/avance", Some(if s.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.avance = !s.avance);
     let mut avance = Some(col().w_full().gap(14.0).items_start().child(avance).children(polices.filter(|_| s.avance)));
@@ -230,7 +232,7 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
         };
         let unite = if p == Propriete::Rotation { Unite::Degres } else { Unite::Pourcent };
         let curseur = Curseur { cle: nom(p), nom: nom(p), valeur: k.valeur(p).a(t) as f32, min, max, unite, repos }
-            .el(th, s.dedans() - 46.0, move |s: &mut Etat, v: f32, fini| {
+            .el(th, s.dedans() - if montage { 0.0 } else { 46.0 }, move |s: &mut Etat, v: f32, fini| {
                 s.modifier_calque(nom(p), |c| mettre(c, p, t, f64::from(v)));
                 if fini {
                     s.film.finir();
@@ -244,7 +246,7 @@ pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
             s.film.finir();
             (s.motion.cle, s.motion.teinte) = ((!posee).then_some((p, t)), None);
         });
-        c = c.child(row().w_full().gap(8.0).items_end().child(curseur).child(bouton));
+        c = c.child(row().w_full().gap(8.0).items_end().child(curseur).children((!montage).then_some(bouton)));
     }
     c.children(avance)
 }

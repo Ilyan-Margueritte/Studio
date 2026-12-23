@@ -1,5 +1,6 @@
-//! Le fondu enchaîné dans la timeline et dans les réglages.
+//! La transition entre deux clips, dans la timeline et dans les réglages.
 
+use crate::elements::{Volet, reglage_de_la_transition};
 use crate::etat::Etat;
 use crate::icones as ic;
 use crate::theme::{Curseur, Unite, appuyable, mot};
@@ -21,6 +22,8 @@ impl Etat {
             self.agir(Action::Enchainer { id, duree });
         }
         self.choisir(Some(id));
+        // De quoi en changer, juste à côté.
+        self.voir_les_elements(Volet::Transitions);
     }
 }
 
@@ -42,7 +45,7 @@ pub fn jointure(s: &Etat, p: &Place, y: f32, h: f32) -> Vec<El> {
     }
     // En bas de la piste : les bords des clips restent faciles à attraper au-dessus.
     if (p.clip.duree - p.entree) as f32 * s.echelle >= 60.0 && s.projet().enchaine_max(id) > 0 {
-        let aide = if p.entree > 0 { "Régler ce fondu enchaîné" } else { "Fondu enchaîné : mélanger ces deux clips" };
+        let aide = if p.entree > 0 { "Régler cette transition" } else { "Transition : passer d'un clip à l'autre en douceur" };
         let e = el().size(COTE, COTE).center().fill(if p.entree > 0 { th.choix } else { th.bouton })
             .child(icon(&ic::ENCHAINE, 16.0).color(if p.entree > 0 { th.sur_choix } else { th.encre }));
         v.push(el().absolute(x + (l - COTE) / 2.0, y + h - COTE - 1.0).size(COTE, COTE)
@@ -59,7 +62,7 @@ pub fn reglage(s: &Etat, p: &Place) -> Option<El> {
         return None;
     }
     let duree = p.entree as f32 / 30.0;
-    let curseur = Curseur { cle: "reglage/enchaine", nom: "Fondu enchaîné", valeur: duree, min: 0.0, max: max as f32 / 30.0, unite: Unite::Secondes, repos: Some(0.0) }
+    let curseur = Curseur { cle: "reglage/enchaine", nom: "Durée de la transition", valeur: duree, min: 0.0, max: max as f32 / 30.0, unite: Unite::Secondes, repos: Some(0.0) }
         .el(th, s.dedans(), move |s: &mut Etat, v: f32, fini| {
             let r = s.film.reprendre(id, "enchaine", Action::Enchainer { id, duree: ((v * 30.0).round() as Images).min(max) });
             s.apres(r, true);
@@ -71,9 +74,9 @@ pub fn reglage(s: &Etat, p: &Place) -> Option<El> {
     let dit = if p.entree > 0 {
         format!("Les deux clips se chevauchent : le film dure {secondes} s de moins.")
     } else {
-        "Mélange ce clip avec celui d'avant.".into()
+        "Sans transition, ce clip arrive d'un coup.".into()
     };
-    Some(col().w_full().gap(4.0).child(curseur).child(mot(dit, 14.0, 500.0, th.attenue).wrap()))
+    Some(col().w_full().gap(4.0).child(reglage_de_la_transition(s, p)).child(curseur).child(mot(dit, 14.0, 500.0, th.attenue).wrap()))
 }
 
 #[cfg(test)]

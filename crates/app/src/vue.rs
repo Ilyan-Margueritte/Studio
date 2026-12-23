@@ -3,6 +3,7 @@
 use crate::etat::{Etat, Fenetre, Onglet, Page, nom};
 use crate::icones as ic;
 use crate::dossier::Gouts;
+use crate::apporter::Quoi;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
 use crate::confort::VIF;
 use crate::{accueil, apporter, confort, ecoute, fichiers, ia, maintenir, motion, parametres, timeline, versions};
@@ -73,7 +74,7 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
         .child(remplace(if motion { motion::gauche(s) } else { gauche(s) }, "gauche"))
         .child(ecran(s, cx))
-        .child(remplace(if motion { motion::fiche(s) } else { reglages(s) }, &format!("reglages/{:?}", s.choix)))
+        .child(remplace(if motion || s.calque_choisi().is_some() { motion::fiche(s) } else { reglages(s) }, &format!("reglages/{:?}", s.choix)))
         .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
         .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
     let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
@@ -181,21 +182,26 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
 
 fn gauche(s: &Etat) -> El {
     let th = &s.theme;
-    let mut noms = vec![(Onglet::Medias, "Médias"), (Onglet::Titres, "Titres"), (Onglet::Sons, "Sons")];
+    let mut noms = vec![(Onglet::Medias, "Médias"), (Onglet::Titres, "Titres"), (Onglet::Elements, "Éléments"), (Onglet::Sons, "Sons")];
     if s.plugins.a_un_onglet() {
         noms.push((Onglet::Plugins, "Plugins"));
     }
     let rang = noms.iter().position(|n| n.0 == s.onglet).unwrap_or(0);
-    let part = s.cotes.get().0 / noms.len() as f32;
+    // Chacun a la place de son nom : cinq onglets tiennent dans la colonne.
+    let lettres = |n: &str| n.chars().count() as f32 + 2.0;
+    let part = s.cotes.get().0 / noms.iter().map(|n| lettres(n.1)).sum::<f32>();
+    let choix = (noms[..rang].iter().map(|n| lettres(n.1)).sum::<f32>() * part, lettres(noms[rang].1) * part);
+    let taille = (part * 1.95).clamp(14.0, 18.0);
     let onglets = row().w_full().h(42.0).shrink_by(0.0)
         .children(noms.into_iter().map(|(o, titre)| {
-            let e = col().w(part).h(42.0).center().child(mot(titre, if part < 80.0 { 16.0 } else { 18.0 }, 700.0, if s.onglet == o { th.encre } else { th.attenue }));
+            let e = col().w(lettres(titre) * part).h(42.0).center().child(mot(titre, taille, 700.0, if s.onglet == o { th.encre } else { th.attenue }));
             appuyable(e, &format!("onglet/{titre}"), titre, true, th, move |s: &mut Etat| s.onglet = o).role("tab").checked(s.onglet == o)
         }))
-        .child(el().key("onglet/choix").absolute(part * rang as f32, 38.0).size(part, 4.0).fill(th.choix).motion(VIF));
+        .child(el().key("onglet/choix").absolute(choix.0, 38.0).size(choix.1, 4.0).fill(th.choix).motion(VIF));
     let contenu = match s.onglet {
         Onglet::Medias => medias(s),
         Onglet::Titres => titres(s),
+        Onglet::Elements => crate::elements::panneau(s),
         Onglet::Sons => crate::sons::panneau(s, sons(s)),
         Onglet::Plugins => crate::plugins::onglet(s),
     };
@@ -239,7 +245,7 @@ fn medias(s: &Etat) -> El {
         let aide = format!("Remettre {} à la fin du film", nom(&m.chemin));
         let tuile = appuyable(e, &format!("media/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, Piste::Video));
         let ici = (!s.absent(m)).then(|| apporter::bouton_ici(s, id, L));
-        grille = grille.child(col().w(L).gap(4.0).child(apporter::attrapable(tuile, id)).children(ici).children(fichiers::boutons(s, m, L)));
+        grille = grille.child(col().w(L).gap(4.0).child(apporter::attrapable(tuile, Quoi::Media(id))).children(ici).children(fichiers::boutons(s, m, L)));
     }
     c = c.child(grille);
     c.child(mot("« Poser ici » le met à la barre de lecture. Vous pouvez aussi le glisser dans la timeline. Un clic sur l'image le met à la fin.", 14.0, 500.0, th.attenue).wrap())
@@ -252,11 +258,12 @@ fn titres(s: &Etat) -> El {
         let apercu = dessin(row().px(10.0).py(4.0).child(mot(titre, taille, 700.0, Color::srgb(0xffffff))));
         let e = col().w(s.cotes.get().0 - MARGES).h(76.0).center().fill(Color::srgb(0x17181c)).child(apercu);
         let e = if style == StyleTitre::SousTitre { e.justify_end().pb(6.0) } else { e };
-        appuyable(e, &format!("titre/{titre}"), &format!("Ajouter un titre {titre}"), s.projet().duree() > 0, th, move |s: &mut Etat| s.ajouter_titre(style))
+        let e = appuyable(e, &format!("titre/{titre}"), &format!("Ajouter un titre {titre}"), s.projet().duree() > 0, th, move |s: &mut Etat| s.ajouter_titre(style));
+        apporter::attrapable(e, Quoi::Titre(style))
     };
     col()
         .child(ecoute::bouton_sous_titres(s))
-        .child(mot("Cliquez sur un modèle : il se pose à la tête de lecture.", 15.0, 500.0, th.attenue).wrap())
+        .child(mot("Cliquez sur un modèle, ou glissez-le dans la timeline.", 15.0, 500.0, th.attenue).wrap())
         .child(modele(StyleTitre::Simple, "Simple", 24.0, |e| e))
         .child(modele(StyleTitre::Bandeau, "Bandeau", 20.0, |e| e.fill(Color::srgb(0xf2542d))))
         .child(modele(StyleTitre::Grand, "Grand", 40.0, |e| e))
@@ -280,7 +287,7 @@ fn sons(s: &Etat) -> El {
             .child(mot(if s.absent(m) { "Introuvable".into() } else { temps(m.duree, false) }, 13.0, 500.0, th.attenue));
         let aide = format!("Poser {} à la tête de lecture", nom(&m.chemin));
         let poser = appuyable(e, &format!("son/{id}"), &aide, true, th, move |s: &mut Etat| s.poser(id, s.projet().piste_du_son(id)));
-        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(apporter::attrapable(poser, id)))
+        c = c.child(row().gap(4.0).child(crate::sons::bouton_ecouter(s, m)).child(apporter::attrapable(poser, Quoi::Media(id))))
             .children(fichiers::boutons(s, m, 118.0));
     }
     c
@@ -294,6 +301,7 @@ pub fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let vide = rangee.map_or(s.vu().duree(), |x| s.projet().bornes(x).1) == 0;
     let zone = col().key("ecran/zone").w_full().grow(1.0).min_h(0.0).center().fill(th.ecran);
     let scene_vide = s.page == Page::Motion && !s.projet().calques.iter().any(|c| Some(c.scene) == s.scene);
+    let elements = s.page == Page::Montage && s.attrapables().next().is_some();
     // Sans le film derrière, une scène vide ne montrerait que du noir.
     let zone = if scene_vide && (vide || !s.derriere) {
         zone.gap(14.0)
@@ -311,8 +319,8 @@ pub fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
                 .el(th, |s: &mut Etat, tx: &mut rune::Tx| s.demander_fichiers(Piste::Video, tx)))
     } else {
         zone.child(el().key("ecran").w_full().h_full().role("img").label("Image du film").pixels_fit(&s.image, SurfaceFit::Fit))
-            .children((s.page == Page::Motion).then(|| motion::prises(s, cx)))
-            .children(crate::cadrer::prise(s))
+            .children((s.page == Page::Motion || elements).then(|| motion::prises(s, cx)))
+            .children((!elements).then(|| crate::cadrer::prise(s)).flatten())
     };
     let format = |f: Format, titre: &'static str, aide: &'static str| {
         bouton(titre, None, titre).aide(aide).fort_si(s.projet().format == f)
@@ -353,6 +361,7 @@ pub fn reglages(s: &Etat) -> El {
             .child(crate::cadrer::reglage(s, x))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }
                 .el(th, s.dedans(), move |s: &mut Etat, lumiere, fini| s.regler(id, "lumière", Action::ReglerClip { id, zoom, lumiere }, fini)))
+            .child(crate::elements::reglage_du_filtre(s, x))
             .children(crate::enchainer::reglage(s, &lieu))
             // Du côté d'un fondu enchaîné, pas de noir.
             .child(fondus(s, id, x.fondu, ["Vient du noir", "Finit au noir"], [lieu.entree == 0, lieu.sortie == 0]))
@@ -371,7 +380,7 @@ pub fn reglages(s: &Etat) -> El {
             .children(crate::scenes::liens(s, id))
     } else {
         c.child(grand_titre(th, "Réglages"))
-            .child(mot("Cliquez sur un clip, un titre ou un son pour le régler ici.", 15.0, 500.0, th.attenue).wrap())
+            .child(mot("Cliquez sur un clip, un titre, un élément ou un son pour le régler ici.", 15.0, 500.0, th.attenue).wrap())
     };
     col().key("reglages").w(s.cotes.get().1).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
 }

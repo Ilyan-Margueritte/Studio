@@ -11,7 +11,7 @@ pub use panneaux::{gauche, onglets, tuile_effet};
 
 use crate::etat::{Etat, Fenetre, Page};
 use crate::theme::{Theme, aimanter, mot};
-use projet::{Action, Calque, Effet, Format, Forme, Id, Images, Moment, Passage, Propriete};
+use projet::{Action, Calque, Effet, Format, Forme, Id, Images, Moment, Passage, Piste, Propriete};
 use rendu::Moteur;
 use rune::{Color, Cursor, Cx, Drag, El, Phase, Shape, Tx, el, row};
 use std::cell::{Cell, RefCell};
@@ -186,7 +186,7 @@ impl Etat {
             self.page = p;
             if p == Page::Motion {
                 // La scène sous la tête de lecture, sinon la dernière ouverte.
-                self.scene = self.projet().scene_a(self.position).or(self.scene).or(self.projet().scenes.first().map(|s| s.id));
+                self.scene = self.projet().scene_a(self.position).or(self.scene).or(self.projet().scenes_de_medias().first().map(|s| s.id));
             }
             if p == Page::Ia {
                 self.ouvrir_ia();
@@ -269,7 +269,24 @@ impl Etat {
     }
 
     pub fn calque_choisi(&self) -> Option<&Calque> {
-        self.projet().calques.iter().find(|c| Some(c.id) == self.choix)
+        let calque = self.projet().calques.iter().find(|c| Some(c.id) == self.choix);
+        // Dans le montage, on choisit un élément par sa scène : c'est elle que montre la timeline.
+        calque.or_else(|| self.projet().element(self.choix.filter(|_| self.page == Page::Montage)?))
+    }
+
+    /// Ce qu'on voit en ce moment et que la souris peut prendre sur l'image : les calques de la scène ouverte,
+    /// ou les éléments posés sur le film.
+    pub fn attrapables(&self) -> impl Iterator<Item = &Calque> {
+        let p = self.projet();
+        p.calques.iter().filter(move |c| {
+            c.visible && (c.debut..c.debut + c.duree).contains(&self.position)
+                && if self.page == Page::Montage { p.active(Piste::Motion) && p.element(c.scene).is_some() } else { Some(c.scene) == self.scene }
+        })
+    }
+
+    /// Le calque choisi, si son cadre a sa place sur l'image.
+    fn calque_encadre(&self) -> Option<&Calque> {
+        self.calque_choisi().filter(|c| self.page != Page::Montage || self.attrapables().any(|a| a.id == c.id))
     }
 
     pub fn modifier_calque(&mut self, quoi: &'static str, f: impl FnOnce(&mut Calque)) {
@@ -422,9 +439,7 @@ impl Etat {
 
     /// Les autres calques qu'on voit en ce moment dans la scène.
     fn voisins(&self, id: Id) -> impl Iterator<Item = &Calque> {
-        self.projet().calques.iter().filter(move |c| {
-            c.id != id && c.visible && Some(c.scene) == self.scene && (c.debut..c.debut + c.duree).contains(&self.position)
-        })
+        self.attrapables().filter(move |c| c.id != id)
     }
 
     /// Points d'ancrage en largeur et en hauteur : bords et milieux de l'image et des autres calques.
@@ -439,7 +454,7 @@ impl Etat {
     }
 
     fn poignee_sous(&self, d: Souris) -> Option<(Poignee, [f32; 2])> {
-        let c = self.calque_choisi()?;
+        let c = self.calque_encadre()?;
         let (q, centre) = self.coins(c, d.w, d.h);
         // Dans le calque, la zone est plus petite : on peut encore l'attraper pour le déplacer.
         let portee = if dans(&q, d.x, d.y) { 9.0 } else { 16.0 };
@@ -451,15 +466,24 @@ impl Etat {
     }
 
     pub fn tirer(&mut self, d: Souris) {
+        if self.cadrage.is_some() && d.phase != Phase::Down {
+            return self.tirer_l_image(d.phase, (d.dx, d.dy), (d.w, d.h), d.annule);
+        }
         match d.phase {
             Phase::Down => {
-                self.jouer(false);
+                let montage = self.page == Page::Montage;
                 let tenue = self.poignee_sous(d);
+                let dessus = self.attrapables().filter(|c| dans(&self.coins(c, d.w, d.h).0, d.x, d.y)).last()
+                    .map(|c| if montage { c.scene } else { c.id });
+                if montage && tenue.is_none() && dessus.is_none() {
+                    // À côté des éléments : on lâche celui qu'on tenait, ou on déplace l'image du clip choisi.
+                    if self.calque_choisi().is_some() {
+                        self.choisir(None);
+                    }
+                    return self.tirer_l_image(d.phase, (0.0, 0.0), (d.w, d.h), false);
+                }
+                self.jouer(false);
                 if tenue.is_none() {
-                    let scene = self.scene;
-                    let dessus = self.projet().calques.iter()
-                        .filter(|c| c.visible && Some(c.scene) == scene && (c.debut..c.debut + c.duree).contains(&self.position))
-                        .filter(|c| dans(&self.coins(c, d.w, d.h).0, d.x, d.y)).last().map(|c| c.id);
                     if dessus != self.choix {
                         self.choisir(dessus);
                     }
@@ -689,7 +713,7 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
     let mut forme = Shape::new();
     let mut curseurs = vec![];
     let mut etiquette = None;
-    if let (Some(c), Some([l, h])) = (s.calque_choisi().filter(|_| !s.joue), cx.layout_size("ecran/zone")) {
+    if let (Some(c), Some([l, h])) = (s.calque_encadre().filter(|_| !s.joue), cx.layout_size("ecran/zone")) {
         let blanc = Color::srgb(0xffffff);
         let (ix, iy, il, ih) = s.cadre_image(l, h);
         if s.motion.geste.is_some_and(|g| g.bouge) {
@@ -745,10 +769,21 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
             curseurs.push(el().absolute(x - 12.0, y - 12.0).size(24.0, 24.0).cursor(fleche));
         }
     }
-    el().key("motion/prises").absolute(0.0, 0.0).w_full().h_full().clip_soft(0.0).cursor(Cursor::Move)
+    let montage = s.page == Page::Montage;
+    let curseur = if !montage { Cursor::Move } else if s.clip_a_cadrer().is_some() { Cursor::Grab } else { Cursor::Default };
+    // Sur le film, la flèche de la souris dit ce qui s'attrape.
+    let dessus = cx.layout_size("ecran/zone").filter(|_| montage).map(|[l, h]| {
+        let (ix, iy, il, ih) = s.cadre_image(l, h);
+        s.attrapables().map(|c| {
+            let [g, a, d, b] = s.boite(c).map(|v| v as f32);
+            el().absolute(ix + g * il, iy + a * ih).size((d - g) * il, (b - a) * ih).cursor(Cursor::Move)
+        }).collect::<Vec<_>>()
+    });
+    el().key("motion/prises").absolute(0.0, 0.0).w_full().h_full().clip_soft(0.0).cursor(curseur)
         .on_drag(|s: &mut Etat, d: &mut Drag, _| s.tirer(Souris { phase: d.phase, x: d.x, y: d.y, w: d.w, h: d.h, dx: d.dx, dy: d.dy, annule: d.cancelled() }))
         .child(el().absolute(0.0, 0.0).w_full().h_full().shape(forme))
         .children(etiquette)
+        .children(dessus.into_iter().flatten())
         .children(curseurs)
 }
 
@@ -862,6 +897,34 @@ mod tests {
         assert_eq!(c.rotation.base, 90.0);
         let c = tirer((480.0, 270.0), (600.0, 274.0));
         assert!(c.x.base > 0.6 && c.y.base == 0.5, "la hauteur reste au milieu");
+    }
+
+    #[test]
+    fn dans_le_montage_la_souris_prend_un_element_ou_l_image_du_clip() {
+        crate::etat::tests::dossier_d_essai();
+        let mut s = Etat::nouveau(Arc::default());
+        s.agir(Action::Importer { chemin: "v.mp4".into(), genre: projet::Genre::Video, duree: 200, a_du_son: true, bruitage: None, proportion: 16.0 / 9.0, calque: None });
+        let clip = s.projet().clips[0].id;
+        s.agir(Action::ReglerClip { id: clip, zoom: 2.0, lumiere: 1.0 });
+        let element = serde_json::from_str(r#"{"action":"ajouter_element","debut":0,"calque":{"forme":"carre","duree":90,"taille":0.4}}"#).unwrap();
+        let scene = s.agir(element);
+        s.choisir(Some(clip));
+        let tirer = |s: &mut Etat, de: (f32, f32), dx: f32| {
+            for (phase, dx) in [(Phase::Down, 0.0), (Phase::Move, dx), (Phase::Up, dx)] {
+                s.tirer(souris(phase, (de.0 + dx, de.1), (dx, 0.0)));
+            }
+        };
+        tirer(&mut s, (480.0, 270.0), 96.0);
+        assert_eq!(s.choix, scene);
+        assert!((s.calque_choisi().unwrap().x.base - 0.6).abs() < 0.01 && s.projet().clips[0].cadre.0 == 0.5);
+        // À côté : l'élément n'est plus choisi, puis l'image du clip choisi suit la souris.
+        tirer(&mut s, (60.0, 60.0), 96.0);
+        assert!(s.choix.is_none() && s.projet().clips[0].cadre.0 == 0.5);
+        s.choisir(Some(clip));
+        tirer(&mut s, (60.0, 60.0), 96.0);
+        assert!((s.projet().clips[0].cadre.0 - 0.4).abs() < 1e-3 && s.choix == Some(clip) && s.cadrage.is_none());
+        s.position = 150;
+        assert!(s.attrapables().next().is_none(), "on ne prend que ce qu'on voit");
     }
 
     #[test]

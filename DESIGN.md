@@ -49,9 +49,16 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 
 ## Mise en page (1366 x 768)
 - 4 px entre les panneaux, 12 px dans les panneaux, boutons de 38 px de haut.
-- En-tête 54 px. Montage, Motion et IA y font chacun 110. « Versions » y est à partir de 1320 de large ; en dessous, il est dans la fenêtre du nom du film. Colonne gauche 270 px (Médias, Titres, Sons). Réglages à droite 272 px. L'image prend le reste.
+- En-tête 54 px. Montage, Motion et IA y font chacun 110. « Versions » y est à partir de 1320 de large ; en dessous, il est dans la fenêtre du nom du film. Colonne gauche 270 px (Médias, Titres, Éléments, Sons) ; chaque onglet a la largeur de son nom. Réglages à droite 272 px. L'image prend le reste.
 - Ces tailles sont celles de départ. On tire le bord entre deux zones pour les changer ; un trait gris de 3 x 36 marque la prise, un double-clic revient au départ. L'image garde au moins 340 x 130. Les tailles et les paramètres sont gardés d'une fois sur l'autre.
 - Timeline en bas : outils 46 px, règle 24 px, en-têtes de piste 172 px. Pistes : Titres 34, Vidéo 66 (vignettes), Sons 40 et Musique 40 (forme du son).
+
+## Éléments du montage
+- Onglet Éléments : quatre boutons, Formes, Autocollants, Transitions, Filtres, puis neuf tuiles de 78 x 66, trois par rangée. Leur image vient du vrai moteur et ne bouge pas. Le filtre ou la transition en place est jaune ; « Aucun » l'enlève.
+- Un clic pose à la barre de lecture. Tout se glisse aussi dans la timeline, comme un titre, une scène ou un fichier : un trait rose montre où ça tombe, un cadre rose de 4 montre le clip qui recevrait le filtre.
+- Sur l'image, un élément a les mêmes poignées que dans Motion. À droite, la même fiche, sans losanges ni ordre des calques ; sa position est derrière « Avancé ».
+- Dans les réglages d'un clip, un bouton nomme le filtre et un autre la transition : ils ouvrent l'onglet, les tuiles n'existent qu'à un endroit.
+- Autocollants dessinés par Studio : aplats, contour blanc, aucune image ni police d'ailleurs.
 
 ## Accueil
 - Premier écran. Gauche, 320 : le format, puis deux grands blocs de 116 de haut, Montage (vert) et Motion (rose).

@@ -114,6 +114,14 @@ pub fn formes(s: &mut Etat) {
     montrer(s, &rangees);
 }
 
+/// Chaque autocollant, de son arrivée à son repos.
+pub fn autocollants(s: &mut Etat) {
+    let rangees: Vec<_> = Forme::AUTOCOLLANTS.into_iter().map(|forme| {
+        (film(forme, |c| c.taille.base = 0.8), std::array::from_fn(|i| 30 + i as Images * 4))
+    }).collect();
+    montrer(s, &rangees);
+}
+
 /// Les scènes toutes prêtes, du début à la fin.
 fn pretes(s: &mut Etat, format: Format, scenes: &[projet::ScenePrete], case: (u32, u32)) {
     let rangees: Vec<_> = scenes.iter().map(|x| {
