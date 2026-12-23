@@ -511,7 +511,7 @@ fn motion(s: &mut Etat) {
 
 /// Dessine la scène à la place du curseur.
 fn peindre(s: &mut Etat) {
-    let (l, h) = Format::Paysage.taille_apercu();
+    let (l, h) = s.projet().format.taille_apercu();
     let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
     rendu::Moteur::nouveau(l as u16, h as u16).dessiner(&s.a_l_ecran(), s.position, &mut image);
     s.image.set(l, h, image);
