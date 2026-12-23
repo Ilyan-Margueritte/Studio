@@ -203,7 +203,7 @@ fn gauche(s: &Etat) -> El {
             confort::d_un_coup(col(), format!("gauche/liste/{rang}")).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
                 .child(contenu.w_full().padding(12.0).gap(12.0))
                 // Toujours montrée quand ça dépasse : sinon rien ne dit qu'il y a autre chose plus bas.
-                .scroll_bar_styled(ScrollBarStyle::from_kit(&th.kit).always_visible()),
+                .scroll_bar_styled(ScrollBarStyle::from_kit(&th.kit).thumb(th.attenue).thumb_hover(th.encre).thumb_press(th.encre).always_visible()),
         )
 }
 
