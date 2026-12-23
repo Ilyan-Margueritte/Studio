@@ -139,10 +139,11 @@ fn a_telecharger(s: &Etat, c: El) -> El {
         .el(th, |s: &mut Etat| s.sons.categories = !s.sons.categories).w_full();
     let puces = s.sons.categories.then(|| deplie(row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u)))), "ligne/puces"));
     let mut c = c.child(champ).child(categories).children(puces)
-        .child(petit(th, "Chercher n'envoie rien. Les sons montrés se téléchargent d'avance chez Hugging Face ou GitHub, pour s'écouter tout de suite."));
+        // Une clé à tout ce qui suit un bloc déplié : repéré par sa place, il se fondrait avec son voisin.
+        .child(petit(th, "Chercher n'envoie rien. Les sons montrés se téléchargent d'avance chez Hugging Face ou GitHub, pour s'écouter tout de suite.").key("ligne/envoi"));
     let trouves = en_ligne::chercher(&s.sons.recherche.text, s.sons.usage);
     if trouves.is_empty() {
-        return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou une autre catégorie.", 15.0, 600.0, th.encre).wrap());
+        return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou une autre catégorie.", 15.0, 600.0, th.encre).wrap().key("ligne/rien"));
     }
     let montres = if s.sons.tout { trouves.len() } else { DEBUT };
     let mut liste = col().w_full().gap(6.0);
@@ -153,11 +154,11 @@ fn a_telecharger(s: &Etat, c: El) -> El {
             liste = liste.child(deplie(ajouter(s, Source::Ligne(x)), &format!("ligne/ouvert/{}", x.chemin)));
         }
     }
-    c = c.child(liste);
+    c = c.child(liste.key("ligne/liste"));
     if trouves.len() > montres {
         c = c.child(bouton("ligne/suite", Some(&ic::BAS), &format!("Voir les {} autres", trouves.len() - montres)).el(th, |s: &mut Etat| s.sons.tout = true).w_full());
     }
-    c.child(petit(th, "Sons libres de droits : SFX Kit, par Wyzowl (CC0)."))
+    c.child(petit(th, "Sons libres de droits : SFX Kit, par Wyzowl (CC0).").key("ligne/source"))
 }
 
 /// Écouter un son du film sans le poser.

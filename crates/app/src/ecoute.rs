@@ -190,7 +190,7 @@ pub fn fenetre(s: &Etat) -> El {
             .children(e.avance.then(|| deplie(col().w_full().gap(12.0)
                 .child(champ("parole/adresse", "Adresse du service", &e.adresse, |s| &mut s.ecoute.adresse, false))
                 .child(champ("parole/modele", "Modèle", &e.modele, |s| &mut s.ecoute.modele, false)), "parole/reglages")))
-            .child(row().child(garder()));
+            .child(row().child(garder()).key("parole/fin"));
     }
     c = c.child(phrase("Gratuit et privé : rien ne sort de votre PC. C'est plus lent, surtout sur un petit PC."));
     if e.travail == Some(Travail::Telecharge) {
