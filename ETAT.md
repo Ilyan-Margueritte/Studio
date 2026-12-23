@@ -43,6 +43,7 @@
 ## Écrit, mais pas encore essayé avec l'interface
 - Glisser des fichiers depuis un dossier.
 - Glisser un titre, une scène, un filtre ou une transition dans la timeline (calcul testé, pas le geste).
+- Redimensionner et tourner un élément dans l'image du montage (calcul testé, pas le geste).
 - Sélection multiple, copier et coller, zoom sous la souris (calcul testé, pas tous les gestes).
 - Appui de 3 secondes pour supprimer un film ou une scène, avec un vrai doigt qui hésite.
 - Importer une musique ou un bruitage, export en 720p, arrêt d'un export.

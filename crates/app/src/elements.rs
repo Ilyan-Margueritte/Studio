@@ -198,7 +198,10 @@ fn dessiner(m: &Modele) -> Vec<u8> {
         let mot = Calque::lire_court(mot).expect("un calque permis");
         p.appliquer(Action::AjouterElement { debut: 0, calque: mot }).expect("toujours possible");
     }
-    if calque.forme != Forme::Trait {
+    if calque.forme == Forme::Trait {
+        // À l'échelle de la tuile, le vrai trait ferait deux points de haut.
+        (calque.taille.base, calque.epaisseur) = (1.2, 0.1);
+    } else {
         calque.taille.base = 0.7 / calque.largeur.base.max(1.0).sqrt();
     }
     p.appliquer(Action::AjouterElement { debut: 0, calque }).expect("vérifié par un essai");
