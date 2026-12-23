@@ -224,8 +224,10 @@ clip.rename(ailleurs)
 cliquer(460, 150)
 time.sleep(2); capture("11-introuvable")
 assert len(film()["clips"]) == 2
-cliquer(L - 54, 27); time.sleep(0.5)  # « D'accord »
-cliquer(71, 383); time.sleep(2); capture("11b-retrouver")
+cliquer(L - 54, 85); time.sleep(0.5)  # « D'accord », sous l'en-tête
+cliquer(260, H - 120)  # le morceau : ses réglages proposent « Retrouver »
+time.sleep(0.5); capture("11a-reglages")
+cliquer(L - 138, 172); time.sleep(2); capture("11b-retrouver")
 coller(str(ailleurs)); touche(ENTREE)
 attendre("le fichier est retrouvé", lambda: film()["medias"][0]["chemin"] == str(ailleurs))
 time.sleep(1); capture("11c-retrouve")
@@ -233,6 +235,6 @@ assert len(list((donnees / "copies").glob("*.mp4"))) == 1, "la copie légère re
 u.PostMessageW(fenetre, 0x10, 0, 0)
 programme.wait(20)
 assert not list((donnees / "copies").glob("*.partiel")) and not list(sortie.glob("*temporaire*"))
-assert "ffmpeg.exe" not in subprocess.run("tasklist", capture_output=True, text=True, errors="replace").stdout
+attendre("aucun ffmpeg n'est laissé", lambda: "ffmpeg.exe" not in subprocess.run("tasklist", capture_output=True, text=True, errors="replace").stdout)
 print((donnees / "journal.txt").read_text("utf-8"))
 print("interface vérifiée")

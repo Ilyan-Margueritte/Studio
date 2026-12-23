@@ -117,7 +117,7 @@ pub struct Etat {
     pub scene: Option<Id>,
     /// La page Motion montre aussi le film sous la scène.
     pub derriere: bool,
-    fixe: Option<Fixe>,
+    pub fixe: Option<Fixe>,
     /// Où revenir quand l'animation revue est finie.
     retour: Option<Images>,
     pub film: Historique,
@@ -136,7 +136,7 @@ pub struct Etat {
     pub image: Pixels,
     pub position: Images,
     pub joue: bool,
-    lecture: Option<Lecture>,
+    pub lecture: Option<Lecture>,
     a_montrer: bool,
     pub compteurs: Arc<Compteurs>,
     pub charge: Arc<Mutex<Charge>>,
