@@ -42,11 +42,16 @@ pub struct Joue {
     entendu: Instant,
 }
 
+/// Une carte son redemande un morceau plusieurs fois par seconde. Muette plus longtemps, elle est perdue :
+/// casque débranché, sortie coupée.
+const PERDUE: f64 = 1.5;
+
 /// Temps du film entendu, `depuis` secondes après le début du dernier morceau (négatif : pas encore).
-/// Ne dépasse jamais ce qui a été donné : sans son prêt, l'horloge attend.
+/// Ne dépasse pas ce qui a été donné : sans son prêt, l'horloge attend. Carte son perdue : elle repart
+/// de là, sinon l'image resterait figée.
 fn entendu(avant: u64, ecrits: u64, depuis: f64) -> f64 {
     let s = |n: u64| n as f64 / f64::from(FREQUENCE);
-    (s(avant) + depuis).clamp(0.0, s(ecrits))
+    (s(avant) + depuis).clamp(0.0, s(ecrits)) + (depuis - PERDUE).max(0.0)
 }
 
 /// Sortie ouverte. La lecture s'arrête quand elle est détruite.
@@ -99,6 +104,11 @@ impl Sortie {
         Horloge::Son { joue: self.joue.clone() }
     }
 
+    /// La carte son ne demande plus rien.
+    pub fn perdue(&self) -> bool {
+        self.joue.lock().unwrap_or_else(|e| e.into_inner()).entendu.elapsed().as_secs_f64() > PERDUE
+    }
+
     /// Échantillons demandés par la carte son alors que rien n'était prêt.
     pub fn manques(&self) -> u64 {
         self.manques.load(Ordering::Relaxed)
@@ -145,10 +155,11 @@ mod tests {
     #[test]
     fn l_horloge_suit_ce_qu_on_entend() {
         let f = u64::from(FREQUENCE);
-        assert_eq!(entendu(0, 0, 5.0), 0.0, "rien de donné");
+        assert_eq!(entendu(0, 0, 1.0), 0.0, "rien de donné");
         assert_eq!(entendu(f, 2 * f, -0.25), 0.75, "le morceau d'avant est encore entendu");
         assert_eq!(entendu(f, 2 * f, 0.5), 1.5);
-        assert_eq!(entendu(f, 2 * f, 9.0), 2.0, "en panne de son, elle attend");
+        assert_eq!(entendu(f, 2 * f, 1.4), 2.0, "en panne de son, elle attend");
+        assert_eq!(entendu(f, 2 * f, PERDUE + 3.0), 5.0, "carte son perdue : elle repart de là");
     }
 
     #[test]

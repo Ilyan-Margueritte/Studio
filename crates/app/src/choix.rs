@@ -42,7 +42,7 @@ impl Etat {
     pub fn agir_tous(&mut self, actions: Vec<Action>) {
         if !actions.is_empty() {
             let r = self.film.lot(actions);
-            self.apres(r);
+            self.apres(r, false);
         }
     }
 

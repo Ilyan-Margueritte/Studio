@@ -53,10 +53,12 @@ studio-cli faire "Film 1" '{"action":"regler_calque","id":5,"propriete":"x","val
 - Couleur qui change dans le temps : ajoute au calque `"couleurs":[{"t":0,"couleur":[31,175,63]},{"t":30,"couleur":[242,84,45]}]`. `t` compte des images depuis le début du calque, dans l'ordre. Quand `couleurs` n'est pas vide, `couleur` ne sert plus.
 
 ## 4. Vérifier, puis exporter
+Un fichier déplacé par la personne ne se lit plus : `studio-cli retrouver "Film 1" 1 "nouveau dossier/video.mp4"` (1 est son `id` dans `medias`) le remplace, avec les autres fichiers manquants du même dossier. `{"action":"retirer_media","id":1}` oublie un fichier qui ne sert plus.
 Regarde avec `voir` le début, le milieu, la fin et chaque endroit modifié : texte lisible, rien de coupé au bord, deux textes jamais l'un sur l'autre. Corrige, puis regarde encore.
 ```
 studio-cli exporter "Film 1" resultat.mp4
 ```
+Si `exporter` écrit `illisible : …`, l'image ou le son de ce fichier manque dans la vidéo : dis-le.
 Dis ce que tu as coupé et ce que tu n'as pas pu vérifier. Tu ne peux pas entendre le résultat : demande de l'écouter.
 
 Sous Windows, dans PowerShell 5, les guillemets du JSON se perdent : écris `\"` à la place de chaque `"`, à l'intérieur des apostrophes.
