@@ -13,6 +13,25 @@ studio-cli plugin verifier mon-plugin.studioplugin
 studio-cli plugin verifier mon-plugin.studioplugin "Film 1"
 ```
 
+## Comprendre la demande
+La personne dit rarement tout. Ne lui renvoie pas de questions : devine l'usage, fais simple et complet, puis dis en une phrase ce qu'elle peut régler. Demande une précision seulement si deux lectures donnent deux plugins sans rapport.
+
+| Elle dit | Fais |
+|---|---|
+| « un truc pour les anniversaires » | un panneau : prénom, âge, style. Le bouton crée la scène animée. Ajoute 2 scènes toutes prêtes et une palette de fête |
+| « des trucs pour mes vidéos de foot » | un panneau : équipes et score, qui crée le bandeau ; une scène « But ! » |
+| « un bouton pour zoomer » | un bouton du montage, qui agit sur le clip choisi, sinon sur celui du curseur |
+| « une animation qui fait des vagues » | un bouton dans Motion, qui pose des losanges dans le calque choisi |
+| « des couleurs d'automne » | 3 palettes, sans script |
+
+Un bon plugin :
+- marche dès le premier clic, avec des valeurs de départ qui donnent déjà un beau résultat ;
+- a 5 réglages au plus, nommés comme la personne parle, et un seul bouton `fort` ;
+- fait une scène finie : un fond, une forme qui porte le mouvement, un texte principal, des entrées décalées de 4 à 8 images, une sortie. Suis les règles de `animer-un-film` ;
+- pose la scène au curseur, avec `debut: film.curseur`, pour qu'on la voie tout de suite ;
+- vérifie ce qu'il cherche, et dit quoi faire s'il manque quelque chose ;
+- accepte un champ vide ou un texte long : coupe-le, ou baisse `taille` selon `texte.len()`.
+
 ## Le fichier
 ```json
 {
@@ -72,7 +91,8 @@ Les morceaux d'un panneau, 30 au plus, dessinés par Studio :
 Dans le script, un objet s'écrit `#{ genre: "titre", texte: "…" }`. `valeur` est la valeur de départ : Studio garde ensuite celle de la personne.
 
 ## Un effet d'animation
-Calcule le trajet et pose des losanges dans le calque choisi, avec `modifier_calque` et `"y": { "base": 0.5, "cles": […] }`. Le calcul se fait une fois : le film reste rapide, et marche encore sans le plugin. Exemple complet : `crates/plugins/exemples/trajets.studioplugin`.
+Calcule le trajet et pose des losanges dans le calque choisi, avec `modifier_calque` et `"y": { "base": 0.5, "cles": […] }`. Le calcul se fait une fois : le film reste rapide, et marche encore sans le plugin.
+Exemple complet : `crates/plugins/exemples/trajets.studioplugin`.
 
 ## Ce qui coupe un plugin
 Une erreur dans le script, plus de 2 secondes ou trop de mémoire : Studio le coupe et le dit. Une action impossible sur ce film ne le coupe pas, mais rien n'est changé. Vérifie donc que ce que tu cherches existe, et réponds `#{ dire: "choisissez d'abord un calque." }` sinon.

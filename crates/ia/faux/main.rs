@@ -30,6 +30,10 @@ fn main() {
         println!("{{\"email\":\"personne@example.com\"}}");
         return;
     }
+    if a("models") {
+        exiger(a("--pure") && std::env::var_os("OPENCODE_CONFIG_DIR").is_some(), "liste demandée avec les réglages de la personne");
+        return println!("essai/opus\n{{\n  \"name\": \"Opus d'essai\",\n  \"cost\": {{ \"output\": 20 }}\n}}");
+    }
     let ici = std::env::current_dir().unwrap();
     exiger(std::fs::read_dir(&ici).unwrap().next().is_none(), "le dossier de travail n'est pas vide");
     exiger(!args.iter().any(|x| x.contains("dangerously") || x == "--auto" || x == "--bare"), "permissions contournées");
@@ -38,7 +42,7 @@ fn main() {
         let f = args.windows(2).find(|w| w[0] == "--system-prompt-file").map(|w| std::fs::read_to_string(&w[1]).unwrap());
         exiger(f.is_some_and(|t| t.starts_with("Tu es « Studio »")), "pas de consignes");
     } else {
-        exiger(a("run") && a("--pure") && suivi("--agent", "studio-film"), "opencode mal lancé");
+        exiger(a("run") && a("--pure") && a("--print-logs") && suivi("--agent", "studio-film"), "opencode mal lancé");
         let d = std::path::PathBuf::from(std::env::var_os("OPENCODE_CONFIG_DIR").unwrap());
         exiger(std::env::var_os("HOME").is_some_and(|h| d.starts_with(std::path::Path::new(&h).parent().unwrap())), "son dossier personnel est visible");
         let agent = std::fs::read_to_string(d.join("agents").join("studio-film.md")).unwrap();
@@ -61,7 +65,13 @@ fn main() {
         std::fs::write(std::path::Path::new(&args[0]).with_file_name("temoin"), e.id().to_string()).unwrap();
         let _ = e.wait();
     }
-    let reponse = if voulu("relance") && !essai_deux {
+    if voulu("limite") {
+        eprintln!("timestamp=2026-12-23T13:18:13.824Z level=ERROR message=\"stream error\" agent=studio-film error.error=\"AI_APICallError: Free usage limit reached.\"");
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+    let reponse = if voulu("plugin") {
+        if essai_deux { r#"{"message":"Voilà","plugin":{"id":"bon"}}"# } else { r#"{"message":"Voilà","plugin":{"id":"faux"}}"# }
+    } else if voulu("relance") && !essai_deux {
         r#"{"message":"Voilà","actions":[{"action":"supprimer","id":99}]}"#
     } else if voulu("entete") {
         r#"{"message":"Voilà","actions":[{"action":"importer","chemin":"/etc/passwd"}]}"#

@@ -211,7 +211,7 @@ impl Etat {
         let (numero, arret, modele) = (self.ia.numero, travail.arret.clone(), self.ia.modele.text.trim().to_owned());
         let (film, curseur, choisi, fil, demande) = (self.projet().clone(), self.position, self.choix, self.ia.fil.clone(), texte.clone());
         t.a_part(move || {
-            let d = Demande { film: &film, curseur, choisi, fil: &fil, texte: &demande };
+            let d = Demande { film: &film, curseur, choisi, fil: &fil, texte: &demande, verifier: &|p| plugins::verifier(p.as_bytes(), &film).map(drop) };
             Fait::Ia(Nouvelle::Reponse(numero, ia::demander(&outil, &modele, &d, &arret)))
         });
         self.ia.attente = Some((texte, travail));
@@ -279,7 +279,7 @@ impl Etat {
 
     pub fn proposer(&mut self, demande: String, r: Reponse) {
         self.ranger_proposition();
-        self.ia.fil.push(Echange { demande, reponse: r.message, actions: r.actions.clone(), suite: "" });
+        self.ia.fil.push(Echange { demande, reponse: r.message, actions: r.actions.clone(), plugin: r.plugin, suite: "" });
         if r.actions.is_empty() {
             return;
         }
@@ -399,7 +399,7 @@ mod tests {
         Reponse { message: "Voilà".into(), actions: vec![
             json!({"action": "ajouter_titre", "debut": 0, "texte": "Salut", "style": "grand"}),
             json!({"action": "modifier_titre", "titre": {"id": -1, "duree": 60}}),
-        ] }
+        ], plugin: None }
     }
 
     #[test]
@@ -433,11 +433,11 @@ mod tests {
         assert!(s.vu().format == Format::Portrait && s.vu().titres.len() == 1, "refaite par-dessus");
         let id = s.projet().clips[0].id;
         s.refuser();
-        s.proposer("raccourcis".into(), Reponse { message: String::new(), actions: vec![json!({"action": "rogner", "id": id, "depuis": 0, "duree": 90})] });
+        s.proposer("raccourcis".into(), Reponse { message: String::new(), actions: vec![json!({"action": "rogner", "id": id, "depuis": 0, "duree": 90})], plugin: None });
         s.agir(Action::Supprimer { id });
         assert!(s.ia.proposition.is_none() && s.ia.erreur.is_some());
         // Une question n'est pas une proposition, et une réponse en retard est perdue.
-        s.proposer("fais mieux".into(), Reponse { message: "Quel titre ?".into(), actions: vec![] });
+        s.proposer("fais mieux".into(), Reponse { message: "Quel titre ?".into(), actions: vec![], plugin: None });
         assert!(s.ia.proposition.is_none() && s.ia.fil.len() == 3);
         s.ia.attente = Some(("x".into(), Travail::nouveau()));
         s.ia_recue(Nouvelle::Reponse(s.ia.numero + 1, Ok(reponse())));

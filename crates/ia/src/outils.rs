@@ -1,6 +1,6 @@
 //! Les deux assistants que Studio sait utiliser : où ils sont, comment les verrouiller, comment lire leur réponse.
 
-use crate::processus::{Arret, executer};
+use crate::processus::{Arret, executer, executer_en_ecoutant};
 use crate::Erreur;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -11,7 +11,7 @@ use std::time::Duration;
 /// Réponse complète, lectures de la demande et réflexion comprises.
 const DELAI: Duration = Duration::from_secs(300);
 const MAISON: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-const DELAI_COURT: Duration = Duration::from_secs(30);
+pub(crate) const DELAI_COURT: Duration = Duration::from_secs(30);
 /// Nom de l'agent dans opencode. Peu probable ailleurs : un agent du même nom s'ajouterait au nôtre.
 const AGENT: &str = "studio-film";
 
@@ -125,10 +125,10 @@ fn reconnaitre(outil: Outil, programme: PathBuf, arret: &Arret) -> Option<Trouve
 }
 
 /// Un dossier à nous, effacé à la fin. L'assistant travaille dans `vide`, qui l'est vraiment.
-struct Passage(PathBuf);
+pub(crate) struct Passage(PathBuf);
 
 impl Passage {
-    fn nouveau() -> std::io::Result<Self> {
+    pub(crate) fn nouveau() -> std::io::Result<Self> {
         static NUMERO: AtomicU32 = AtomicU32::new(0);
         let nom = format!("studio-ia-{}-{}", std::process::id(), NUMERO.fetch_add(1, Ordering::Relaxed));
         let d = std::env::temp_dir().join(nom);
@@ -163,18 +163,19 @@ pub fn envoyer(t: &Trouve, modele: &str, consignes: &str, demande: &str, arret: 
     let passage = Passage::nouveau().map_err(disque)?;
     let mut c = match t.outil {
         Outil::ClaudeCode => claude(&t.programme, &passage, consignes),
-        Outil::OpenCode => opencode(t, &passage, consignes),
+        Outil::OpenCode => opencode_run(t, &passage, consignes),
     }.map_err(disque)?;
     c.current_dir(passage.0.join("vide")).env("PWD", passage.0.join("vide"));
     if !modele.is_empty() {
         c.args(["--model", modele]);
     }
     let mut lu = Lecture::default();
-    let (reussi, erreurs) = executer(c, demande, DELAI, arret, |l| match serde_json::from_str::<Value>(l) {
+    let mut essais = 0;
+    let (reussi, erreurs) = executer_en_ecoutant(c, demande, DELAI, arret, |l| match serde_json::from_str::<Value>(l) {
         Ok(v) if t.outil == Outil::ClaudeCode => lu.claude(&v),
         Ok(v) => lu.opencode(&v),
         Err(_) => Ok(()),
-    })?;
+    }, move |l| attente_sans_fin(l, &mut essais))?;
     // Agent introuvable : opencode prend alors le sien, qui a des outils.
     if t.outil == Outil::OpenCode && erreurs.contains("alling back to default agent") {
         return Err(Erreur::PasVerrouille);
@@ -201,31 +202,42 @@ fn claude(programme: &Path, p: &Passage, consignes: &str) -> std::io::Result<Com
     Ok(c)
 }
 
+/// Une demande à un agent sans aucun droit.
+fn opencode_run(t: &Trouve, p: &Passage, consignes: &str) -> std::io::Result<Command> {
+    let mut c = opencode(t, p, consignes)?;
+    c.args(["run", if t.majeure == 1 { "--pure" } else { "--standalone" }, "--agent", AGENT, "--format", "json", "--title", "Studio"]);
+    if t.majeure == 1 {
+        // Quand un service refuse, la version 1 réessaie des heures sans rien dire. Son journal, lui, le dit.
+        c.args(["--print-logs", "--log-level", "ERROR"]);
+    }
+    Ok(c)
+}
+
 /// Un dossier de réglages à nous remplace celui de la personne. Ses identifiants sont ailleurs : opencode les lit lui-même.
 /// shortcut: un service ajouté à la main dans son `opencode.json` n'est donc pas vu ; à relire si on le demande.
-fn opencode(t: &Trouve, p: &Passage, consignes: &str) -> std::io::Result<Command> {
+pub(crate) fn opencode(t: &Trouve, p: &Passage, consignes: &str) -> std::io::Result<Command> {
     let rien = json!([{ "action": "*", "resource": "*", "effect": "deny" }]);
-    let (reglages, droits, a_part) = if t.majeure == 1 {
+    let (reglages, droits) = if t.majeure == 1 {
         let rien = json!({ "*": "deny" });
         let reglages = json!({
             "permission": rien, "default_agent": AGENT, "share": "disabled", "autoupdate": false,
             // Les autres agents aussi, au cas où l'un d'eux répondrait à notre place.
             "agent": { "build": { "permission": rien }, "plan": { "permission": rien } },
         });
-        (reglages, "permission:\n  \"*\": deny\n", "--pure")
+        (reglages, "permission:\n  \"*\": deny\n")
     } else {
         let reglages = json!({
             "permissions": rien, "default_agent": AGENT, "share": "disabled", "update": "disable",
             "agents": { "build": { "permissions": rien }, "plan": { "permissions": rien } },
         });
-        // Un serveur rien qu'à nous : celui de la personne garderait ses propres réglages.
-        (reglages, "permissions:\n  - action: \"*\"\n    resource: \"*\"\n    effect: deny\n", "--standalone")
+        // Lancé avec « --standalone », un serveur rien qu'à nous : celui de la personne garderait ses propres réglages.
+        (reglages, "permissions:\n  - action: \"*\"\n    resource: \"*\"\n    effect: deny\n")
     };
     p.ecrire("reglages/opencode/opencode.json", &reglages.to_string())?;
     let entete = format!("---\ndescription: Monteur et motion designer de Studio\nmode: primary\n{droits}---\n\n");
     p.ecrire(&format!("reglages/opencode/agents/{AGENT}.md"), &(entete + consignes))?;
     let mut c = Command::new(&t.programme);
-    c.args(["run", a_part, "--agent", AGENT, "--format", "json", "--title", "Studio"])
+    c.current_dir(p.0.join("vide")).env("PWD", p.0.join("vide"))
         .env("XDG_CONFIG_HOME", p.0.join("reglages"))
         .env("OPENCODE_CONFIG_DIR", p.0.join("reglages").join("opencode"))
         .env("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
@@ -311,13 +323,33 @@ impl Lecture {
     }
 }
 
+/// Une ligne du journal d'opencode 1 : le service a refusé, et opencode va réessayer. Une panne qui passe a
+/// droit à quelques essais ; une limite atteinte ou une connexion refusée ne passera pas.
+fn attente_sans_fin(ligne: &str, essais: &mut u32) -> Option<Erreur> {
+    if ligne.contains("ProviderModelNotFoundError") {
+        return Some(Erreur::ModeleAbsent);
+    }
+    let cause = ligne.split_once("message=\"stream error\"")?.1.split_once("error.error=")?.1;
+    *essais += 1;
+    let e = classer(cause);
+    let bas = cause.to_lowercase();
+    let pour_de_bon = match e {
+        Erreur::PasConnecte => true,
+        Erreur::Limite => ["usage limit", "quota", "credit", "balance", "billing", "payment"].iter().any(|m| bas.contains(m)),
+        _ => false,
+    };
+    (pour_de_bon || *essais >= 4).then_some(e)
+}
+
 /// Les outils ne donnent qu'une phrase en anglais : on y cherche la cause.
 fn classer(texte: &str) -> Erreur {
     let t = texte.to_lowercase();
     let a = |mots: &[&str]| mots.iter().any(|m| t.contains(m));
-    if a(&["log in", "logged in", "login", "authenticat", "auth error", "providerauth", "api key", "api-key", "unauthorized", "credential", "sign in"]) {
+    if a(&["model not found", "modelnotfound", "model unavailable", "selected model"]) {
+        Erreur::ModeleAbsent
+    } else if a(&["log in", "logged in", "login", "authenticat", "auth error", "providerauth", "api key", "api-key", "unauthorized", "credential", "sign in"]) {
         Erreur::PasConnecte
-    } else if a(&["limit", "credit", "billing", "quota", "payment", "too many requests"]) {
+    } else if a(&["limit", "credit", "billing", "balance", "quota", "payment", "too many requests"]) {
         Erreur::Limite
     } else if a(&["unable to connect", "can't reach", "couldn't connect", "no internet", "connection", "network", "fetch failed", "timed out", "enotfound", "socket", "dns"]) {
         Erreur::PasDeReseau
@@ -342,6 +374,17 @@ mod tests {
     }
 
     #[test]
+    fn une_limite_dite_seulement_au_journal_arrete_l_attente() {
+        let ligne = |e: &str| format!("timestamp=2026-12-23T13:18:13.824Z level=ERROR run=75c38953 message=\"stream error\" providerID=opencode modelID=big-pickle agent=studio-film error.error=\"AI_APICallError: {e}\"");
+        assert_eq!(attente_sans_fin(&ligne("Free usage limit reached. Free models work in OpenCode"), &mut 0), Some(Erreur::Limite));
+        assert_eq!(attente_sans_fin(&ligne("Invalid API key"), &mut 0), Some(Erreur::PasConnecte));
+        assert_eq!(attente_sans_fin("level=ERROR message=\"autre chose\" quota", &mut 0), None);
+        let mut essais = 0;
+        assert!((0..3).all(|_| attente_sans_fin(&ligne("Rate limit, retry in 2s"), &mut essais).is_none()));
+        assert!(matches!(attente_sans_fin(&ligne("Overloaded"), &mut essais), Some(Erreur::Autre(_))));
+    }
+
+    #[test]
     fn les_erreurs_connues_sont_reconnues() {
         for (t, e) in [
             ("Not logged in · Please run /login", Erreur::PasConnecte),
@@ -349,6 +392,8 @@ mod tests {
             ("You've hit your session limit · resets 3pm", Erreur::Limite),
             ("Credit balance is too low", Erreur::Limite),
             ("Unable to connect to API (ENOTFOUND)", Erreur::PasDeReseau),
+            ("Model unavailable: opencode/x", Erreur::ModeleAbsent),
+            ("There's an issue with the selected model (x). It may not exist or you may not have access to it.", Erreur::ModeleAbsent),
         ] {
             assert_eq!(classer(t), e, "{t}");
         }

@@ -3,12 +3,12 @@
 use crate::Erreur;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 const SORTIE_MAX: usize = 8_000_000;
-const ERREURS_MAX: u64 = 64_000;
+const ERREURS_MAX: usize = 64_000;
 
 /// Arrête le programme en cours, depuis n'importe où.
 #[derive(Default)]
@@ -87,7 +87,12 @@ impl Drop for EnCours<'_> {
 }
 
 /// `ligne` reçoit chaque ligne de sortie, et peut tout arrêter. Rend la réussite et les messages d'erreur.
-pub fn executer(mut c: Command, entree: &str, delai: Duration, arret: &Arret, mut ligne: impl FnMut(&str) -> Result<(), Erreur>) -> Result<(bool, String), Erreur> {
+pub fn executer(c: Command, entree: &str, delai: Duration, arret: &Arret, ligne: impl FnMut(&str) -> Result<(), Erreur>) -> Result<(bool, String), Erreur> {
+    executer_en_ecoutant(c, entree, delai, arret, ligne, |_| None)
+}
+
+/// Comme `executer`. `grave` lit aussi chaque message d'erreur dès qu'il arrive : s'il en rend une, tout s'arrête.
+pub fn executer_en_ecoutant(mut c: Command, entree: &str, delai: Duration, arret: &Arret, mut ligne: impl FnMut(&str) -> Result<(), Erreur>, mut grave: impl FnMut(&str) -> Option<Erreur> + Send + 'static) -> Result<(bool, String), Erreur> {
     discret(&mut c);
     c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut p = {
@@ -103,13 +108,23 @@ pub fn executer(mut c: Command, entree: &str, delai: Duration, arret: &Arret, mu
     let entree = entree.to_owned();
     // À part : un programme qui écrit avant d'avoir tout lu ne se bloque pas.
     std::thread::spawn(move || vers.take().map(|mut v| v.write_all(entree.as_bytes())));
+    let arretee: Arc<Mutex<Option<Erreur>>> = Arc::default();
+    let trouvee = arretee.clone();
     let erreurs = std::thread::spawn(move || {
-        let mut t = vec![];
-        if let Some(mut e) = erreurs {
-            let _ = e.by_ref().take(ERREURS_MAX).read_to_end(&mut t);
-            let _ = std::io::copy(&mut e, &mut std::io::sink());
+        let (mut t, mut l) = (String::new(), vec![]);
+        let Some(e) = erreurs else { return t };
+        let mut lues = BufReader::new(e);
+        while lues.by_ref().take(ERREURS_MAX as u64).read_until(b'\n', &mut l).is_ok_and(|n| n > 0) {
+            let ligne = String::from_utf8_lossy(&l);
+            if let Some(e) = grave(&ligne) {
+                trouvee.lock().expect("jamais empoisonné").get_or_insert(e);
+            }
+            if t.len() < ERREURS_MAX {
+                t.push_str(&ligne);
+            }
+            l.clear();
         }
-        String::from_utf8_lossy(&t).into_owned()
+        t
     });
     let (envoi, lignes) = channel();
     std::thread::spawn(move || {
@@ -131,6 +146,9 @@ pub fn executer(mut c: Command, entree: &str, delai: Duration, arret: &Arret, mu
         if arret.demande() {
             return Err(Erreur::Arrete);
         }
+        if let Some(e) = arretee.lock().expect("jamais empoisonné").take() {
+            return Err(e);
+        }
         if Instant::now() > fin {
             return Err(Erreur::TropLong);
         }
@@ -142,7 +160,8 @@ pub fn executer(mut c: Command, entree: &str, delai: Duration, arret: &Arret, mu
             continue;
         }
         match lignes.recv_timeout(Duration::from_millis(50)) {
-            Ok(Some(l)) => ligne(&l)?,
+            // Le journal dit souvent mieux pourquoi : sa raison passe devant.
+            Ok(Some(l)) => ligne(&l).map_err(|e| arretee.lock().expect("jamais empoisonné").take().unwrap_or(e))?,
             Ok(None) => return Err(Erreur::Autre("La réponse de l'assistant est trop longue.".into())),
             Err(RecvTimeoutError::Disconnected) => ouverte = false,
             // Fini, mais un enfant garde la sortie ouverte : on ne l'attend pas.

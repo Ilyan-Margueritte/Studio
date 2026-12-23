@@ -77,32 +77,9 @@ fn verifier_un_plugin(f: &Path, film: Option<&Path>) -> Resultat<()> {
     println!("{} ({})\n{}", p.nom, p.id, p.description);
     p.peut().iter().for_each(|x| println!("- {x}"));
     let film = film.map_or_else(|| Ok(Projet::nouveau(Format::Paysage)), ouvrir)?;
-    let choisi = film.calques.first().map(|c| c.id);
-    let essayer = |d: &plugins::Demande, v: &plugins::Valeurs| -> Resultat<plugins::Reponse> {
-        let debut = std::time::Instant::now();
-        let r = plugins::executer(&p, d, ia::decrire(&film, 0, choisi), v).map_err(|e| format!("{d:?} : {e}. {e:?}"))?;
-        if !r.actions.is_empty() {
-            ia::resoudre(&film, &r.actions).map_err(|e| format!("{d:?} : {e}"))?;
-        }
-        println!("{d:?} : {} actions, {} morceaux de panneau, {} ms{}", r.actions.len(), r.panneau.len(), debut.elapsed().as_millis(), r.dire.as_ref().map_or(String::new(), |t| format!(", dit « {t} »")));
-        Ok(r)
-    };
-    let mut boutons: Vec<_> = p.boutons.iter().map(|b| b.id.clone()).collect();
-    let mut valeurs = plugins::Valeurs::new();
-    if p.panneau {
-        for c in essayer(&plugins::Demande::Panneau, &valeurs)?.panneau {
-            valeurs.extend(c.valeur().map(|(id, v)| (id.to_owned(), v)));
-            if let plugins::Composant::Bouton { id, .. } = c {
-                boutons.push(id);
-            }
-        }
-    }
-    for b in boutons {
-        essayer(&plugins::Demande::Clic(b), &valeurs)?;
-    }
-    for e in &p.evenements {
-        essayer(&plugins::Demande::Evenement(*e), &valeurs)?;
-    }
+    plugins::essayer(&p, &film, film.calques.first().map(|c| c.id), |d, r, duree| {
+        println!("{d:?} : {} actions, {} morceaux de panneau, {} ms{}", r.actions.len(), r.panneau.len(), duree.as_millis(), r.dire.as_ref().map_or(String::new(), |t| format!(", dit « {t} »")));
+    })?;
     println!("Ce plugin est correct.");
     Ok(())
 }

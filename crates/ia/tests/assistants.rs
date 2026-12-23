@@ -26,8 +26,13 @@ fn film() -> Projet {
     p
 }
 
+/// Le premier plugin est refusé : l'assistant doit le corriger.
+fn verifier(plugin: &str) -> Result<(), String> {
+    if plugin.contains("\"bon\"") { Ok(()) } else { Err("identifiant".into()) }
+}
+
 fn demander(t: &Trouve, texte: &str) -> Result<Reponse, Erreur> {
-    ia::demander(t, "", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte }, &Arret::default())
+    ia::demander(t, "", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte, verifier: &verifier }, &Arret::default())
 }
 
 #[test]
@@ -40,10 +45,24 @@ fn les_deux_assistants_repondent_verrouilles() {
         assert_eq!((r.message.as_str(), r.actions.len()), ("Voilà", 1));
         assert_eq!(ia::resoudre(&film(), &r.actions).unwrap().1.titres[0].texte, "Salut");
         assert!(demander(t, "relance").is_ok(), "la seconde réponse est bonne");
-        assert!(matches!(demander(t, "entete"), Err(Erreur::Autre(_))), "importer deux fois : refusé");
+        assert!(matches!(demander(t, "entete"), Err(Erreur::Autre(_))), "importer trois fois : refusé");
+        assert!(demander(t, "plugin").unwrap().plugin.unwrap().contains("bon"), "corrigé avec la raison du refus");
+        assert!(ia::modeles(t, &Arret::default()).unwrap().iter().any(|m| m.nom.contains("Opus")));
         assert_eq!(demander(t, "outil"), Err(Erreur::PasVerrouille));
         assert_eq!(demander(t, "connecte"), Err(Erreur::PasConnecte));
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// opencode 1 réessaie pendant des heures sans rien dire : son journal suffit à le savoir.
+#[test]
+fn une_limite_atteinte_se_dit_tout_de_suite() {
+    let d = installer("limite");
+    let debut = Instant::now();
+    for t in ia::chercher_dans(&[d.clone()], &Arret::default()).iter().filter(|t| t.outil == Outil::OpenCode) {
+        assert_eq!(demander(t, "limite"), Err(Erreur::Limite));
+    }
+    assert!(debut.elapsed() < Duration::from_secs(30), "{:?}", debut.elapsed());
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -55,7 +74,7 @@ fn arreter_tue_aussi_les_enfants() {
     let arret = Arret::default();
     let debut = Instant::now();
     std::thread::scope(|s| {
-        let fil = s.spawn(|| ia::demander(&t, "", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte: "dors" }, &arret));
+        let fil = s.spawn(|| ia::demander(&t, "", &Demande { film: &film(), curseur: 0, choisi: None, fil: &[], texte: "dors", verifier: &verifier }, &arret));
         while !std::fs::read_to_string(&temoin).is_ok_and(|t| !t.is_empty()) {
             assert!(debut.elapsed() < Duration::from_secs(20), "le faux programme n'a pas démarré");
             std::thread::sleep(Duration::from_millis(20));

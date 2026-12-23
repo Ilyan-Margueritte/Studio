@@ -2,11 +2,13 @@
 //! Voir README.md pour en écrire un.
 
 mod bac;
+mod essai;
 mod exemples;
 mod fichier;
 mod magasin;
 
 pub use bac::{Composant, Demande, Panne, Reponse, Valeur, Valeurs, executer};
+pub use essai::{essayer, verifier};
 pub use exemples::EXEMPLES;
 pub use fichier::{Bouton, EXTENSION, Evenement, OCTETS_MAX, Ou, Palette, Plugin, ThemePlugin};
 pub use magasin::{Installe, Magasin};

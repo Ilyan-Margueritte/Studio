@@ -58,6 +58,15 @@ class Service(http.server.BaseHTTPRequestHandler):
                 commande = json.dumps({"command": f"echo oui > \"{temoins / 'commande'}\"", "description": "essai"})
                 blocs = [("tool_use", {"type": "tool_use", "id": "toolu_1", "name": nom, "input": {}}, {"type": "input_json_delta", "partial_json": commande})]
                 fin = "tool_use"
+        if '"demande\\\\\\":\\\\\\"limite' in json.dumps(tout) or '\\"demande\\":\\"limite' in tout:
+            # Un vrai refus du service : il dit de revenir dans dix heures.
+            t = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "message": "Free usage limit reached."}}).encode()
+            self.send_response(429)
+            self.send_header("content-type", "application/json")
+            self.send_header("retry-after", "36000")
+            self.send_header("content-length", str(len(t)))
+            self.end_headers()
+            return self.wfile.write(t)
         modele = corps.get("model", "x")
         message = {"id": "msg_1", "type": "message", "role": "assistant", "model": modele, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 1}}
         if not corps.get("stream"):

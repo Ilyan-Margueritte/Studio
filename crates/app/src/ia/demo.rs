@@ -61,7 +61,7 @@ pub fn zoom(s: &mut Etat) {
 
 pub fn proposition(s: &mut Etat) {
     vide(s);
-    s.proposer("Ajoute un logo".into(), Reponse { message: "Importez d'abord votre logo, je le placerai ensuite. Où le voulez-vous ?".into(), actions: vec![] });
+    s.proposer("Ajoute un logo".into(), Reponse { message: "Importez d'abord votre logo, je le placerai ensuite. Où le voulez-vous ?".into(), actions: vec![], plugin: None });
     let (clip, titre) = (s.projet().clips[0].id, s.projet().titres[0].id);
     s.proposer("Fais une intro avec mon titre qui rebondit".into(), Reponse {
         message: "Je propose une intro de 3 secondes : un fond jaune, puis votre titre qui rebondit.".into(),
@@ -75,6 +75,7 @@ pub fn proposition(s: &mut Etat) {
             json!({"action": "deplacer", "id": titre, "debut": 100}),
             json!({"action": "fondre", "id": clip, "debut": 0, "fin": 15}),
         ],
+        plugin: None,
     });
     let (l, h) = Format::Paysage.taille_apercu();
     let mut image = [0, 0, 0, 255].repeat((l * h) as usize);
