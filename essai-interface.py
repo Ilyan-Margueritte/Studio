@@ -104,6 +104,7 @@ threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8123), ser
 
 programme, fenetre = ouvrir()
 capture("0-accueil")
+assert u.SendMessageW(fenetre, 0x7F, 0, 0) and u.SendMessageW(fenetre, 0x7F, 1, 0), "la fenêtre n'a pas son icône"
 cliquer(160, 232)  # nouveau film, Montage
 time.sleep(1)
 r = wintypes.RECT(); u.GetClientRect(fenetre, ctypes.byref(r))
@@ -206,7 +207,7 @@ assert f["titres"][0]["debut"] == f["clips"][0]["duree"], "le titre suit le morc
 time.sleep(1); capture("5a-vitesse")
 touche(CTRL, ord("Z"))
 attendre("Annuler rend la vitesse et la place du titre", lambda: film()["clips"] == avant["clips"] and film()["titres"] == avant["titres"])
-cliquer(L - 193, 360, vers=(L - 120, 360))
+cliquer(L - 193, 334, vers=(L - 120, 334))
 attendre("l'image est agrandie", lambda: film()["clips"][0]["zoom"] > 1.2)
 cliquer(L // 2, 200, vers=(L // 2 - 60, 200))
 attendre("l'image suit la souris", lambda: film()["clips"][0]["cadre"][0] > 0.55 and film()["clips"][0]["cadre"][1] == 0.5)
@@ -221,7 +222,7 @@ touche(CTRL, ord("Z"))
 attendre("Annuler rend « Tout suit »", lambda: film()["tout_suit"])
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
-cliquer(587, 27)
+cliquer(643, 27)
 cliquer(51, 205)
 attendre("le rond est ajouté", lambda: film()["calques"][0]["forme"] == "rond")
 cliquer(1292, 217)  # onglet Animation
@@ -271,9 +272,9 @@ attendre("la scène est supprimée", lambda: not film()["scenes"] and not film()
 time.sleep(0.5); capture("5d-scene-supprimee")
 touche(CTRL, ord("Z"))
 attendre("Annuler remet la scène", lambda: len(film()["scenes"]) == 1 and len(film()["calques"]) == 1)
-cliquer(680, 27)  # page IA : aucun assistant sur cette machine
+cliquer(753, 27)  # page IA : aucun assistant sur cette machine
 time.sleep(3); capture("5d-ia")
-cliquer(471, 27)
+cliquer(533, 27)
 time.sleep(0.5)
 # Tirer les bords des zones, puis revenir au départ par un double-clic.
 gouts = lambda: json.loads((donnees / "gouts.json").read_text("utf-8"))
@@ -293,8 +294,15 @@ cliquer(L // 2, H - 262)
 touche(0x24)  # Début
 touche(ESPACE); time.sleep(2.5); capture("6-lecture"); touche(ESPACE)
 
+# Garder une version : la fenêtre attend déjà un nom, Entrée la garde.
+cliquer(318, 27); time.sleep(0.8)
+coller("Avant l'export"); touche(ENTREE)
+attendre("la version est gardée", lambda: [v.name for v in (donnees / "versions/Film 1").iterdir() if v.name.endswith(" Avant l'export v.json")])
+time.sleep(0.5); capture("6b-versions"); touche(0x1B); time.sleep(0.5)
+cliquer(L - 213, 27); time.sleep(0.8); capture("6c-parametres"); touche(0x1B); time.sleep(0.5)
+
 cliquer(L - 68, 27); time.sleep(1); capture("7-exporter")
-cliquer(L // 2, H // 2 + 85); time.sleep(2); capture("8-enregistrer")
+cliquer(L // 2, H // 2 + 109); time.sleep(2); capture("8-enregistrer")
 coller(str(video)); touche(ENTREE)
 # Fermer pendant l'export demande confirmation, et n'arrête rien.
 time.sleep(0.7); u.PostMessageW(fenetre, 0x10, 0, 0)
@@ -308,7 +316,7 @@ assert (v["width"], v["height"], int(v["nb_frames"])) == (1920, 1080, 360), v
 
 touche(0x1B); time.sleep(0.5)
 cliquer(L - 157, 27); time.sleep(0.8); capture("9b-aide")
-cliquer(L // 2 - 161, H // 2 + 185)
+cliquer(L // 2 - 221, H // 2 + 249)
 diagnostic = donnees / "diagnostic-studio.txt"
 attendre("le diagnostic est créé", diagnostic.exists)
 print(diagnostic.read_text("utf-8")[:900])
@@ -322,8 +330,8 @@ programme, fenetre = ouvrir()
 time.sleep(2); capture("10-rouvert")
 # Supprimer le film depuis l'accueil, puis le remettre.
 fichier = donnees / "films/Film 1.json"
-cliquer(L - 54, 27); time.sleep(0.5)  # « D'accord » : le bandeau de mise à jour décale la page
-cliquer(556, 210); time.sleep(0.8); capture("10b-supprimer")
+capture("10a-accueil")
+cliquer(556, 242); time.sleep(0.8); capture("10b-supprimer")
 bouton = (L // 2 - 110, H // 2 + 56)
 cliquer(*bouton); time.sleep(1)
 assert fichier.exists(), "un clic a supprimé le film"
@@ -340,7 +348,7 @@ clip.rename(ailleurs)
 cliquer(460, 150)
 time.sleep(2); capture("11-introuvable")
 assert len(film()["clips"]) == 2
-cliquer(L - 54, 85); time.sleep(0.5)  # « D'accord », sous l'en-tête
+cliquer(L - 456, 105); time.sleep(0.5); capture("11-message-ferme")  # « D'accord », sur l'image
 cliquer(260, H - 120)  # le morceau : ses réglages proposent « Retrouver »
 time.sleep(0.5); capture("11a-reglages")
 cliquer(L - 138, 172); time.sleep(2); capture("11b-retrouver")

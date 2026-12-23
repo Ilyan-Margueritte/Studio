@@ -138,7 +138,8 @@ mod tests {
     fn passer(rt: &mut Runtime<Etat>, de: f64, a: f64) -> usize {
         for i in 0..=10 {
             let t = de + (a - de) * f64::from(i) / 10.0;
-            rt.update(|s, tx| _ = s.battre(t, tx));
+            // Pas `s.battre` : il enregistrerait « Film 1 » dans le dossier que les autres essais partagent.
+            rt.update(|s, tx| _ = battre(s, t, tx));
             rt.frame(0.02);
         }
         rt.state.projet().scenes.len()

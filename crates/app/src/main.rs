@@ -6,6 +6,7 @@ mod accueil;
 mod apporter;
 mod cadrer;
 mod choix;
+mod confort;
 mod demo;
 mod dossier;
 mod ecoute;
@@ -14,17 +15,20 @@ mod etat;
 mod fichiers;
 mod frise;
 mod ia;
+mod icone_fenetre;
 mod icones;
 mod lecture;
 mod maintenir;
 mod mesures;
 mod motion;
+mod parametres;
 mod planches;
 mod sons;
 mod theme;
 mod timeline;
 mod titres;
 mod travaux;
+mod versions;
 mod vitesse;
 mod vue;
 
@@ -34,6 +38,9 @@ use projet::{Action, Effet, Format, Forme, Historique, Moment, Projet, StyleTitr
 use rune::{App, AppSpec, CpuFirst, Key, KeyEvent, QuitResponse, Tx};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+/// Le même que celui du fichier `.desktop` : la barre des tâches retrouve ainsi l'icône.
+const NOM_DU_PROGRAMME: &str = "fr.studio.montage";
 
 struct Options {
     fichiers: Vec<PathBuf>,
@@ -96,7 +103,7 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
         _ if e.is_command('d') => s.dupliquer(),
         _ if e.is_command('i') && s.page == Page::Motion => s.demander_fichiers(projet::Piste::Motion, tx),
         _ if e.is_command('i') => s.demander_fichiers(projet::Piste::Video, tx),
-        Key::Text(t) if t == " " => s.jouer(!s.joue),
+        Key::Text(t) if t == " " => s.jouer(!s.en_lecture()),
         // Sur la page Motion, rien ne doit toucher à un clip qu'on ne voit pas.
         Key::Delete | Key::Backspace if s.page == Page::Motion && (s.motion.cle.is_some() || s.motion.teinte.is_some()) => s.enlever_cle(),
         Key::Text(t) if s.page != Page::Motion && !e.mods.cmd && t.eq_ignore_ascii_case("c") => s.couper(),
@@ -121,19 +128,8 @@ fn touche(s: &mut Etat, e: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn main() {
-    let o = options();
-    let essai = o.essai.is_some();
-    if !essai {
-        // Un seul Studio à la fois : deux fenêtres écriraient le même film.
-        if !rune::single_instance("fr.studio.montage") {
-            return;
-        }
-        dossier::ouvrir_journal();
-    }
-    let compteurs = Arc::new(Compteurs::default());
-    let (pour_etat, pour_images) = (compteurs.clone(), compteurs);
-    let spec = AppSpec {
+fn programme() -> AppSpec<Etat> {
+    AppSpec {
         min_size: Some((900.0, 520.0)),
         setup: Some(|s: &mut Etat, reveil| s.demarrer(reveil)),
         poll: Some(Etat::battre),
@@ -142,8 +138,22 @@ fn main() {
         fonts: &[rendu::JOST],
         families: ("Jost", "Jost"),
         ..AppSpec::without_init("Studio", (1366.0, 768.0), vue::vue)
-    };
-    App::new_with(spec, move || {
+    }
+}
+
+fn main() {
+    let o = options();
+    let essai = o.essai.is_some();
+    if !essai {
+        // Un seul Studio à la fois : deux fenêtres écriraient le même film.
+        if !rune::single_instance(NOM_DU_PROGRAMME) {
+            return;
+        }
+        dossier::ouvrir_journal();
+    }
+    let compteurs = Arc::new(Compteurs::default());
+    let (pour_etat, pour_images) = (compteurs.clone(), compteurs);
+    App::new_with(programme(), move || {
         let mut s = Etat::nouveau(pour_etat);
         if essai {
             match film_d_essai(&o) {
@@ -154,6 +164,8 @@ fn main() {
         }
         s
     })
+    .app_id(NOM_DU_PROGRAMME)
+    .on_window(icone_fenetre::poser)
     // Les petits écrans n'ont pas la place d'une fenêtre de 1366 x 768 avec ses barres.
     .maximized(!essai)
     .on_key_capture(maintenir::avaler)

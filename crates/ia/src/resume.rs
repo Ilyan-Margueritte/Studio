@@ -214,7 +214,7 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
 /// Rend le nombre de scènes qui n'ont fait que suivre leur clip.
 fn scenes(avant: &Projet, apres: &Projet, suit: impl Fn(Id) -> bool, l: &mut Vec<String>) -> usize {
     let mut suivent = 0;
-    let siens = |p: &Projet, s: Id| p.calques.iter().filter(|c| c.scene == s).cloned().collect::<Vec<_>>();
+    let siens = |p: &Projet, s: Id| p.calques.iter().filter(|c| c.scene == s).map(|c| Calque { debut: c.debut - p.bornes(s).0, ..c.clone() }).collect::<Vec<_>>();
     for s in &apres.scenes {
         let contenu = siens(apres, s.id);
         let (debut, duree) = apres.bornes(s.id);
@@ -298,7 +298,7 @@ mod tests {
         let decor = apres(&p, vec![Action::AjouterCalque { debut: 120, forme: Forme::Rond, scene: None, media: None }]);
         let mut calque = decor.calques[0].clone();
         calque.couleur = [1, 2, 3];
-        let change = apres(&decor, vec![Action::Rogner { id: clip, depuis: 30, duree: 270 }, Action::ModifierCalque { calque }]);
+        let change = apres(&decor, vec![Action::ModifierCalque { calque }, Action::Rogner { id: clip, depuis: 30, duree: 270 }]);
         assert_eq!(resume(&decor, &change)[1..3], ["Modifie la scène animée à 3 s.", "Les titres, les sons et les scènes suivent leurs clips."]);
         let vite = apres(&p, vec![Action::Vitesse { id: clip, vitesse: 1.5 }]);
         assert_eq!(resume(&p, &vite), ["Met le clip à 0 s à la vitesse 1,5\u{a0}×.", "Le film dure 6,7 s au lieu de 10 s."]);

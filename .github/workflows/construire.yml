@@ -76,7 +76,7 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene jeter-groupe fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-zoom montage-zoom motion-zoom insertion apporter apporter-son enchaine vitesse cadrage long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene jeter-groupe fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-zoom montage-zoom motion-zoom insertion apporter apporter-son enchaine vitesse cadrage long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres versions renommer annonce annonce-accueil; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           for s in effets-1 effets-2 effets-texte effets-titres continus formes; do
@@ -97,6 +97,16 @@ jobs:
           target/debug/studio --snap captures/fiche-petit.png --scene fiche-animation --size 900x540 --at 1
           for s in ia-vide ia-proposition ia-assistants; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
           target/debug/studio --snap captures/accueil-petit.png --scene accueil --size 900x540 --at 1
+          for s in parametres versions aide; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
+          # Une bulle d'aide, puis ce qui bouge : le choix qui glisse et une fenêtre qui arrive.
+          echo '[{"t":0.1,"type":"move","key":"debut"}]' > bulle.json
+          echo '[{"t":0.03,"type":"click","key":"Motion"}]' > onglet.json
+          echo '[{"t":0.03,"type":"click","key":"entete/aide"}]' > ouvrir.json
+          target/debug/studio --snap captures/bulle.png --scene montage --script bulle.json --size 1366x768 --at 1.5
+          echo '[{"t":0.03,"type":"click","key":"onglet/Titres"}]' > titres.json
+          echo '[{"t":0.03,"type":"click","key":"entete/accueil"}]' > accueil.json
+          for s in onglet ouvrir titres accueil; do target/debug/studio --strip captures/film-$s.png --scene montage --script $s.json --size 1366x768 --fps 30 --frames 12 --cols 4; done
+          for s in accueil exporter aide jeter; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
           target/debug/studio --tree captures/arbre-motion.json --scene motion --size 1366x768
           target/debug/studio --tree captures/arbre-accueil.json --scene accueil-vide --size 1366x768
@@ -144,7 +154,7 @@ jobs:
       - run: cargo build --locked --release -p app -p cli
       - name: Préparer le paquet Linux
         run: |
-          sudo apt-get install -y -qq patchelf xvfb scrot libxkbcommon-x11-0
+          sudo apt-get install -y -qq patchelf xvfb scrot libxkbcommon-x11-0 desktop-file-utils x11-utils
           mkdir -p paquet/Studio/outils ff
           curl -sSfL "$FFMPEG_LINUX_URL" -o ff.tar.xz
           echo "$FFMPEG_LINUX_SHA256  ff.tar.xz" | sha256sum -c
@@ -167,6 +177,8 @@ jobs:
           for l in libwhisper.so.1 libggml.so.1 libggml-base.so.1; do cp -L wh/$l $P/outils/whisper; done
           cp wh/LICENSE $P/outils/whisper/LICENCE-WHISPER.txt
           cp target/release/studio target/release/studio-cli LICENCES.md NOTICE.txt NOTICE-LINUX.txt $P
+          cp linux/* $P
+          $P/outils/ffmpeg -v error -i crates/app/icone/studio.png -vf scale=256:256:flags=lanczos $P/studio.png
           if $P/outils/ffmpeg -hide_banner -buildconf | grep -E 'enable-gpl|enable-nonfree'; then echo 'FFmpeg sous GPL'; exit 1; fi
           ldd $P/studio $P/outils/ffmpeg
           if ldd $P/studio $P/outils/* 2>/dev/null | grep 'not found'; then exit 1; fi
@@ -180,9 +192,24 @@ jobs:
             $F -f lavfi -i testsrc2=s=960x540:r=30:d=8 -f lavfi -i sine=f=$((300 * i)):d=8 -c:v libopenh264 -b:v 2500k -pix_fmt yuv420p -c:a aac exemple-$i.mp4
           done
           mkdir captures
+          # Un dossier avec un espace et des signes spéciaux, comme chez de vraies personnes.
+          cp -r propre/Studio "propre/L'été 100 \$"
+          XDG_DATA_HOME="$PWD/menu" "propre/L'été 100 \$/ajouter-au-menu.sh"
+          cat menu/applications/fr.studio.montage.desktop
+          desktop-file-validate menu/applications/fr.studio.montage.desktop
+          python3 -c '
+          import gi; gi.require_version("Gio", "2.0")
+          from gi.repository import Gio
+          a = Gio.DesktopAppInfo.new_from_filename("menu/applications/fr.studio.montage.desktop")
+          assert a and a.get_commandline(), "le menu ne trouve pas Studio"
+          ' || echo '::warning::menu non vérifié par Gio'
+          test -s menu/icons/hicolor/256x256/apps/fr.studio.montage.png
+          rm -r "propre/L'été 100 \$"
           xvfb-run -a -s '-screen 0 1366x768x24' bash -c '
             propre/Studio/studio --essai 12 --rapport captures/fenetre.json exemple-1.mp4 exemple-2.mp4 &
-            sleep 8; scrot captures/fenetre.png; wait $!'
+            sleep 8; scrot captures/fenetre.png
+            xprop -name Studio WM_CLASS | tee captures/classe.txt; wait $!'
+          grep -q fr.studio.montage captures/classe.txt
           cat captures/fenetre.json
           jq -e '.erreur == null and .images_affichees > 200' captures/fenetre.json
       - uses: actions/cache@v4

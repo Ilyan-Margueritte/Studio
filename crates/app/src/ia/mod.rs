@@ -192,12 +192,12 @@ impl Etat {
         }
     }
 
-    fn ouvrir_les_assistants(&mut self) {
+    pub fn ouvrir_les_assistants(&mut self) {
         if self.ia.installation.is_none() {
             self.ia.etape = Etape::Choix;
         }
         (self.ia.erreur_outil, self.ia.a_taper) = (None, None);
-        self.fenetre = Some(Fenetre::Ia);
+        self.ouvrir_fenetre(Fenetre::Ia);
     }
 
     fn envoyer(&mut self) {
@@ -351,7 +351,7 @@ impl Etat {
         }
         if self.message.is_none() {
             self.decider("gardé");
-            self.dire("C'est fait. « Annuler » enlève tout d'un coup.");
+            self.annoncer("C'est fait. « Annuler » enlève tout d'un coup.");
         }
     }
 

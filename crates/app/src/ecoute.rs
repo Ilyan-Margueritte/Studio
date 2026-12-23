@@ -24,6 +24,8 @@ enum Travail {
 pub struct Ecoute {
     module: Parole,
     pub en_ligne: bool,
+    /// L'adresse et le modèle du service sont montrés.
+    avance: bool,
     adresse: TextEdit,
     modele: TextEdit,
     cle: TextEdit,
@@ -39,6 +41,7 @@ impl Ecoute {
         Self {
             module,
             en_ligne: r.en_ligne,
+            avance: false,
             adresse: TextEdit::new(r.adresse),
             modele: TextEdit::new(r.modele),
             cle: TextEdit::new(r.cle),
@@ -113,7 +116,7 @@ impl Etat {
                 if self.message.is_some() {
                     return;
                 }
-                self.dire(format!("{n} sous-titres ajoutés. Relisez-les : cliquez sur l'un d'eux pour le corriger."));
+                self.annoncer(format!("{n} sous-titres ajoutés. Relisez-les : cliquez sur l'un d'eux pour le corriger."));
             }
         }
     }
@@ -133,7 +136,7 @@ impl Etat {
             Ok(()) => {
                 self.ecoute.erreur = None;
                 self.fenetre = None;
-                self.dire("C'est réglé. « Sous-titres automatiques » est dans l'onglet Titres.");
+                self.annoncer("C'est réglé. « Sous-titres automatiques » est dans l'onglet Titres.");
             }
             Err(e) => self.ecoute.erreur = Some(e),
         }
@@ -182,8 +185,9 @@ pub fn fenetre(s: &Etat) -> El {
                 })
             })))
             .child(champ("parole/cle", "Clé API", &e.cle, |s| &mut s.ecoute.cle, true))
-            .child(champ("parole/adresse", "Adresse du service", &e.adresse, |s| &mut s.ecoute.adresse, false))
-            .child(champ("parole/modele", "Modèle", &e.modele, |s| &mut s.ecoute.modele, false))
+            .child(row().child(bouton("parole/avance", Some(if e.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.ecoute.avance = !s.ecoute.avance)))
+            .children(e.avance.then(|| champ("parole/adresse", "Adresse du service", &e.adresse, |s| &mut s.ecoute.adresse, false)))
+            .children(e.avance.then(|| champ("parole/modele", "Modèle", &e.modele, |s| &mut s.ecoute.modele, false)))
             .child(row().child(garder()));
     }
     c = c.child(phrase("Gratuit et privé : rien ne sort de votre PC. C'est plus lent, surtout sur un petit PC."));

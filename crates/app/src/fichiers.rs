@@ -115,7 +115,7 @@ impl Etat {
     pub fn import_range(&mut self, film: String, f: &Path, r: Result<(), String>) {
         match r {
             Ok(()) => {
-                self.dire(format!("{} est ajouté à « {film} ».", nom(f)));
+                self.annoncer(format!("{} est ajouté à « {film} ».", nom(f)));
                 if let Some(t) = &self.travaux {
                     t.demander(Demande::Miniature(film));
                 }
@@ -219,7 +219,7 @@ impl Etat {
             Ok(ids) => {
                 self.film_change();
                 self.preparer_fichiers();
-                self.dire(match ids.len() {
+                self.annoncer(match ids.len() {
                     1 => "Le fichier est retrouvé.".into(),
                     n => format!("{n} fichiers sont retrouvés : ils étaient dans le même dossier."),
                 });

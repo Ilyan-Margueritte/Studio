@@ -51,6 +51,8 @@ pub enum Fait {
     Paroles(String, Result<Vec<(Id, Vec<Phrase>)>, String>),
     /// Modèle de parole téléchargé.
     Modele(Result<(), String>),
+    /// Octets que prennent les copies légères.
+    Place(u64),
     /// Bruitages : formes, écoutes et ajouts.
     Sons(crate::sons::Recu),
     Ia(crate::ia::Nouvelle),
