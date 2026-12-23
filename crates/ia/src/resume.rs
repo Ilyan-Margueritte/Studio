@@ -1,6 +1,6 @@
 //! Ce qui change entre deux films, en phrases. Calculé ici, jamais cru sur parole.
 
-use projet::{Calque, Clip, Forme, Format, Genre, Id, Images, Piste, Projet};
+use projet::{Calque, Clip, Forme, Format, Genre, Id, Images, Musique, Piste, Projet, Titre};
 
 pub fn temps(i: Images) -> String {
     let s = f64::from(i) / f64::from(projet::IMAGES_PAR_SECONDE);
@@ -66,7 +66,24 @@ pub fn resume(avant: &Projet, apres: &Projet) -> Vec<String> {
         l.push(format!("Passe le film en {}.", if apres.format == Format::Portrait { "vertical" } else { "horizontal" }));
     }
     clips(avant, apres, &mut l);
-    let (plus, moins, autres) = comparer(&avant.titres, &apres.titres, |t| t.id);
+    // Ce qui n'a fait que suivre les clips se dit en une phrase, pas en cent.
+    let suivi = avant.tout_suit && apres.tout_suit && avant.clips != apres.clips;
+    let mut suivent = 0;
+    let (plus, mut moins, mut autres) = comparer(&avant.titres, &apres.titres, |t| t.id);
+    if suivi {
+        autres.retain(|(a, b)| {
+            let suit = **b == Titre { debut: b.debut, ..(*a).clone() } || a.sous_titre && **b == Titre { debut: b.debut, duree: b.duree, ..(*a).clone() };
+            suivent += usize::from(suit);
+            !suit
+        });
+        let tous = moins.len();
+        moins.retain(|t| !t.sous_titre);
+        match tous - moins.len() {
+            0 => {}
+            1 => l.push("Enlève un sous-titre avec ses paroles.".into()),
+            n => l.push(format!("Enlève {n} sous-titres avec leurs paroles.")),
+        }
+    }
     l.extend(plus.iter().map(|t| format!("Ajoute le titre {} à {}.", court(&t.texte), temps(t.debut))));
     l.extend(moins.iter().map(|t| format!("Enlève le titre {}.", court(&t.texte))));
     l.extend(autres.iter().map(|(a, b)| {
@@ -81,7 +98,14 @@ pub fn resume(avant: &Projet, apres: &Projet) -> Vec<String> {
             format!("Change l'aspect du titre {nom}.")
         }
     }));
-    let (plus, moins, autres) = comparer(&avant.musiques, &apres.musiques, |m| m.id);
+    let (plus, moins, mut autres) = comparer(&avant.musiques, &apres.musiques, |m| m.id);
+    if suivi {
+        autres.retain(|(a, b)| {
+            let suit = a.piste == Piste::Sons && **b == Musique { debut: b.debut, ..(*a).clone() };
+            suivent += usize::from(suit);
+            !suit
+        });
+    }
     let son = |p: Piste| if p == Piste::Musique { "la musique" } else { "un son" };
     l.extend(plus.iter().map(|m| format!("Pose {} à {}.", son(m.piste), temps(m.debut))));
     l.extend(moins.iter().map(|m| format!("Enlève {} qui commence à {}.", son(m.piste), temps(m.debut))));
@@ -97,7 +121,10 @@ pub fn resume(avant: &Projet, apres: &Projet) -> Vec<String> {
             format!("Change le fondu de {quoi}.")
         }
     }));
-    scenes(avant, apres, &mut l);
+    suivent += scenes(avant, apres, suivi, &mut l);
+    if suivent > 0 {
+        l.push("Les titres, les sons et les scènes suivent leurs clips.".into());
+    }
     for p in [Piste::Titres, Piste::Motion, Piste::Video, Piste::Sons, Piste::Musique] {
         if avant.active(p) != apres.active(p) {
             l.push(format!("{} la piste {}.", if apres.active(p) { "Remet" } else { "Coupe" }, nom_piste(p)));
@@ -169,7 +196,9 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
     }
 }
 
-fn scenes(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
+/// Rend le nombre de scènes qui n'ont fait que suivre leur clip.
+fn scenes(avant: &Projet, apres: &Projet, suivi: bool, l: &mut Vec<String>) -> usize {
+    let mut suivent = 0;
     let siens = |p: &Projet, s: Id| p.calques.iter().filter(|c| c.scene == s).cloned().collect::<Vec<_>>();
     for s in &apres.scenes {
         let contenu = siens(apres, s.id);
@@ -182,6 +211,10 @@ fn scenes(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
             let avec = if noms.is_empty() { "vide".into() } else { format!("de {} avec {}", temps(duree), noms.join(", ")) };
             l.push(format!("Ajoute une scène animée à {}, {avec}.", temps(debut)));
         } else if avant.bornes(s.id).0 != debut {
+            if suivi {
+                suivent += 1;
+                continue;
+            }
             l.push(format!("Déplace une scène animée à {}.", temps(debut)));
         } else if siens(avant, s.id) != contenu {
             l.push(format!("Modifie la scène animée à {}.", temps(debut)));
@@ -190,6 +223,7 @@ fn scenes(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
     for s in avant.scenes.iter().filter(|s| !apres.scenes.iter().any(|x| x.id == s.id)) {
         l.push(format!("Enlève la scène animée à {}.", temps(avant.bornes(s.id).0)));
     }
+    suivent
 }
 
 /// Le premier endroit à regarder dans le film proposé : l'élément changé, une fois arrivé.
@@ -232,6 +266,8 @@ mod tests {
         assert_eq!(resume(&p, &scene), ["Ajoute une scène animée à 0 s, de 5 s avec un rond."]);
         let deux = apres(&p, vec![Action::Couper { image: 90, id: None }]);
         assert_eq!(resume(&p, &deux), ["Coupe la vidéo en 2 clips."]);
+        let suivi = apres(&titre, vec![Action::Rogner { id: clip, depuis: 30, duree: 270 }]);
+        assert_eq!(resume(&titre, &suivi), ["Enlève 1 s de la vidéo 1.", "Les titres, les sons et les scènes suivent leurs clips.", "Le film dure 9 s au lieu de 10 s."]);
         let vite = apres(&p, vec![Action::Vitesse { id: clip, vitesse: 1.5 }]);
         assert_eq!(resume(&p, &vite), ["Met le clip à 0 s à la vitesse 1,5\u{a0}×.", "Le film dure 6,7 s au lieu de 10 s."]);
         let (deux, droite) = (deux.clone(), deux.clips[1].id);

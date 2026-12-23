@@ -60,7 +60,13 @@ pub fn reglage(s: &Etat, p: &Place) -> Option<El> {
     }
     let duree = p.entree as f32 / 30.0;
     let curseur = Curseur { cle: "reglage/enchaine", nom: "Fondu enchaîné", valeur: duree, min: 0.0, max: max as f32 / 30.0, unite: Unite::Secondes, repos: Some(0.0) }
-        .el(th, s.dedans(), move |s: &mut Etat, v: f32, fini| s.regler(id, "enchaine", Action::Enchainer { id, duree: ((v * 30.0).round() as Images).min(max) }, fini));
+        .el(th, s.dedans(), move |s: &mut Etat, v: f32, fini| {
+            let r = s.film.reprendre(id, "enchaine", Action::Enchainer { id, duree: ((v * 30.0).round() as Images).min(max) });
+            s.apres(r, true);
+            if fini {
+                s.film.finir();
+            }
+        });
     let secondes = format!("{duree:.1}").replace('.', ",");
     let dit = if p.entree > 0 {
         format!("Les deux clips se chevauchent : le film dure {secondes} s de moins.")

@@ -19,9 +19,11 @@ impl Projet {
                 || self.appliquer(Action::Couper { image, id: None }).is_err() && avant < apres;
             rang = if devant { ici } else { ici + 1 };
         }
+        let avant = self.clone();
         let neuf = self.poser(media, 0, Piste::Video)?;
         let clip = self.clips.pop().expect("posé juste avant");
         self.clips.insert(rang, clip);
+        self.suivre(&avant);
         Ok(neuf)
     }
 }

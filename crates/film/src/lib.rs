@@ -212,12 +212,12 @@ impl Apercu {
             let c = p.clip;
             let m = projet.media(c.media).expect("vérifié par le projet");
             let fixe = m.genre == Genre::Image;
-            let (depuis, image) = match n - p.debut {
+            let (depuis, rang) = match n - p.debut {
                 _ if fixe => (0, 0),
                 t if c.vitesse == 1.0 => (0, c.depuis + t),
                 t => (c.depuis, t),
             };
-            let vue = self.fond(Cle { fichier: ou(m), depuis, image, zoom: c.zoom, vitesse: c.vitesse }, fixe, visibles.len()).unwrap_or_default();
+            let vue = self.fond(Cle { fichier: ou(m), depuis, image: rang, zoom: c.zoom, vitesse: c.vitesse }, fixe, visibles.len()).unwrap_or_default();
             poser(&mut image, &vue, p, n, self.taille);
         }
         // Le fondu est fini : une seule vidéo reste ouverte.

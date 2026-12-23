@@ -24,7 +24,7 @@ studio-cli ecouter video.mp4
 studio-cli voir "Film 1" images 0 150 300
 ```
 `ecouter` donne chaque phrase avec `debut` et `fin`, comptés dans le fichier d'origine. `voir` écrit des images PNG du film : regarde-les.
-Dans le film, un clip montre son fichier à partir de `depuis`, pendant `duree`. Les clips se suivent sans trou.
+Dans le film, un clip montre son fichier à partir de `depuis`, pendant `duree`. Les clips se suivent sans trou. Quand un clip bouge, raccourcit ou disparaît, les titres, les sons et les scènes suivent leur clip tout seuls (`tout_suit` dans `lire` ; `{"action":"suivre","oui":false}` l'arrête) ; les musiques restent en place. Relisez le film avant de les déplacer.
 Moment dans le film = début du clip + moment dans le fichier − `depuis`.
 
 ## 2. Couper

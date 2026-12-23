@@ -144,6 +144,7 @@ cliquer(260, H - 120)
 cliquer(193, H - 120, vers=(293, H - 120))
 f = attendre("le morceau est raccourci", lambda: film()["clips"][0]["duree"] < duree and film())
 assert f["clips"][0]["depuis"] == duree - f["clips"][0]["duree"], f["clips"]
+assert f["titres"][0]["debut"] == f["clips"][0]["duree"], "le titre posé au début du second morceau le suit"
 touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
 

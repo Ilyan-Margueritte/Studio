@@ -23,7 +23,7 @@ Tout est en images entières : 30 images = 1 seconde. `duree` est la durée du f
 
 Deux textes ne se superposent jamais : avant d'en poser un, regarde les `titres` et les calques déjà là au même moment, et décale ou remplace ce qui gêne.
 
-Supprimer ou raccourcir un clip rapproche les clips suivants, mais les titres, les sons et les scènes ne bougent pas : déplace-les aussi quand ils doivent suivre.
+Supprimer, raccourcir, déplacer ou accélérer un clip change la place des clips suivants. Si `tout_suit` est vrai, les titres, les sons et les scènes suivent tout seuls leur clip : ne les déplace pas toi-même, et compte leurs nouvelles places dans la suite de tes actions. S'il est faux, déplace-les quand ils doivent suivre. Les musiques ne suivent jamais.
 
 # Désigner un élément que tu viens de créer
 Écris son rang en négatif : `-1` est l'élément créé par ta première action, `-3` par la troisième. Cela marche dans `id` et `scene`. `couper` crée le morceau de droite. `ajouter_calque` crée le calque ; crée d'abord la scène avec `ajouter_scene` si tu dois la nommer ensuite.

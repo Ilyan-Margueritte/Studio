@@ -84,8 +84,12 @@ impl Etat {
     pub fn deplacer_tenus(&mut self, g: Glisse) {
         let mut actions = vec![];
         if let Some((ordre, _)) = self.insertion(g) {
-            // Rangés un par un depuis le début, ils finissent dans cet ordre.
-            actions.extend(ordre.into_iter().enumerate().map(|(rang, id)| Action::DeplacerClip { id, rang }));
+            let tenus: Vec<_> = ordre.iter().enumerate().filter(|(_, id)| **id == g.id || self.est_choisi(**id)).collect();
+            // Un seul : lui seul bouge. Plusieurs : rangés un par un depuis le début, ils finissent dans cet ordre.
+            match tenus[..] {
+                [(rang, id)] => actions.push(Action::DeplacerClip { id: *id, rang }),
+                _ => actions.extend(ordre.iter().enumerate().map(|(rang, id)| Action::DeplacerClip { id: *id, rang })),
+            }
         }
         let tenus = self.choisis().chain((!self.est_choisi(g.id)).then_some(g.id));
         actions.extend(tenus.filter(|id| !self.est_un_clip(*id)).filter_map(|id| {

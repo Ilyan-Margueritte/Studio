@@ -242,6 +242,21 @@ fn outils(s: &Etat, large: bool) -> El {
         .child(bouton("outil/dupliquer", Some(&ic::COPIER), "Dupliquer").actif(s.choix.is_some()).el(th, |s: &mut Etat| s.dupliquer()))
         .child(bouton("outil/titre", Some(&ic::TEXTE), "Ajouter un titre").actif(!vide).el(th, |s: &mut Etat| s.ajouter_titre(StyleTitre::Simple)))
         .child(spacer())
+        .child({
+            let oui = s.projet().tout_suit;
+            bouton("outil/suit", Some(&ic::LIEN), if !large { "" } else if oui { "Tout suit" } else { "Rien ne suit" })
+                .aide("Tout suit : titres, sons et scènes restent sur leur clip quand il bouge. La musique ne bouge pas.")
+                .fort_si(oui)
+                .el(th, move |s: &mut Etat| {
+                    s.agir(Action::Suivre { oui: !oui });
+                    s.dire(if oui {
+                        "Quand un clip bouge, les titres, les sons et les scènes restent où ils sont."
+                    } else {
+                        "Quand un clip bouge, ses titres, ses sons et ses scènes le suivent. La musique reste en place."
+                    });
+                })
+                .checked(oui)
+        })
         .child(
             bouton("outil/aimant", Some(&ic::AIMANT), if !large { "" } else if s.aimant { "Aimant activé" } else { "Aimant coupé" })
                 .aide("Aimant : coller aux bords des autres morceaux")

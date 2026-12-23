@@ -9,6 +9,7 @@ mod coller;
 mod enchainer;
 mod historique;
 mod inserer;
+mod suivre;
 mod vitesse;
 mod passages;
 mod rogner;
@@ -155,6 +156,9 @@ pub struct Titre {
     pub entree: Option<Passage>,
     #[serde(default)]
     pub sortie: Option<Passage>,
+    /// Écrit d'après la voix d'un clip : il raccourcit et disparaît avec elle.
+    #[serde(default)]
+    pub sous_titre: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -208,6 +212,9 @@ pub struct Projet {
     pub scenes: Vec<Scene>,
     /// Pistes masquées ou muettes.
     pub coupees: Vec<Piste>,
+    /// Titres, sons et scènes gardent leur image quand les clips bougent.
+    #[serde(default = "suivre::oui")]
+    pub tout_suit: bool,
     prochain_id: Id,
 }
 
@@ -223,6 +230,7 @@ impl Projet {
             calques: vec![],
             scenes: vec![],
             coupees: vec![],
+            tout_suit: true,
             prochain_id: 1,
         }
     }

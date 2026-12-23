@@ -72,6 +72,8 @@ pub enum Action {
     /// Mélange ce clip avec celui d'avant pendant `duree` images. 0 : ils se suivent sans mélange.
     /// Les deux se chevauchent : le film dure d'autant moins.
     Enchainer { id: Id, duree: Images },
+    /// Titres, sons et scènes suivent-ils les clips ?
+    Suivre { oui: bool },
     /// Vitesse d'un clip, de 0,25 à 4 fois. Montre la même partie du fichier : le clip raccourcit ou s'allonge.
     Vitesse { id: Id, vitesse: f32 },
     /// Agrandissement et lumière d'un clip.
@@ -181,12 +183,22 @@ fn titre_neuf(id: Id, debut: Images, duree: Images, texte: String, style: StyleT
         StyleTitre::Grand => (0.2, (0.5, 0.5), blanc, None, Animation::Rebondit),
         StyleTitre::SousTitre => (0.055, (0.5, 0.92), blanc, Some([23, 24, 28]), Animation::Aucune),
     };
-    Titre { id, debut, duree, texte, police: "Jost".into(), couleur, fond, taille, position, animation, entree: None, sortie: None }
+    Titre { id, debut, duree, texte, police: "Jost".into(), couleur, fond, taille, position, animation, entree: None, sortie: None, sous_titre: false }
 }
 
 impl Projet {
     /// Fait l'action, ou refuse sans rien changer. Rend l'identifiant de l'élément créé.
     pub fn appliquer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
+        let avant = (self.tout_suit && self.bouge_les_clips(&action)).then(|| self.clone());
+        let id = self.changer(action)?;
+        if let Some(avant) = avant {
+            self.suivre(&avant);
+        }
+        Ok(id)
+    }
+
+    /// L'action seule, sans ce qui suit les clips.
+    pub(crate) fn changer(&mut self, action: Action) -> Result<Option<Id>, Refus> {
         match action {
             Action::ChangerFormat { format } => self.format = format,
             Action::Importer { chemin, genre, duree, a_du_son, bruitage, proportion, calque } => {
@@ -282,6 +294,7 @@ impl Projet {
                 let fondu = clip.or_else(|| self.musiques.iter_mut().find(|m| m.id == id).map(|m| &mut m.fondu));
                 *fondu.ok_or(INTROUVABLE)? = (debut, fin);
             }
+            Action::Suivre { oui } => self.tout_suit = oui,
             Action::Vitesse { id, vitesse } => self.regler_la_vitesse(id, vitesse)?,
             Action::Enchainer { id, duree } => self.enchainer(id, duree)?,
             Action::Couper { image, id: None } => {
@@ -370,7 +383,7 @@ impl Projet {
             }
             Action::AjouterSousTitres { titres } => {
                 let premier = self.prochain_id;
-                let neufs: Vec<_> = (premier..).zip(titres).map(|(id, t)| titre_neuf(id, t.debut, t.duree, t.texte, StyleTitre::SousTitre)).collect();
+                let neufs: Vec<_> = (premier..).zip(titres).map(|(id, t)| Titre { sous_titre: true, ..titre_neuf(id, t.debut, t.duree, t.texte, StyleTitre::SousTitre) }).collect();
                 neufs.iter().try_for_each(verifier_titre)?;
                 self.prochain_id += neufs.len() as Id;
                 self.titres.extend(neufs);
