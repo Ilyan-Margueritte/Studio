@@ -170,6 +170,8 @@ fn a_essayer(s: &Etat) -> El {
     });
     col().w_full().gap(12.0)
         .child(row().w_full().h(38.0).items_center().child(titre(s, "Plugins")).child(spacer())
-            .child(bouton("accueil/plugins/tous", None, &gerer).el(th, |s: &mut Etat| s.voir_les_plugins())))
+            .child(row().gap(8.0)
+                .child(bouton("accueil/plugins/catalogue", None, "Catalogue en ligne").el(th, |s: &mut Etat| s.voir_le_catalogue()))
+                .child(bouton("accueil/plugins/tous", None, &gerer).el(th, |s: &mut Etat| s.voir_les_plugins()))))
         .child(row().w_full().flex_wrap().gap(16.0).children(tuiles))
 }

@@ -2,11 +2,13 @@
 //! Voir README.md pour en écrire un.
 
 mod bac;
+mod catalogue;
 mod essai;
 mod exemples;
 mod fichier;
 mod magasin;
 
+pub use catalogue::{CATALOGUE, Entree, adresse as adresse_du_catalogue, lire_catalogue};
 pub use bac::{Composant, Demande, Panne, Reponse, Valeur, Valeurs, executer};
 pub use essai::{essayer, verifier};
 pub use exemples::EXEMPLES;

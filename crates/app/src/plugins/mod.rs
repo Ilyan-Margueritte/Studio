@@ -1,5 +1,6 @@
 //! Les plugins dans Studio : les installer, leur donner la parole un à la fois, et couper ceux qui tombent en panne.
 
+pub mod catalogue;
 mod vue;
 
 pub use vue::{accepter, boutons_motion, fenetre, onglet, palettes, retirer};
@@ -20,6 +21,10 @@ const PAUSE: f64 = 0.5;
 
 pub struct Plugins {
     pub magasin: Magasin,
+    /// `None` : en train d'être lu.
+    pub catalogue: Option<Result<Vec<plugins::Entree>, String>>,
+    /// Celui qu'on télécharge.
+    pub demande: Option<String>,
     /// Lu, montré, pas encore accepté.
     pub examine: Option<(Plugin, Vec<u8>)>,
     pub panneaux: HashMap<String, Vec<Composant>>,
@@ -36,7 +41,7 @@ pub struct Plugins {
 
 impl Default for Plugins {
     fn default() -> Self {
-        Self { magasin: Magasin::absent(), examine: None, panneaux: HashMap::new(), valeurs: HashMap::new(), champs: HashMap::new(), file: VecDeque::new(), en_cours: false, vieux: false, prochain: 0.0 }
+        Self { magasin: Magasin::absent(), catalogue: None, demande: None, examine: None, panneaux: HashMap::new(), valeurs: HashMap::new(), champs: HashMap::new(), file: VecDeque::new(), en_cours: false, vieux: false, prochain: 0.0 }
     }
 }
 

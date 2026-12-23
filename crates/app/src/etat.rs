@@ -67,6 +67,7 @@ pub enum Fenetre {
     /// Accepter ce plugin ?
     Plugin,
     /// Retirer ce plugin ?
+    Catalogue,
     RetirerPlugin(String),
 }
 
@@ -846,6 +847,7 @@ impl Etat {
             Fait::Sons(r) => self.son_recu(r),
             Fait::Ia(n) => self.ia_recue(n),
             Fait::Plugin(id, d, film, r) => self.plugin_a_repondu(id, d, film, r),
+            Fait::Catalogue(n) => self.catalogue_recu(n),
             Fait::Scene(sujet, e, taille, rgba) => self.vignette_de_scene(sujet, e, taille, rgba),
             Fait::MiseAJour(p) => {
                 self.annoncer(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));

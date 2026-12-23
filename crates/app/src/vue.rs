@@ -597,6 +597,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                 .child(maintenir::boutons(s)))
         }
         Fenetre::Plugins => ("Plugins", crate::plugins::fenetre(s)),
+        Fenetre::Catalogue => ("Catalogue des plugins", crate::plugins::catalogue::catalogue(s)),
         Fenetre::Plugin => ("Installer ce plugin ?", crate::plugins::accepter(s)),
         Fenetre::RetirerPlugin(id) => ("Retirer ce plugin ?", crate::plugins::retirer(s, id)),
         Fenetre::Pretes => ("Scènes toutes prêtes", crate::scenes::galerie(s)),

@@ -28,6 +28,7 @@ pub enum Demande {
 }
 
 pub enum Fait {
+    Catalogue(crate::plugins::catalogue::Nouvelle),
     Importe(u32, PathBuf, Result<Action, String>),
     Range(String, PathBuf, Result<(), String>),
     /// Fichiers du film ouvert retrouvés ailleurs.

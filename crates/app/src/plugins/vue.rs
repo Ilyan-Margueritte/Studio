@@ -26,7 +26,8 @@ pub fn fenetre(s: &Etat) -> El {
         lignes = lignes.child(mot("Livrés avec Studio", 15.0, 700.0, th.encre)).children(restants.iter().map(|(p, texte)| livre(s, p, texte)));
     }
     c.child(lignes).child(row().w_full().gap(8.0)
-        .child(bouton("plugins/installer", Some(&ic::PLUS), "Installer un plugin").allure(Allure::Fort).el(th, |s: &mut Etat, tx: &mut Tx| s.choisir_un_plugin(tx)))
+        .child(bouton("plugins/catalogue", Some(&ic::PLUGIN), "Catalogue en ligne").allure(Allure::Fort).el(th, |s: &mut Etat| s.voir_le_catalogue()))
+        .child(bouton("plugins/installer", Some(&ic::PLUS), "Un fichier…").aide("Installer un plugin depuis un fichier").el(th, |s: &mut Etat, tx: &mut Tx| s.choisir_un_plugin(tx)))
         .child(spacer())
         .child(bouton("plugins/fermer", None, "Fermer").el(th, |s: &mut Etat| s.fermer_fenetre())))
 }

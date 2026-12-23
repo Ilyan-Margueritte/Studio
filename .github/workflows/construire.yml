@@ -101,7 +101,7 @@ jobs:
           target/debug/studio --snap captures/long-petit.png --scene long-film --size 900x540 --at 1
           target/debug/studio --snap captures/parole-petit.png --scene parole-en-ligne --size 900x540 --at 1
           target/debug/studio --snap captures/motion-petit.png --scene motion --size 900x540 --at 1
-          for s in plugins plugins-installes plugins-accepter plugins-retirer plugins-onglet plugins-onglet-vide plugins-onglet-clair plugins-motion plugins-generique plugins-theme plugins-pretes; do
+          for s in plugins plugins-installes plugins-accepter plugins-retirer plugins-onglet plugins-onglet-vide plugins-catalogue plugins-catalogue-hors-ligne plugins-onglet-clair plugins-motion plugins-generique plugins-theme plugins-pretes; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
             target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x540 --at 1
           done
