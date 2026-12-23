@@ -99,7 +99,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         montage(s);
         let id = s.projet().clips[0].id;
         s.glisse = Some(Glisse { id, prise: Prise::Milieu, ecart: 0 });
-        s.glisser(420.0);
+        s.glisser(520.0);
     }),
     ("long-film", |s| {
         montage(s);

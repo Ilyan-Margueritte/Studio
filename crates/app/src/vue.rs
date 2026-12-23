@@ -506,7 +506,7 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             .child(phrase("3. La page « Motion » crée des scènes animées : textes, formes, photos. Choisissez un calque, puis une entrée et une sortie. Chaque scène est un bloc rose dans le montage.".into()))
             .child(phrase("4. « Exporter » crée votre vidéo.".into()))
             .child(phrase("Touches : Espace pour lire, C pour couper, Ctrl+D pour dupliquer, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
-            .child(phrase("Timeline : la molette avance dans le temps, Ctrl+molette zoome. Ctrl+clic choisit plusieurs morceaux. Ctrl+C, X et V les copient, les coupent et les collent.".into()))
+            .child(phrase("Molette : avancer dans le temps, ou défiler les pistes sur leurs noms. Ctrl+molette : zoomer. Ctrl+clic : choisir plusieurs morceaux. Ctrl+C, X, V : copier, couper, coller.".into()))
             .child(phrase("Un souci ? Le diagnostic crée un fichier à joindre à votre message. Studio ne l'envoie pas tout seul. Il contient le nom de vos fichiers.".into()))
             .child(row().gap(8.0)
                 .child(bouton("aide/diagnostic", None, "Créer un diagnostic").el(th, |s: &mut Etat, tx: &mut rune::Tx| s.diagnostic(tx)))

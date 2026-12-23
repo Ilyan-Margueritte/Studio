@@ -12,8 +12,8 @@ use rune::{Cursor, Cx, Drag, El, Phase, ScrollSpec, Shape, SurfaceFit, Tx, col, 
 const NOMS: f32 = 172.0;
 pub const REGLE: f32 = 24.0;
 const ECART: f32 = 4.0;
-/// Hauteur des pistes sans défiler, comptée en « une rangée par piste ». Au-delà, elles défilent.
-const HAUTEUR_MAX: f32 = 1.35;
+/// Hauteur des pistes sans défiler : une rangée par piste, et la place d'une de plus. Au-delà, elles défilent.
+const HAUTEUR_MAX: f32 = 1.17;
 /// Largeur à attraper au bord d'un clip. Le dessin en fait 10.
 const PRISE: f32 = 18.0;
 

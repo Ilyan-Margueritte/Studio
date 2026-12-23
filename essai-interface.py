@@ -215,7 +215,7 @@ assert (v["width"], v["height"], int(v["nb_frames"])) == (1920, 1080, 360), v
 
 touche(0x1B); time.sleep(0.5)
 cliquer(L - 157, 27); time.sleep(0.8); capture("9b-aide")
-cliquer(L // 2 - 161, H // 2 + 149)
+cliquer(L // 2 - 161, H // 2 + 185)
 diagnostic = donnees / "diagnostic-studio.txt"
 attendre("le diagnostic est créé", diagnostic.exists)
 print(diagnostic.read_text("utf-8")[:900])
