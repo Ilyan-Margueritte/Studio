@@ -232,7 +232,7 @@ clip.rename(ailleurs)
 cliquer(460, 150)
 time.sleep(2); capture("11-introuvable")
 assert len(film()["clips"]) == 2
-cliquer(L - 54, 85); time.sleep(0.5)  # « D'accord », sous l'en-tête
+cliquer(L - 456, 105); time.sleep(0.5); capture("11-message-ferme")  # « D'accord », sur l'image
 cliquer(260, H - 120)  # le morceau : ses réglages proposent « Retrouver »
 time.sleep(0.5); capture("11a-reglages")
 cliquer(L - 138, 172); time.sleep(2); capture("11b-retrouver")

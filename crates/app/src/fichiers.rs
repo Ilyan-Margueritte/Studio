@@ -219,7 +219,7 @@ impl Etat {
             Ok(ids) => {
                 self.film_change();
                 self.preparer_fichiers();
-                self.dire(match ids.len() {
+                self.annoncer(match ids.len() {
                     1 => "Le fichier est retrouvé.".into(),
                     n => format!("{n} fichiers sont retrouvés : ils étaient dans le même dossier."),
                 });
