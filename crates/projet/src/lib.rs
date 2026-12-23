@@ -9,6 +9,7 @@ mod coller;
 mod enchainer;
 mod historique;
 mod inserer;
+mod vitesse;
 mod passages;
 mod rogner;
 
@@ -17,6 +18,7 @@ pub use anim::Effet;
 pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
 pub use coller::Morceaux;
 pub use enchainer::Place;
+pub use vitesse::VITESSES;
 pub use historique::Historique;
 pub use passages::{Passage, Passages};
 
@@ -100,6 +102,9 @@ pub struct Clip {
     /// Images mélangées avec le clip d'avant. Vaut moins si l'un des deux est trop court.
     #[serde(default)]
     pub enchaine: Images,
+    /// 2 : deux fois plus vite. `duree` compte dans le film, `depuis` dans le fichier.
+    #[serde(default = "vitesse::normale")]
+    pub vitesse: f32,
 }
 
 /// Part visible, ou audible, `t` images après le début d'un morceau. Trop court : chaque fondu en prend la moitié.
@@ -264,7 +269,7 @@ impl Projet {
         if ids.len() != total || ids.last().is_some_and(|m| *m >= self.prochain_id) {
             return Err("identifiants en double".into());
         }
-        for (id, media, depuis, duree) in (self.clips.iter().map(|c| (c.id, c.media, c.depuis, c.duree)))
+        for (id, media, depuis, duree) in (self.clips.iter().map(|c| (c.id, c.media, c.depuis, c.couvre())))
             .chain(self.musiques.iter().map(|m| (m.id, m.media, m.depuis, m.duree)))
         {
             let m = self.media(media).ok_or(format!("l'élément {id} n'a plus son fichier"))?;
@@ -276,7 +281,7 @@ impl Projet {
         }
         // Mêmes limites que les actions : une valeur folle ferait planter le dessin ou le son.
         if !self.clips.iter().all(|c| action::VOLUMES.contains(&c.volume) && action::ZOOMS.contains(&c.zoom) && action::LUMIERES.contains(&c.lumiere))
-            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX)
+            || self.clips.iter().any(|c| c.enchaine > action::FONDU_MAX || !VITESSES.contains(&c.vitesse))
             || self.clips.iter().map(|c| c.fondu).chain(self.musiques.iter().map(|m| m.fondu)).any(|(d, f)| d.max(f) > action::FONDU_MAX)
             || !self.musiques.iter().all(|m| action::VOLUMES.contains(&m.volume) && m.debut <= action::TEMPS_MAX)
         {

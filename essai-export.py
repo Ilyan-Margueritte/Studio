@@ -190,5 +190,32 @@ for n, vue, attendu in zip((30, 75, 120), vues, ((1, 0), (0.5, 0.5), (0, 1))):
 forces = [force(video, t, 0.4) for t in (1, 2.3, 3.6)]
 print("force du son avant, pendant, après :", forces)
 assert max(forces) < min(forces) * 1.15, forces
+
+# La vitesse : le film raccourcit ou s'allonge, les bonnes images, et un son qui garde sa hauteur.
+def hauteur(f, debut=0.3, duree=0.6):
+    r = subprocess.run([programmes / "outils" / f"ffmpeg{exe}", "-v", "error", "-ss", str(debut), "-t", str(duree), "-i", str(f), "-ac", "1", "-ar", "48000", "-f", "f32le", "-"], capture_output=True)
+    v = array.array("f", r.stdout)
+    return sum(a < 0 <= b for a, b in zip(v, v[1:])) / (len(v) / 48000)
+
+
+# Du noir au blanc en trois secondes : la clarté dit quelle image du fichier on voit.
+degrade = sortie / "dégradé.mp4"
+ffmpeg("-f", "lavfi", "-i", "color=black:s=320x180:r=30:d=3,geq=lum='16+219*N/89':cb=128:cr=128", "-f", "lavfi", "-i", "sine=f=440:d=3", *h264, "-c:a", "aac", degrade)
+rapide = sortie / "rapide.json"
+for v in (0.25, 0.5, 1.5, 2, 4):
+    cli("nouveau", rapide); cli("importer", rapide, degrade)
+    cli("faire", rapide, json.dumps({"action": "vitesse", "id": json.loads(cli("lire", rapide))["clips"][0]["id"], "vitesse": v}))
+    images = json.loads(cli("lire", rapide))["clips"][0]["duree"]
+    assert images == -(-90 // v), (images, v)
+    f = sortie / "rapide.mp4"
+    cli("exporter", rapide, f)
+    assert int(sonder(f)["streams"][0]["nb_read_frames"]) == images
+    n = images // 2
+    vue = cli("voir", rapide, sortie / "rapide", n)
+    vus = [couleur("-i", vue)[1] / 255 * 89, couleur("-ss", n / 30, "-i", f)[1] / 255 * 89]
+    hz = hauteur(f, 0.15, 0.4)
+    print(f"vitesse {v} : {images} images, image {n * v:.0f} du fichier attendue, vue {vus[0]:.1f} et {vus[1]:.1f}, son à {hz:.0f} Hz, force {force(f, 0.15, 0.4):.3f}")
+    assert all(abs(x - n * v) <= 3 + v for x in vus), (vus, n * v)
+    assert abs(hz - 440) < 15, hz
 print("se déplacer dans le fondu :", cli("mesurer", projet, 60))
 print("export vérifié")

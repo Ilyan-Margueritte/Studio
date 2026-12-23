@@ -115,13 +115,15 @@ pub fn resume(avant: &Projet, apres: &Projet) -> Vec<String> {
 fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
     let debut = l.len();
     for m in &avant.medias {
-        let total = |p: &Projet| p.clips.iter().filter(|c| c.media == m.id).map(|c| c.duree).sum::<Images>();
+        let total = |p: &Projet| p.clips.iter().filter(|c| c.media == m.id).map(|c| c.du_fichier(c.duree.into()) as Images).sum::<Images>();
+        // Changer la vitesse montre la même partie, à quelques images près.
+        let vitesses = |p: &Projet| p.clips.iter().filter(|c| c.media == m.id).map(|c| c.vitesse.to_bits()).collect::<Vec<_>>();
         let (a, b) = (total(avant), total(apres));
         let quoi = if m.genre == Genre::Image { "photo" } else { "vidéo" };
         // La même numérotation que dans le panneau Médias : l'ordre d'arrivée.
         let rang = avant.medias.iter().filter(|x| x.genre == m.genre).take_while(|x| x.id != m.id).count() + 1;
         match (a, b) {
-            _ if a == b => {}
+            _ if a == b || a.abs_diff(b) <= 4 && vitesses(avant) != vitesses(apres) => {}
             (0, _) => l.push(format!("Pose la {quoi} {rang} ({}).", temps(b))),
             (_, 0) => l.push(format!("Enlève toute la {quoi} {rang}.")),
             _ if b < a => l.push(format!("Enlève {} de la {quoi} {rang}.", temps(a - b))),
@@ -138,6 +140,9 @@ fn clips(avant: &Projet, apres: &Projet, l: &mut Vec<String>) {
         }
         if x.zoom != y.zoom || x.lumiere != y.lumiere {
             l.push(format!("Règle le zoom ou la lumière du clip à {ou}."));
+        }
+        if x.vitesse != y.vitesse {
+            l.push(format!("Met le clip à {ou} à la vitesse {}\u{a0}×.", y.vitesse.to_string().replace('.', ",")));
         }
         if x.enchaine != y.enchaine {
             l.push(if y.enchaine == 0 {
@@ -227,6 +232,8 @@ mod tests {
         assert_eq!(resume(&p, &scene), ["Ajoute une scène animée à 0 s, de 5 s avec un rond."]);
         let deux = apres(&p, vec![Action::Couper { image: 90, id: None }]);
         assert_eq!(resume(&p, &deux), ["Coupe la vidéo en 2 clips."]);
+        let vite = apres(&p, vec![Action::Vitesse { id: clip, vitesse: 1.5 }]);
+        assert_eq!(resume(&p, &vite), ["Met le clip à 0 s à la vitesse 1,5\u{a0}×.", "Le film dure 6,7 s au lieu de 10 s."]);
         let (deux, droite) = (deux.clone(), deux.clips[1].id);
         let mele = apres(&deux, vec![Action::Enchainer { id: droite, duree: 30 }]);
         assert_eq!(resume(&deux, &mele), ["Mélange deux clips à 2 s (fondu enchaîné de 1 s).", "Le film dure 9 s au lieu de 10 s."]);

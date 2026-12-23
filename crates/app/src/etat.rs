@@ -919,11 +919,15 @@ impl Etat {
         Some(d + l)
     }
 
-    /// (début, durée, déjà caché à gauche, durée totale du fichier, suit la file des clips)
+    /// (début, durée, déjà caché à gauche, durée totale du fichier, suit la file des clips), en images du film.
     pub fn mesures(&self, id: Id) -> Option<(Images, Images, Images, Images, bool)> {
         let p = self.projet();
         let total = |m: Id| p.media(m).map_or(0, |m| if m.genre == Genre::Image { TRES_LONG } else { m.duree });
-        p.clips_places().find(|(_, c)| c.id == id).map(|(d, c)| (d, c.duree, c.depuis, total(c.media), true))
+        p.clips_places().find(|(_, c)| c.id == id).map(|(d, c)| {
+            let cache = c.du_film(c.depuis.into()) as Images;
+            let reste = p.media(c.media).filter(|m| m.genre != Genre::Image).map_or(TRES_LONG, |m| cache + c.duree_max(m));
+            (d, c.duree, cache, reste, true)
+        })
             .or_else(|| p.titres.iter().find(|t| t.id == id).map(|t| (t.debut, t.duree, t.debut, TRES_LONG, false)))
             .or_else(|| p.calques.iter().find(|c| c.id == id).map(|c| (c.debut, c.duree, c.debut, TRES_LONG, false)))
             .or_else(|| p.scenes.iter().find(|s| s.id == id).map(|s| {
@@ -931,6 +935,14 @@ impl Etat {
                 (d, l, d, TRES_LONG, false)
             }))
             .or_else(|| p.musiques.iter().find(|m| m.id == id).map(|m| (m.debut, m.duree, m.depuis, total(m.media), false)))
+    }
+
+    /// Première image du fichier montrée par ce morceau, si son début bouge de `ecart` images du film.
+    pub fn depuis_decale(&self, id: Id, ecart: i64) -> Images {
+        let p = self.projet();
+        let clip = p.clips.iter().find(|c| c.id == id).map(|c| c.depuis_decale(ecart));
+        let son = || p.musiques.iter().find(|m| m.id == id).map(|m| (i64::from(m.depuis) + ecart).max(0) as Images);
+        clip.or_else(son).unwrap_or(0)
     }
 
     /// Moments où on peut se coller dans la timeline ouverte : bords et losanges, sauf ceux de `sauf`.
@@ -1012,7 +1024,7 @@ impl Etat {
         if g.prise != Prise::Milieu {
             self.montrer();
         }
-        let (Some((_, _, depuis, _, file)), Some((debut, duree))) = (m, place) else { return };
+        let (Some((.., file)), Some((debut, duree))) = (m, place) else { return };
         if annule || g.ecart == 0 {
             return self.recadrer();
         }
@@ -1037,9 +1049,9 @@ impl Etat {
                 self.agir(Action::EtirerScene { id, duree });
             }
             Prise::Milieu => {}
-            Prise::Droite => _ = self.agir(Action::Rogner { id, depuis, duree }),
+            Prise::Droite => _ = self.agir(Action::Rogner { id, depuis: self.depuis_decale(id, 0), duree }),
             Prise::Gauche => {
-                let depuis = (i64::from(depuis) + g.ecart).max(0) as Images;
+                let depuis = self.depuis_decale(id, g.ecart);
                 self.ajuster(id, "bord", Action::Rogner { id, depuis, duree });
                 if !file {
                     self.ajuster(id, "bord", Action::Deplacer { id, debut });

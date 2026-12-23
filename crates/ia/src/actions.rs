@@ -5,11 +5,12 @@ use serde_json::{Map, Value};
 
 /// Les seules actions acceptées. Aucune ne lit ni n'écrit sur le disque : `importer`, `retrouver_media` et `retirer_media` n'y sont pas.
 /// C'est ici qu'on ajoutera celles des plugins.
-pub const PERMISES: [&str; 23] = [
+pub const PERMISES: [&str; 24] = [
     "changer_format",
     "poser",
     "inserer",
     "enchainer",
+    "vitesse",
     "couper",
     "deplacer_clip",
     "rogner",

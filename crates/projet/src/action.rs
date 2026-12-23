@@ -72,6 +72,8 @@ pub enum Action {
     /// Mélange ce clip avec celui d'avant pendant `duree` images. 0 : ils se suivent sans mélange.
     /// Les deux se chevauchent : le film dure d'autant moins.
     Enchainer { id: Id, duree: Images },
+    /// Vitesse d'un clip, de 0,25 à 4 fois. Montre la même partie du fichier : le clip raccourcit ou s'allonge.
+    Vitesse { id: Id, vitesse: f32 },
     /// Agrandissement et lumière d'un clip.
     ReglerClip { id: Id, zoom: f32, lumiere: f32 },
     /// Masque ou rend muette une piste.
@@ -227,7 +229,7 @@ impl Projet {
                 if duree > TEMPS_MAX || !proportion.is_finite() || proportion < 0.0 {
                     return Err(Refus("Ce fichier ne convient pas. Choisissez le fichier d'origine."));
                 }
-                let bouts = (self.clips.iter().map(|c| (c.media, c.depuis, c.duree))).chain(self.musiques.iter().map(|m| (m.media, m.depuis, m.duree)));
+                let bouts = (self.clips.iter().map(|c| (c.media, c.depuis, c.couvre()))).chain(self.musiques.iter().map(|m| (m.media, m.depuis, m.duree)));
                 if genre != Genre::Image && bouts.into_iter().any(|(m, depuis, long)| m == id && depuis + long > duree) {
                     return Err(Refus("Ce fichier est plus court que le morceau utilisé dans le film. Choisissez le fichier d'origine."));
                 }
@@ -280,6 +282,7 @@ impl Projet {
                 let fondu = clip.or_else(|| self.musiques.iter_mut().find(|m| m.id == id).map(|m| &mut m.fondu));
                 *fondu.ok_or(INTROUVABLE)? = (debut, fin);
             }
+            Action::Vitesse { id, vitesse } => self.regler_la_vitesse(id, vitesse)?,
             Action::Enchainer { id, duree } => self.enchainer(id, duree)?,
             Action::Couper { image, id: None } => {
                 let p = self.places_a(image).next().ok_or(Refus("Il n'y a pas de vidéo à couper ici."))?;
@@ -295,7 +298,7 @@ impl Projet {
                 let rang = self.clips.iter().position(|c| c.id == id).expect("trouvé juste avant");
                 let mut droite = self.clips[rang].clone();
                 droite.id = neuf;
-                droite.depuis += gauche;
+                droite.depuis = droite.depuis_decale(gauche.into());
                 droite.duree -= gauche;
                 // Chaque morceau garde le fondu de son bord.
                 (droite.fondu.0, droite.enchaine) = (0, 0);
@@ -317,8 +320,10 @@ impl Projet {
                     .find_map(|(i, m)| (i == id).then_some(m))
                     .and_then(|m| self.media(m))
                     .ok_or(INTROUVABLE)?;
+                // Un clip accéléré montre plus d'images du fichier que du film.
+                let montre = self.clips.iter().find(|c| c.id == id).map_or(duree, |c| Clip { duree, ..c.clone() }.couvre());
                 let max = if media.genre == Genre::Image { TEMPS_MAX } else { media.duree };
-                if depuis.checked_add(duree).is_none_or(|fin| fin > max) {
+                if duree > TEMPS_MAX || depuis.checked_add(montre).is_none_or(|fin| fin > max) {
                     return Err(Refus("Le fichier d'origine n'est pas assez long."));
                 }
                 if let Some(c) = self.clips.iter_mut().find(|c| c.id == id) {
@@ -536,7 +541,7 @@ impl Projet {
             self.musiques.push(Musique { id, piste, media, debut, depuis: 0, duree, volume: 1.0, fondu: (0, 0) });
         } else {
             let duree = if genre == Genre::Image { DUREE_FIXE } else { duree };
-            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0 });
+            self.clips.push(Clip { id, media, depuis: 0, duree, volume: 1.0, zoom: 1.0, lumiere: 1.0, fondu: (0, 0), enchaine: 0, vitesse: 1.0 });
         }
         Ok(id)
     }

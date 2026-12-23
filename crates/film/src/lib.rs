@@ -120,8 +120,24 @@ const RECUL: Temps = 12;
 /// En avançant de moins que ça, continuer la vidéo ouverte va plus vite que la rouvrir.
 const SUITE: Temps = 12;
 
-/// Fichier, image dans ce fichier, agrandissement.
-type Cle = (PathBuf, Temps, u32);
+/// Une image d'un fichier, telle qu'on la montre.
+#[derive(Clone, PartialEq)]
+struct Cle {
+    fichier: PathBuf,
+    /// Première image du clip dans le fichier. 0 à vitesse normale : les morceaux d'un même fichier
+    /// partagent leurs images.
+    depuis: Temps,
+    /// Images du film après `depuis`.
+    image: Temps,
+    zoom: f32,
+    vitesse: f32,
+}
+
+impl Cle {
+    fn meme_lecture(&self, autre: &Self) -> bool {
+        *self == Self { image: self.image, ..autre.clone() }
+    }
+}
 
 /// Une image du film à la demande. Tant que la vidéo dessous ne change pas, elle n'est pas relue :
 /// déplacer un calque à la souris reste immédiat.
@@ -159,17 +175,16 @@ impl Apercu {
         if let Some((_, i)) = self.reserve.iter().find(|(k, _)| *k == cle) {
             return Some(i.clone());
         }
-        let meme = |k: &Cle| k.0 == cle.0 && k.2 == cle.2;
-        if let Some(i) = self.ouvertes.iter().position(|(k, _)| meme(k) && (k.1..k.1 + SUITE).contains(&cle.1)) {
+        if let Some(i) = self.ouvertes.iter().position(|(k, _)| k.meme_lecture(&cle) && (k.image..k.image + SUITE).contains(&cle.image)) {
             let suite = self.ouvertes.remove(i);
             self.ouvertes.push(suite);
         } else {
-            let mut lues = self.reserve.iter().rev().filter(|(k, _)| meme(k)).map(|(k, _)| k.1);
-            let derniere = lues.find(|d| depart_de_lecture(cle.1, Some(*d)) != cle.1);
-            let debut = if fixe { 0 } else { depart_de_lecture(cle.1, derniere) };
+            let mut lues = self.reserve.iter().rev().filter(|(k, _)| k.meme_lecture(&cle)).map(|(k, _)| k.image);
+            let derniere = lues.find(|d| depart_de_lecture(cle.image, Some(*d)) != cle.image);
+            let debut = if fixe { 0 } else { depart_de_lecture(cle.image, derniere) };
             self.ouvertes.drain(..(self.ouvertes.len() + 1).saturating_sub(ensemble));
-            let flux = Flux::images(&cle.0, secondes(debut), self.taille.0, self.taille.1, f32::from_bits(cle.2)).ok()?;
-            self.ouvertes.push(((cle.0.clone(), debut, cle.2), flux));
+            let flux = Flux::images(&cle.fichier, instant(cle.depuis, debut, cle.vitesse), self.taille.0, self.taille.1, cle.zoom, cle.vitesse).ok()?;
+            self.ouvertes.push((Cle { image: debut, ..cle.clone() }, flux));
         }
         loop {
             let (k, flux) = self.ouvertes.last_mut()?;
@@ -178,7 +193,7 @@ impl Apercu {
                 return None;
             };
             let lue = k.clone();
-            k.1 += 1;
+            k.image += 1;
             if self.reserve.len() == RESERVE {
                 self.reserve.pop_front();
             }
@@ -197,8 +212,12 @@ impl Apercu {
             let c = p.clip;
             let m = projet.media(c.media).expect("vérifié par le projet");
             let fixe = m.genre == Genre::Image;
-            let dans = if fixe { 0 } else { c.depuis + n - p.debut };
-            let vue = self.fond((ou(m), dans, c.zoom.to_bits()), fixe, visibles.len()).unwrap_or_default();
+            let (depuis, image) = match n - p.debut {
+                _ if fixe => (0, 0),
+                t if c.vitesse == 1.0 => (0, c.depuis + t),
+                t => (c.depuis, t),
+            };
+            let vue = self.fond(Cle { fichier: ou(m), depuis, image, zoom: c.zoom, vitesse: c.vitesse }, fixe, visibles.len()).unwrap_or_default();
             poser(&mut image, &vue, p, n, self.taille);
         }
         // Le fondu est fini : une seule vidéo reste ouverte.
@@ -211,8 +230,9 @@ impl Apercu {
     }
 }
 
-fn secondes(t: Temps) -> f64 {
-    f64::from(t) / f64::from(IMAGES_PAR_SECONDE)
+/// Où lire dans le fichier, en secondes, `t` images du film après l'image `depuis` du fichier.
+fn instant(depuis: Temps, t: Temps, vitesse: f32) -> f64 {
+    (f64::from(depuis) + f64::from(t) * f64::from(vitesse)) / f64::from(IMAGES_PAR_SECONDE)
 }
 
 /// Un fichier lu au fil de l'eau, et ce qui s'est mal passé.
@@ -270,8 +290,8 @@ impl Images {
         let m = self.projet.media(c.media).expect("vérifié par le projet");
         let (l, h) = self.taille;
         // Une photo n'a qu'une image, au temps zéro.
-        let debut = if m.genre == Genre::Image { 0 } else { c.depuis + dans };
-        let flux = Flux::images(&(self.ou)(m), secondes(debut), l, h, c.zoom)?;
+        let debut = if m.genre == Genre::Image { 0.0 } else { instant(c.depuis, dans, c.vitesse) };
+        let flux = Flux::images(&(self.ou)(m), debut, l, h, c.zoom, c.vitesse)?;
         Ok(Plan { lu: Lu::nouveau(flux), fixe: m.genre == Genre::Image, derniere: vec![], manquantes: 0 })
     }
 
@@ -328,7 +348,7 @@ impl Images {
                         (Some(i), _) => p.derniere = i,
                         (None, panne) => {
                             p.manquantes += 1;
-                            lisible = !p.fixe && !(panne && p.lu.recu) && p.manquantes <= MANQUE_PERMIS;
+                            lisible = !p.fixe && !(panne && p.lu.recu) && p.manquantes as f32 * c.vitesse.min(1.0) <= MANQUE_PERMIS as f32;
                         }
                     }
                 }
@@ -382,13 +402,13 @@ impl Son {
         }
         self.prochain += 1;
         // Force au début et à la fin de cette image : par paliers, un fondu grésille.
-        let des_clips = projet.places().map(|p| (p.clip.id, p.clip.media, p.debut, p.clip.depuis, p.clip.duree, [p.son(n), p.son(n + 1)], Piste::Video));
+        let des_clips = projet.places().map(|p| (p.clip.id, p.clip.media, p.debut, p.clip.depuis, p.clip.duree, p.clip.vitesse, [p.son(n), p.son(n + 1)], Piste::Video));
         let des_sons = projet.musiques.iter().map(|m| {
             let force = [n, n + 1].map(|t| m.volume * projet::fondu(t.saturating_sub(m.debut), m.duree, m.fondu));
-            (m.id, m.media, m.debut, m.depuis, m.duree, force, m.piste)
+            (m.id, m.media, m.debut, m.depuis, m.duree, 1.0, force, m.piste)
         });
         let mut melange = vec![0.0; PAR_IMAGE];
-        for (id, media, debut, depuis, duree, [avant, apres], piste) in des_clips.chain(des_sons) {
+        for (id, media, debut, depuis, duree, vitesse, [avant, apres], piste) in des_clips.chain(des_sons) {
             let m = projet.media(media).expect("vérifié par le projet");
             if !m.a_du_son || !projet.active(piste) || n >= debut + duree {
                 self.sources.remove(&id);
@@ -398,7 +418,7 @@ impl Son {
                 continue;
             }
             if !self.sources.contains_key(&id) {
-                let Ok(f) = Flux::son(&(self.ou)(m), secondes(depuis + n.saturating_sub(debut))) else {
+                let Ok(f) = Flux::son(&(self.ou)(m), instant(depuis, n.saturating_sub(debut), vitesse), vitesse) else {
                     self.muets.insert(media);
                     continue;
                 };

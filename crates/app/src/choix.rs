@@ -98,14 +98,14 @@ impl Etat {
     /// Le film tel qu'il serait si on lâchait le bord tenu, et l'image de ce bord.
     pub fn image_du_bord(&self) -> Option<(Arc<Projet>, Images)> {
         let g = self.glisse.filter(|g| g.prise != Prise::Milieu)?;
-        let (debut, duree, depuis, _, true) = self.mesures(g.id)? else { return None };
+        let (debut, duree, .., true) = self.mesures(g.id)? else { return None };
         let plus = |a: Images, e: i64| (i64::from(a) + e).max(0) as Images;
         let mut film = Arc::unwrap_or_clone(self.a_l_ecran());
         let (depuis, duree, image) = if g.prise == Prise::Gauche {
-            (plus(depuis, g.ecart), plus(duree, -g.ecart), debut)
+            (self.depuis_decale(g.id, g.ecart), plus(duree, -g.ecart), debut)
         } else {
             let duree = plus(duree, g.ecart);
-            (depuis, duree, (debut + duree).saturating_sub(1))
+            (self.depuis_decale(g.id, 0), duree, (debut + duree).saturating_sub(1))
         };
         film.appliquer(Action::Rogner { id: g.id, depuis, duree }).ok()?;
         Some((Arc::new(film), image))

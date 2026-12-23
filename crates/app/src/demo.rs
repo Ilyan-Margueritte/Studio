@@ -179,6 +179,12 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.agir(Action::Enchainer { id, duree: 60 });
         s.choisir(Some(id));
     }),
+    ("vitesse", |s| {
+        montage(s);
+        s.theme = Theme::nouveau(false);
+        let id = s.projet().clips[0].id;
+        s.agir(Action::Vitesse { id, vitesse: 2.0 });
+    }),
     ("apporter-son", |s| {
         montage(s);
         s.theme = Theme::nouveau(false);

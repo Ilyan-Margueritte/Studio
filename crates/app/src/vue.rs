@@ -315,6 +315,7 @@ fn reglages(s: &Etat) -> El {
         let m = p.media(x.media);
         let c = c.child(grand_titre(th, &m.map_or_else(String::new, |m| nom(&m.chemin)))).children(manque(s, x.media));
         let c = if m.is_some_and(|m| m.a_du_son) { c.child(volume(s, id, x.volume)) } else { c };
+        let c = c.children(m.filter(|m| m.genre != Genre::Image).map(|_| crate::vitesse::reglage(s, x)));
         c.child(Curseur { cle: "reglage/zoom", nom: "Taille de l'image", valeur: zoom, min: 0.3, max: 3.0, unite: Unite::Pourcent, repos: Some(1.0) }
             .el(th, s.dedans(), move |s: &mut Etat, zoom, fini| s.regler(id, "taille", Action::ReglerClip { id, zoom, lumiere }, fini)))
             .child(Curseur { cle: "reglage/lumiere", nom: "Lumière", valeur: lumiere, min: 0.4, max: 1.7, unite: Unite::Pourcent, repos: Some(1.0) }

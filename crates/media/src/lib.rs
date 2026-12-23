@@ -124,15 +124,17 @@ impl Flux {
     /// Images RGBA de `largeur` x `hauteur`, à cadence fixe, à partir de `debut` secondes.
     /// À `zoom` 1 le plan remplit toute l'image et ce qui dépasse est coupé ; plus petit, il est
     /// entouré de noir.
-    pub fn images(f: &Path, debut: f64, largeur: u32, hauteur: u32, zoom: f32) -> Result<Self, Erreur> {
+    /// `vitesse` 2 : deux fois moins d'images pour la même partie du fichier.
+    pub fn images(f: &Path, debut: f64, largeur: u32, hauteur: u32, zoom: f32, vitesse: f32) -> Result<Self, Erreur> {
         let mut c = commande("ffmpeg")?;
         let grand = |v: u32| (v as f32 * zoom).round() as u32;
         c.args(["-v", "error", "-ss", &debut.to_string(), "-i"]).arg(f).args([
             "-an",
             "-vf",
             &format!(
-                "fps={IMAGES_PAR_SECONDE},scale={}:{}:force_original_aspect_ratio=increase:flags=bilinear,\
+                "{}fps={IMAGES_PAR_SECONDE},scale={}:{}:force_original_aspect_ratio=increase:flags=bilinear,\
                  crop='min(iw,{largeur})':'min(ih,{hauteur})',pad={largeur}:{hauteur}:(ow-iw)/2:(oh-ih)/2",
+                if vitesse == 1.0 { String::new() } else { format!("setpts=(PTS-STARTPTS)/{vitesse},") },
                 grand(largeur),
                 grand(hauteur)
             ),
@@ -145,10 +147,15 @@ impl Flux {
         Self::lancer(c, (largeur * hauteur * 4) as usize, IMAGES_D_AVANCE)
     }
 
-    /// Son stéréo `f32` entrelacé à 48 kHz, à partir de `debut` secondes.
-    pub fn son(f: &Path, debut: f64) -> Result<Self, Erreur> {
+    /// Son stéréo `f32` entrelacé à 48 kHz, à partir de `debut` secondes. Plus vite ou plus
+    /// lentement, les voix gardent leur hauteur.
+    pub fn son(f: &Path, debut: f64, vitesse: f32) -> Result<Self, Erreur> {
         let mut c = commande("ffmpeg")?;
-        c.args(["-v", "error", "-ss", &debut.to_string(), "-i"]).arg(f).args([
+        c.args(["-v", "error", "-ss", &debut.to_string(), "-i"]).arg(f);
+        if vitesse != 1.0 {
+            c.args(["-af", &tempo(vitesse)]);
+        }
+        c.args([
             "-vn", "-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1",
         ]);
         let taille = (FREQUENCE_SON / IMAGES_PAR_SECONDE) as usize * 2 * 4;
@@ -164,6 +171,18 @@ impl Flux {
     pub fn reussi(&mut self) -> bool {
         self.enfant.wait().is_ok_and(|s| s.success())
     }
+}
+
+/// Hors de 0,5 à 2, `atempo` saute des bouts de son : on l'enchaîne.
+fn tempo(mut v: f32) -> String {
+    let mut pas = vec![];
+    while !(0.5..=2.0).contains(&v) {
+        let p = if v > 2.0 { 2.0 } else { 0.5 };
+        pas.push(p);
+        v /= p;
+    }
+    pas.push(v);
+    pas.iter().map(|p| format!("atempo={p}")).collect::<Vec<_>>().join(",")
 }
 
 /// Une image avec sa transparence, réduite si son grand côté dépasse `cote` : (largeur, hauteur, RGBA).

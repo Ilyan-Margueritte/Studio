@@ -86,10 +86,10 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
                         continue;
                     }
                     let m = p.media(c.media);
-                    let depuis = depuis(s, c.id, c.depuis);
-                    let fond = m.map(|m| vignettes(s, m, d, l, depuis));
+                    let depuis = depuis(s, c.id);
+                    let fond = m.map(|m| vignettes(s, m, d, l, depuis, c.vitesse));
                     ids.push(c.id);
-                    clips.push(clip(s, c.id, d, l, place(0), th.bouton, th.encre, &m.map_or_else(String::new, |m| nom(&m.chemin)), fond));
+                    clips.push(clip(s, c.id, d, l, place(0), th.bouton, th.encre, &nom_du_clip(m, c.vitesse), fond));
                 }
                 if let Some(t) = s.trait_d_insertion().or(s.trait_d_arrivee()) {
                     voiles.push(el().absolute(s.x(t) - 2.0, y).size(4.0, h).fill(th.motion));
@@ -99,7 +99,7 @@ pub fn vue(s: &Etat, cx: &Cx<Etat>) -> El {
                 for (id, d, l, r) in en_vue(s, if piste == Piste::Sons { &sons.0 } else { &musique.0 }) {
                     let m = p.musiques.iter().find(|m| m.id == id).expect("vient du film");
                     let media = p.media(m.media);
-                    let fond = media.map(|x| onde(s, x, d, l, depuis(s, m.id, m.depuis), h, th));
+                    let fond = media.map(|x| onde(s, x, d, l, depuis(s, m.id), h, th));
                     ids.push(id);
                     clips.push(clip(s, id, d, l, place(r), couleur, th.noir, &media.map_or_else(String::new, |x| nom(&x.chemin)), fond));
                 }
@@ -176,6 +176,12 @@ pub fn guide(s: &Etat, h: f32) -> Option<El> {
     s.guide.map(|t| el().absolute(s.x(t), 0.0).size(2.0, h).fill(s.theme.motion))
 }
 
+/// Le nom du fichier, et sa vitesse si elle a changé.
+fn nom_du_clip(m: Option<&projet::Media>, vitesse: f32) -> String {
+    let nom = m.map_or_else(String::new, |m| nom(&m.chemin));
+    if vitesse == 1.0 { nom } else { format!("{} {nom}", crate::vitesse::ecrire(vitesse)) }
+}
+
 fn cle(id: Id) -> String {
     format!("clip/{id}")
 }
@@ -192,11 +198,9 @@ pub fn nom_scene(s: &Etat, id: Id) -> String {
 }
 
 /// Début de la partie utilisée, en suivant le bord gauche qu'on tire.
-fn depuis(s: &Etat, id: Id, depuis: Images) -> Images {
-    match s.glisse {
-        Some(g) if g.id == id && g.prise == Prise::Gauche => (i64::from(depuis) + g.ecart).max(0) as Images,
-        _ => depuis,
-    }
+fn depuis(s: &Etat, id: Id) -> Images {
+    let tire = s.glisse.filter(|g| g.id == id && g.prise == Prise::Gauche);
+    s.depuis_decale(id, tire.map_or(0, |g| g.ecart))
 }
 
 /// Répartit des éléments en rangées pour que rien ne se cache. Rend aussi le nombre de rangées.
@@ -395,13 +399,13 @@ fn visible(s: &Etat, debut: Images, duree: Images) -> (f32, f32) {
     ((-x).max(0.0), (s.largeur.get() - x).clamp(0.0, duree as f32 * s.echelle))
 }
 
-fn vignettes(s: &Etat, m: &projet::Media, debut: Images, duree: Images, depuis: Images) -> El {
+fn vignettes(s: &Etat, m: &projet::Media, debut: Images, duree: Images, depuis: Images, vitesse: f32) -> El {
     const L: f32 = 114.0;
     let fond = el().absolute(0.0, 0.0).w_full().h_full();
     let Some(v) = s.fichiers.get(&m.chemin).map(|f| &f.vignettes).filter(|v| !v.is_empty()) else { return fond };
     let (a, b) = visible(s, debut, duree);
     fond.children(((a / L) as usize..(b / L).ceil() as usize).map(|i| {
-        let t = depuis as f32 + (i as f32 + 0.5) * L / s.echelle;
+        let t = depuis as f32 + (i as f32 + 0.5) * L / s.echelle * vitesse;
         let n = if m.genre == Genre::Image { 0 } else { t as usize / (30 * media::VIGNETTE_TOUTES_LES as usize) };
         el().absolute(i as f32 * L, 0.0).w(L).h_full().pixels_fit(&v[n.min(v.len() - 1)], SurfaceFit::Fill)
     }))
