@@ -316,7 +316,7 @@ impl Etat {
         if let Some(mut calque) = self.projet().calques.iter().find(|c| Some(c.id) == id).cloned() {
             calque.duree = bornes.map_or(calque.duree, |b| b.1);
             matiere::habiller(&mut calque);
-            let mut suite = if forme == Forme::Camera { matiere::etager(self.projet(), calque.scene) } else { vec![] };
+            let mut suite = if forme == Forme::Camera { matiere::etager(self, calque.scene) } else { vec![] };
             suite.push(calque);
             for calque in suite {
                 let r = self.film.ajuster(0, "première scène", Action::ModifierCalque { calque });

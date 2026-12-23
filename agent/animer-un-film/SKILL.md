@@ -89,23 +89,26 @@ Pas d'aplat vif sans dégradé, pas de forme posée là sans raison, pas de rebo
 **Style collage**, seulement si on le demande : fond papier `[239,230,208]`, une seule couleur vive, une photo détourée devant un rond de cette couleur, un gros mot en `DM Serif Display` avec `mots`.
 
 ## 4. Exemple complet : une annonce de 8 secondes
-Dans un film neuf, les numéros suivent l'ordre de création, scènes comprises : ici la scène 1 contient 2, 3 et 4 ; la scène 5 contient 6, 7 et 8.
+Dans un film neuf, les numéros suivent l'ordre de création, scènes comprises : ici la scène 1 contient 2, 3 et 4 ; la scène 5 contient 6, 7 et 8 ; 9 et 10 sont leurs caméras.
 ```
 studio-cli nouveau Annonce
-studio-cli faire Annonce '{"action":"ajouter_scene","debut":0}' '{"action":"ajouter_calque","debut":0,"forme":"fond","scene":1}' '{"action":"ajouter_calque","debut":0,"forme":"rond","scene":1}' '{"action":"ajouter_calque","debut":8,"forme":"texte","scene":1}'
+studio-cli faire Annonce '{"action":"ajouter_scene","debut":0}' '{"action":"ajouter_calque","debut":0,"forme":"fond","scene":1}' '{"action":"ajouter_calque","debut":0,"forme":"lueur","scene":1}' '{"action":"ajouter_calque","debut":8,"forme":"texte","scene":1}'
 studio-cli faire Annonce '{"action":"ajouter_scene","debut":100}' '{"action":"ajouter_calque","debut":100,"forme":"fond","scene":5}' '{"action":"ajouter_calque","debut":110,"forme":"texte","scene":5}' '{"action":"ajouter_calque","debut":118,"forme":"texte","scene":5}'
-studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":2,"forme":"fond","couleur":[239,230,208],"visible":true,"debut":0,"duree":120,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":1},"rotation":{"base":0},"opacite":{"base":1}}}'
-studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":3,"forme":"rond","couleur":[31,175,63],"visible":true,"debut":0,"duree":120,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":0.8},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"rebondit","duree":18},"continu":"pulse"}}'
-studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":4,"forme":"texte","texte":"Nouveau","police":"DM Serif Display","couleur":[23,24,28],"visible":true,"debut":8,"duree":112,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":0.2},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"lettres","duree":20}}}'
-studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":6,"forme":"fond","couleur":[31,175,63],"visible":true,"debut":100,"duree":140,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":1},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"gauche","duree":14}}}'
-studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":7,"forme":"texte","texte":"Tout en un clic","police":"DM Serif Display","couleur":[239,230,208],"visible":true,"debut":110,"duree":130,"x":{"base":0.5},"y":{"base":0.45},"taille":{"base":0.2},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"mots","duree":24}}}'
-studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":8,"forme":"texte","texte":"Disponible demain","couleur":[23,24,28],"visible":true,"debut":118,"duree":122,"x":{"base":0.5},"y":{"base":0.66},"taille":{"base":0.08},"rotation":{"base":0},"opacite":{"base":1},"entree":{"effet":"bas","duree":16},"sortie":{"effet":"fondu","duree":10}}}'
+studio-cli faire Annonce '{"action":"ajouter_calque","debut":0,"forme":"camera","scene":1}' '{"action":"ajouter_calque","debut":100,"forme":"camera","scene":5}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":2,"forme":"fond","couleur":[10,12,24],"visible":true,"debut":0,"duree":120,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":1},"rotation":{"base":0},"opacite":{"base":1},"degrade":[38,32,84],"degrade_angle":60}}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":3,"forme":"lueur","couleur":[84,104,255],"visible":true,"debut":0,"duree":120,"x":{"base":0.72},"y":{"base":0.3},"taille":{"base":1.7},"rotation":{"base":0},"opacite":{"base":0.7},"profondeur":{"base":1.4},"entree":{"effet":"fondu","duree":24}}}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":4,"forme":"texte","texte":"Nouveau","police":"Bebas Neue","couleur":[255,255,255],"visible":true,"debut":8,"duree":112,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":0.3},"rotation":{"base":0},"opacite":{"base":1},"profondeur":{"base":-0.15},"degrade":[168,180,255],"ombre":0.5,"entree":{"effet":"lettres","duree":28,"courbe":[0.16,1.0,0.3,1.0]}}}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":9,"forme":"camera","couleur":[255,255,255],"visible":true,"debut":0,"duree":120,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":1,"cles":[{"t":0,"valeur":1,"courbe":[0.3,0.35,0.45,0.95]},{"t":119,"valeur":1.14,"courbe":[0.3,0.35,0.45,0.95]}]},"rotation":{"base":0},"opacite":{"base":1},"flou_mouvement":0.5,"grain":0.12}}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":6,"forme":"fond","couleur":[34,40,120],"visible":true,"debut":100,"duree":140,"x":{"base":0.5},"y":{"base":0.5},"taille":{"base":1},"rotation":{"base":0},"opacite":{"base":1},"degrade":[96,72,224],"degrade_angle":60,"entree":{"effet":"gauche","duree":14}}}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":7,"forme":"texte","texte":"Tout en un clic","police":"DM Serif Display","couleur":[255,255,255],"visible":true,"debut":110,"duree":130,"x":{"base":0.5},"y":{"base":0.45},"taille":{"base":0.2},"rotation":{"base":0},"opacite":{"base":1},"profondeur":{"base":-0.15},"ombre":0.5,"entree":{"effet":"mots","duree":24}}}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":8,"forme":"texte","texte":"Disponible demain","couleur":[214,220,255],"visible":true,"debut":118,"duree":122,"x":{"base":0.5},"y":{"base":0.66},"taille":{"base":0.08},"rotation":{"base":0},"opacite":{"base":1},"profondeur":{"base":0.2},"entree":{"effet":"flou","duree":18},"sortie":{"effet":"fondu","duree":10}}}'
+studio-cli faire Annonce '{"action":"modifier_calque","calque":{"id":10,"forme":"camera","couleur":[255,255,255],"visible":true,"debut":100,"duree":140,"x":{"base":0.47,"cles":[{"t":0,"valeur":0.47,"courbe":[0.3,0.35,0.45,0.95]},{"t":139,"valeur":0.53,"courbe":[0.3,0.35,0.45,0.95]}]},"y":{"base":0.5},"taille":{"base":1},"rotation":{"base":0},"opacite":{"base":1},"flou_mouvement":0.5,"grain":0.12}}'
 studio-cli faire Annonce '{"action":"renommer","id":1,"nom":"Accroche"}' '{"action":"renommer","id":4,"nom":"Mot fort"}'
 studio-cli voir Annonce images-annonce 6 60 104 112 200
 studio-cli exporter Annonce annonce.mp4
 ```
 `modifier_calque` remplace tout le calque : un effet absent est enlevé. Seul le nom reste, s'il est absent.
-Le fond vert qui entre par-dessus la première scène sert de changement de scène.
+Le fond violet qui entre par-dessus la première scène sert de changement de scène.
 
 ## 5. Regarder, corriger
 Regarde trois moments par scène : pendant l'entrée, une fois posé, pendant le changement de scène. Vérifie :

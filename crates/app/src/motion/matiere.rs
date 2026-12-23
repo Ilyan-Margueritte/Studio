@@ -5,7 +5,7 @@ use crate::etat::Etat;
 use crate::icones as ic;
 use crate::theme::{Curseur, Unite, appuyable, bouton, mot};
 use crate::vue::couleurs;
-use projet::{Action, Calque, Cle, Courbe, Effet, Forme, Id, Projet, Propriete, Valeur};
+use projet::{Action, Calque, Cle, Courbe, Effet, Forme, Id, Propriete, Valeur};
 use rune::{El, Icon, col, icon, row};
 
 /// Ce que change la palette de la fiche.
@@ -73,14 +73,22 @@ fn trajet(c: &Calque) -> Option<(Trajet, f64)> {
 }
 
 /// Du plus loin au plus proche, dans l'ordre des calques. Un réglage animé à la main reste.
-pub(super) fn etager(p: &Projet, scene: Id) -> Vec<Calque> {
-    let siens: Vec<_> = p.calques.iter().filter(|c| c.scene == scene && !matches!(c.forme, Forme::Fond | Forme::Camera)).collect();
+pub(super) fn etager(s: &Etat, scene: Id) -> Vec<Calque> {
+    let siens: Vec<_> = s.projet().calques.iter().filter(|c| c.scene == scene && !matches!(c.forme, Forme::Fond | Forme::Camera)).collect();
     let dernier = siens.len().saturating_sub(1).max(1) as f64;
-    siens.iter().enumerate().filter(|(_, c)| c.profondeur.cles.is_empty()).map(|(i, c)| {
+    let mut loins: Vec<f64> = vec![];
+    for (i, c) in siens.iter().enumerate() {
+        // Un texte posé sur une forme va avec elle : la caméra ne doit pas les séparer.
+        let [g, h, d, b] = s.boite(c);
+        let porte = siens[..i].iter().rposition(|f| {
+            let [fg, fh, fd, fb] = s.boite(f);
+            c.forme == Forme::Texte && !matches!(f.forme, Forme::Texte | Forme::Lueur) && fg <= g && fh <= h && fd >= d && fb >= b
+        });
         // Seul, un calque reste sur l'image. Sinon : de 0,9 au fond à -0,2 devant.
         let loin = if siens.len() == 1 { 0.0 } else { 0.9 - 1.1 * i as f64 / dernier };
-        Calque { profondeur: Valeur::fixe((loin * 100.0).round() / 100.0), ..(*c).clone() }
-    }).collect()
+        loins.push(porte.map_or((loin * 100.0).round() / 100.0, |i| loins[i]));
+    }
+    siens.into_iter().zip(loins).filter(|(c, _)| c.profondeur.cles.is_empty()).map(|(c, loin)| Calque { profondeur: Valeur::fixe(loin), ..c.clone() }).collect()
 }
 
 /// Ce qu'un calque neuf a de plus dans l'app : un peu de relief, sans rien régler.
@@ -247,7 +255,7 @@ pub fn camera(s: &Etat, k: &Calque) -> El {
         .children(force)
         .children((bouge && actuel.is_none()).then(|| mot("Réglée à la main, avec des losanges. Un mouvement prêt les remplace.", 14.0, 500.0, th.attenue).wrap()))
         .child(bouton("camera/etager", Some(&ic::CALQUES), "Étager les calques").aide("Placer les calques du plus loin au plus proche").el(th, move |s: &mut Etat| {
-            let etages = etager(s.projet(), scene);
+            let etages = etager(s, scene);
             s.agir_tous(etages.into_iter().map(|calque| Action::ModifierCalque { calque }).collect());
             s.revoir_la_scene();
         }).w_full())
@@ -331,6 +339,23 @@ mod tests {
         assert!(s.projet().calques.len() == 4 && s.choix == Some(camera.id));
         s.annuler();
         assert_eq!(*s.projet(), avant);
+    }
+
+    #[test]
+    fn un_texte_reste_a_la_distance_de_sa_carte() {
+        let mut s = page();
+        s.ajouter_calque(Forme::Rond);
+        for f in [Forme::Carre, Forme::Texte] {
+            s.ajouter_calque(f);
+            s.modifier_calque("essai", |c| {
+                (c.x.base, c.largeur.base, c.texte) = (0.3, if f == Forme::Carre { 2.0 } else { 1.0 }, "Oui".into());
+                c.taille.base = if f == Forme::Carre { 0.4 } else { 0.1 };
+            });
+            s.film.finir();
+        }
+        s.ajouter_calque(Forme::Camera);
+        let loins: Vec<_> = s.projet().calques.iter().map(|c| c.profondeur.base).collect();
+        assert_eq!(loins, [0.9, 0.35, 0.35, 0.0]);
     }
 
     #[test]

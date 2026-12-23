@@ -518,6 +518,8 @@ impl Moteur {
         let ambiance = matches!(c.forme, Forme::Fond | Forme::Lueur);
         let rayon = if ambiance { 0.0 } else { (c.flou + p.mouvement.flou + projet.flou_de_distance(c, c.debut + t)).min(1.0) * FLOU_MAX * cote };
         let places = self.trainee(projet, c, t, &p);
+        // L'ombre et le halo suivent la traînée : plus flous, moins de copies leur suffisent.
+        let quelques: Vec<_> = places.iter().step_by((places.len() / 4).max(1)).copied().collect();
         let (ombre, halo) = if ambiance { (0.0, 0.0) } else { (c.ombre, c.halo) };
         // À moitié transparent, il s'efface d'un bloc : son ombre ne se voit pas à travers lui.
         let voile = p.opacite < 1.0 && ombre + halo > 0.0;
@@ -528,13 +530,13 @@ impl Moteur {
         if ombre > 0.0 {
             let r = (cote * (0.01 + 0.025 * ombre)).hypot(rayon);
             let reduction = matiere::reduction(r);
-            let image = self.a_part(reduction, false, |s, base| s.corps(c, t, &p, base * p.place, 1.0));
+            let image = self.a_part(reduction, quelques.len() > 1, |s, base| s.copies(c, t, &p, base, &quelques));
             self.etaler(image, reduction, r, (0.0, cote * (0.006 + 0.03 * ombre)), 0.8 * ombre.sqrt(), |i| matiere::teinter(i, [0, 0, 0]));
         }
         if halo > 0.0 {
             let r = (cote * (0.012 + 0.028 * halo)).hypot(rayon);
             let reduction = matiere::reduction(r);
-            let image = self.a_part(reduction, false, |s, base| s.corps(c, t, &p, base * p.place, 1.0));
+            let image = self.a_part(reduction, quelques.len() > 1, |s, base| s.copies(c, t, &p, base, &quelques));
             self.etaler(image, reduction, r, (0.0, 0.0), (1.5 * halo).min(1.0), |i| matiere::renforcer(i, (16.0 * (1.0 + 2.0 * halo)) as u16));
         }
         if rayon <= FLOU_MIN * cote && places.len() == 1 {
@@ -542,18 +544,22 @@ impl Moteur {
         } else {
             // Ce qui file très vite n'a plus de détail : deux fois plus petit, quatre fois moins cher.
             let reduction = matiere::reduction(rayon).max(if places.len() >= 12 { 2 } else { 1 });
-            let image = self.a_part(reduction, places.len() > 1, |s, base| match places[..] {
-                [une] => s.corps(c, t, &p, base * une, 1.0),
-                // La moyenne de toutes ses places pendant que l'image est prise.
-                _ => for place in &places {
-                    s.contexte.push_layer(None, Some(BlendMode::new(Mix::Normal, Compose::Plus)), Some(1.0 / places.len() as f32), None, None);
-                    s.corps(c, t, &p, base * *place, 1.0);
-                    s.contexte.pop_layer();
-                }
-            });
+            let image = self.a_part(reduction, places.len() > 1, |s, base| s.copies(c, t, &p, base, &places));
             self.etaler(image, reduction, rayon, (0.0, 0.0), opacite, |_| {});
         }
         if voile {
+            self.contexte.pop_layer();
+        }
+    }
+
+    /// La moyenne du calque à toutes ces places.
+    fn copies(&mut self, c: &Calque, t: Images, p: &Pose, base: Affine, places: &[Affine]) {
+        if let [une] = places {
+            return self.corps(c, t, p, base * *une, 1.0);
+        }
+        for place in places {
+            self.contexte.push_layer(None, Some(BlendMode::new(Mix::Normal, Compose::Plus)), Some(1.0 / places.len() as f32), None, None);
+            self.corps(c, t, p, base * *place, 1.0);
             self.contexte.pop_layer();
         }
     }
