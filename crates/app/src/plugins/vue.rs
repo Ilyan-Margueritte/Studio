@@ -125,12 +125,16 @@ fn boutons(s: &Etat, p: &Plugin, ou: Ou) -> Vec<El> {
 /// L'onglet « Plugins » du montage : les boutons et le panneau de chacun.
 pub fn onglet(s: &Etat) -> El {
     let th = &s.theme;
-    let mut c = col().gap(20.0);
+    let deja = s.plugins.magasin.liste();
+    let gerer = if deja.is_empty() { "Installer un fichier" } else { "Gérer mes plugins" };
+    let mut c = col().gap(20.0).child(bouton("onglet/plugins/gerer", Some(&ic::PLUGIN), gerer).el(th, |s: &mut Etat| s.voir_les_plugins()).w_full());
+    let mut outils = false;
     for p in s.plugins.magasin.actifs() {
         let boutons = boutons(s, p, Ou::Montage);
         if boutons.is_empty() && !p.panneau {
             continue;
         }
+        outils = true;
         let mut bout = col().w_full().gap(10.0).child(grand_titre(th, &p.nom)).children(boutons);
         if p.panneau {
             let valeurs = s.plugins.valeurs(&p.id);
@@ -140,6 +144,11 @@ pub fn onglet(s: &Etat) -> El {
             };
         }
         c = c.child(bout);
+    }
+    // Rien à montrer : ceux qu'on peut essayer, ici même.
+    if !outils {
+        c = c.child(mot("Un plugin ajoute des outils à Studio.", 15.0, 500.0, th.attenue).wrap())
+            .child(col().w_full().gap(8.0).children(LIVRES.iter().filter(|(p, _)| deja.iter().all(|i| i.id != p.id)).map(|(p, texte)| livre(s, p, texte))));
     }
     c
 }

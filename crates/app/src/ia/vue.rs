@@ -70,20 +70,36 @@ pub fn discussion(s: &Etat) -> El {
             .child(mot(format!("Préparation… {} s", t.seconde), 15.0, 600.0, th.encre)).child(spacer())
             .child(bouton("ia/arreter", None, "Arrêter").el(th, |s: &mut Etat| s.arreter_ia())));
     }
+    if au_centre(s) {
+        return c;
+    }
+    c.children(saisie(s, dedans))
+}
+
+/// Film vide et rien de dit : le champ est au centre de la page, pas en bas à gauche.
+pub fn au_centre(s: &Etat) -> bool {
+    s.vu().duree() == 0 && s.ia.fil.is_empty() && s.ia.attente.is_none() && s.ia.a_envoyer.is_none()
+}
+
+/// Le champ de la demande, puis le modèle et « Envoyer ». Dessiné à un seul endroit à la fois.
+pub fn saisie(s: &Etat, large: f32) -> [El; 2] {
+    let th = &s.theme;
+    let i = &s.ia;
     let choisi = nom_choisi(s).map(|n| format!("Que changer dans « {n} » ?"));
-    let m = i.modele_choisi();
-    let modele = i.nom_du_modele(m);
-    c.child(col().w_full().shrink_by(0.0).fill(th.champ).child(
-        TextArea::new(&i.champ).label("Votre demande").placeholder(choisi.as_deref().unwrap_or("Décrivez ce que vous voulez")).width(Some(dedans)).auto_grow(2, 5)
-            .on_edit(|s: &mut Etat| &mut s.ia.champ)
-            .on_submit(|s: &mut Etat, _: &mut Tx| s.envoyer())
-            .build(&th.kit),
-    ))
-    .child(row().w_full().shrink_by(0.0).gap(8.0)
-        .child(bouton("ia/modele", None, &modele).aide("Choisir le modèle de l'IA").actif(i.actif().is_some())
-            .el(th, |s: &mut Etat| s.ouvrir_les_modeles()).grow(1.0).min_w(0.0).clip_soft(0.0))
-        .child(bouton("ia/envoyer", Some(&ic::ETINCELLES), "Envoyer").fort_si(!i.deconnecte).actif(!i.champ.text.trim().is_empty() && i.a_envoyer.is_none())
-            .el(th, |s: &mut Etat| s.envoyer())))
+    let modele = i.nom_du_modele(i.modele_choisi());
+    [
+        col().w_full().shrink_by(0.0).fill(th.champ).child(
+            TextArea::new(&i.champ).label("Votre demande").placeholder(choisi.as_deref().unwrap_or("Décrivez ce que vous voulez")).width(Some(large)).auto_grow(2, 5)
+                .on_edit(|s: &mut Etat| &mut s.ia.champ)
+                .on_submit(|s: &mut Etat, _: &mut Tx| s.envoyer())
+                .build(&th.kit),
+        ),
+        row().w_full().shrink_by(0.0).gap(8.0)
+            .child(bouton("ia/modele", None, &modele).aide("Choisir le modèle de l'IA").actif(i.actif().is_some())
+                .el(th, |s: &mut Etat| s.ouvrir_les_modeles()).grow(1.0).min_w(0.0).clip_soft(0.0))
+            .child(bouton("ia/envoyer", Some(&ic::ETINCELLES), "Envoyer").fort_si(!i.deconnecte).actif(!i.champ.text.trim().is_empty() && i.a_envoyer.is_none())
+                .el(th, |s: &mut Etat| s.envoyer())),
+    ]
 }
 
 /// Ce dont on parle : le nom de l'élément choisi.

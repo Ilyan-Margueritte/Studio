@@ -16,6 +16,8 @@ use std::sync::LazyLock;
 pub const COLONNE: f32 = 320.0;
 /// Une colonne de droite : trois tiennent à 1366 de large.
 const TUILE: f32 = 320.0;
+/// Quatre tuiles de plugin tiennent à 1366 de large.
+const PLUGIN: f32 = 238.0;
 
 /// Les plugins du site, livrés dans le programme : les essayer ne télécharge rien.
 static A_ESSAYER: LazyLock<Vec<(Plugin, &'static str)>> = LazyLock::new(|| {
@@ -40,28 +42,36 @@ fn neuf(s: &Etat) -> El {
     let format = |f: Format, titre: &'static str| {
         bouton(titre, None, titre).fort_si(s.format_neuf == f).el(th, move |s: &mut Etat| s.format_neuf = f).w(137.0)
     };
-    let grand = |page: Page, titre: &'static str, phrase: &'static str, icone, fond| {
-        let e = col().w_full().h(116.0).padding(14.0).gap(4.0).justify_end().fill(fond)
-            .child(el().absolute(14.0, 14.0).child(icon(icone, 28.0).color(th.noir)))
-            .child(mot(titre, 24.0, 800.0, th.noir))
-            .child(mot(phrase, 15.0, 600.0, th.noir));
-        appuyable(e, &format!("neuf/{titre}"), titre, true, th, move |s: &mut Etat| s.nouveau_film(s.format_neuf, page))
+    let grand = |page: Page, titre: &'static str, phrase: &'static str, icone, fond, encre| {
+        let e = col().w_full().h(96.0).padding(14.0).gap(2.0).justify_end().fill(fond)
+            .child(el().absolute(14.0, 14.0).child(icon(icone, 24.0).color(encre)))
+            .child(mot(titre, 24.0, 800.0, encre))
+            .child(mot(phrase, 15.0, 600.0, encre));
+        appuyable(e, &format!("neuf/{titre}"), titre, true, th, move |s: &mut Etat| {
+            // La page IA s'ouvre comme par son onglet : elle cherche alors l'assistant.
+            s.nouveau_film(s.format_neuf, if page == Page::Ia { Page::Montage } else { page });
+            s.ouvrir_page(page);
+        })
     };
     let contenu = col().w_full().padding(20.0).gap(14.0)
         .child(row().w_full().items_center().child(mot("Studio", 40.0, 800.0, th.encre)).child(spacer()).child(parametres::bouton_parametres(s)))
         .child(mot("Nouveau film", 19.0, 800.0, th.encre))
         .child(row().w_full().gap(6.0).child(format(Format::Paysage, "Large")).child(format(Format::Portrait, "Vertical")))
-        .child(grand(Page::Montage, "Montage", "À partir de vos vidéos", &ic::FILM, th.son))
-        .child(grand(Page::Motion, "Motion", "Textes, formes et photos animés", &ic::ANIMATION, th.motion))
-        .child(mot("Le montage et le motion vont dans le même film : vous passez de l'un à l'autre quand vous voulez.", 14.0, 500.0, th.attenue).wrap());
+        .child(grand(Page::Montage, "Montage", "À partir de vos vidéos", &ic::FILM, th.son, th.noir))
+        .child(grand(Page::Motion, "Motion", "Textes, formes et photos animés", &ic::ANIMATION, th.motion, th.noir))
+        .child(grand(Page::Ia, "IA", "Décrivez, elle crée", &ic::ETINCELLES, th.titre, th.sur_titre))
+        .child(bouton("accueil/plugins", Some(&ic::PLUGIN), "Plugins").aide("Ajouter des outils à Studio")
+            .el(th, |s: &mut Etat| s.voir_les_plugins()).w_full().h(48.0));
     col().key("accueil/neuf").w(COLONNE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 
 fn droite(s: &Etat) -> El {
     let c = col().w_full().padding(20.0).gap(24.0)
         .child(films(s))
+        .child(a_essayer(s))
         .child(modeles(s))
-        .child(row().w_full().flex_wrap().gap(16.0).child(debuter(s)).child(nouveautes(s)).child(a_essayer(s)));
+        // Seulement tant qu'il n'y a encore aucun film.
+        .children(s.films.is_empty().then(|| debuter(s)));
     col().key("accueil/films").grow(1.0).min_w(0.0).min_h(0.0).fill(s.theme.timeline).scroll(ScrollSpec::default()).child(c)
 }
 
@@ -128,50 +138,36 @@ fn modeles(s: &Etat) -> El {
     col().w_full().gap(12.0).child(titre(s, "Partir d'un modèle")).child(grille)
 }
 
-/// Une des trois colonnes du bas.
-fn colonne(s: &Etat, nom: &str) -> El {
-    col().w(TUILE).gap(10.0).child(titre(s, nom))
-}
-
 fn debuter(s: &Etat) -> El {
     let th = &s.theme;
-    let pas = |numero: &str, quoi: &str, comment: &str| {
-        row().w_full().gap(10.0)
+    let pas = |numero: &str, quoi: &str| {
+        row().gap(10.0).items_center()
             .child(el().size(28.0, 28.0).center().fill(th.champ).child(mot(numero, 15.0, 800.0, th.encre)))
-            .child(col().grow(1.0).min_w(0.0).gap(1.0)
-                .child(mot(quoi, 15.0, 700.0, th.encre))
-                .child(mot(comment, 14.0, 500.0, th.attenue).wrap()))
+            .child(mot(quoi, 15.0, 700.0, th.encre))
     };
-    colonne(s, "Pour débuter")
-        .child(pas("1", "Importer", "Glissez vos vidéos et vos photos dans Studio."))
-        .child(pas("2", "Couper", "Cliquez dans la règle, puis « Couper ici »."))
-        .child(pas("3", "Exporter", "En haut à droite : votre MP4 est prêt."))
+    col().w_full().gap(12.0).child(titre(s, "Pour débuter"))
+        .child(row().w_full().flex_wrap().gap(24.0).child(pas("1", "Importer")).child(pas("2", "Couper")).child(pas("3", "Exporter")))
 }
 
-fn nouveautes(s: &Etat) -> El {
-    let th = &s.theme;
-    let ligne = |t: &str| mot(t, 14.0, 500.0, th.encre).wrap();
-    colonne(s, "Nouveautés")
-        .child(ligne("Des modèles prêts à remplir, juste au-dessus."))
-        .child(ligne("La page IA : demandez, regardez, puis gardez ou refusez."))
-        .child(ligne("Les sons en ligne se préparent d'avance."))
-}
-
-/// Les plugins pas encore installés. « Voir » dit ce qu'il fait ; rien ne s'installe sans accord.
+/// Les plugins, juste sous les films. « Voir » dit ce qu'il fait ; rien ne s'installe sans accord.
 fn a_essayer(s: &Etat) -> El {
     let th = &s.theme;
     let deja = s.plugins.magasin.liste();
-    let restants: Vec<_> = A_ESSAYER.iter().filter(|(p, _)| deja.iter().all(|i| i.id != p.id)).collect();
-    let c = colonne(s, "Plugins à essayer");
-    if restants.is_empty() {
-        return c.child(bouton("accueil/plugins", None, "Voir mes plugins").el(th, |s: &mut Etat| s.voir_les_plugins()));
-    }
-    c.gap(6.0).children(restants.into_iter().map(|(p, texte)| {
-        row().w_full().pl(10.0).gap(10.0).items_center().fill(th.champ)
-            .child(mot(&p.nom, 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
+    let restants = A_ESSAYER.iter().filter(|(p, _)| deja.iter().all(|i| i.id != p.id));
+    let gerer = if deja.is_empty() { "Installer un fichier".to_owned() } else { format!("Mes plugins ({})", deja.len()) };
+    let tuiles = restants.map(|(p, texte)| {
+        col().w(PLUGIN).h(150.0).padding(12.0).gap(6.0).fill(th.panneau)
+            .child(row().w_full().gap(8.0).items_center()
+                .child(icon(&ic::PLUGIN, 20.0).color(th.encre))
+                .child(mot(&p.nom, 16.0, 700.0, th.encre).truncate().grow(1.0).min_w(0.0)))
+            .child(col().w_full().grow(1.0).min_h(0.0).clip_soft(0.0).child(mot(&p.description, 14.0, 500.0, th.attenue).wrap()))
             .child(bouton(&format!("essayer/{}", p.id), None, "Voir").aide("Voir ce qu'il fait avant de l'installer").el(th, move |s: &mut Etat| {
                 s.plugins.examine = Some((p.clone(), texte.as_bytes().to_vec()));
                 s.ouvrir_fenetre(Fenetre::Plugin);
-            }))
-    }))
+            }).w_full())
+    });
+    col().w_full().gap(12.0)
+        .child(row().w_full().h(38.0).items_center().child(titre(s, "Plugins")).child(spacer())
+            .child(bouton("accueil/plugins/tous", None, &gerer).el(th, |s: &mut Etat| s.voir_les_plugins())))
+        .child(row().w_full().flex_wrap().gap(16.0).children(tuiles))
 }

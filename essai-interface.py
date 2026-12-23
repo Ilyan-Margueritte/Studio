@@ -223,7 +223,7 @@ touche(CTRL, ord("Z"))
 attendre("Annuler rend « Tout suit »", lambda: film()["tout_suit"])
 
 # Onglet Éléments : une flèche posée d'un clic, tirée sur l'image, puis glissée dans la timeline ; un filtre et une transition.
-cliquer(177, 79)
+cliquer(138, 79)  # l'onglet Éléments
 time.sleep(0.5); cliquer(71, 131)  # Formes : le bouton entre deux clips avait ouvert Transitions
 cliquer(51, 239)
 f = attendre("la flèche est posée", lambda: film()["scenes"] and film())

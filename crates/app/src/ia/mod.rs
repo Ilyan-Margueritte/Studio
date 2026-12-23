@@ -247,6 +247,8 @@ impl Etat {
     }
 
     pub fn ouvrir_ia(&mut self) {
+        // Film vide : on peut écrire tout de suite.
+        self.ia.champ.focused |= self.projet().duree() == 0;
         if self.ia.trouves.is_none() {
             self.chercher_assistants();
         }

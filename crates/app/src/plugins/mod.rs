@@ -50,11 +50,6 @@ impl Plugins {
         v
     }
 
-    /// Un plugin a de quoi remplir l'onglet du montage.
-    pub fn a_un_onglet(&self) -> bool {
-        self.magasin.actifs().any(|p| p.panneau || p.boutons.iter().any(|b| b.ou.contains(&plugins::Ou::Montage)))
-    }
-
     /// Les scènes toutes prêtes des plugins.
     pub fn scenes(&self) -> impl Iterator<Item = &ScenePrete> {
         self.magasin.actifs().flat_map(|p| p.scenes.iter())
@@ -161,9 +156,6 @@ impl Etat {
     fn plugins_changes(&mut self) {
         self.remettre_le_theme();
         self.plugins.vieux = true;
-        if self.onglet == Onglet::Plugins && !self.plugins.a_un_onglet() {
-            self.onglet = Onglet::Medias;
-        }
     }
 
     /// Ce qui attendait parlait du film d'avant.

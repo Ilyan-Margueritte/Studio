@@ -183,12 +183,9 @@ fn entete(s: &Etat, cx: &Cx<Etat>) -> El {
 
 fn gauche(s: &Etat) -> El {
     let th = &s.theme;
-    let mut noms = vec![(Onglet::Medias, "Médias"), (Onglet::Titres, "Titres"), (Onglet::Elements, "Éléments"), (Onglet::Sons, "Sons")];
-    if s.plugins.a_un_onglet() {
-        noms.push((Onglet::Plugins, "Plugins"));
-    }
+    let noms = [(Onglet::Medias, "Médias"), (Onglet::Titres, "Titres"), (Onglet::Elements, "Éléments"), (Onglet::Sons, "Sons"), (Onglet::Plugins, "Plugins")];
     let rang = noms.iter().position(|n| n.0 == s.onglet).unwrap_or(0);
-    // Chacun a la place de son nom : cinq onglets tiennent dans la colonne.
+    // Chacun a la place de son nom : les cinq tiennent dans la colonne.
     let lettres = |n: &str| n.chars().count() as f32 + 2.0;
     let part = s.cotes.get().0 / noms.iter().map(|n| lettres(n.1)).sum::<f32>();
     let choix = (noms[..rang].iter().map(|n| lettres(n.1)).sum::<f32>() * part, lettres(noms[rang].1) * part);

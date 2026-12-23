@@ -1,7 +1,7 @@
 //! La page IA : la discussion à gauche, le film en grand, tout ce qui est construit dessous. À droite, les
 //! réglages de ce qu'on a choisi, et seulement lui.
 
-use super::vue::{compte, discussion, phrase};
+use super::vue::{au_centre, compte, discussion, phrase, saisie};
 use super::{Etape, Etat};
 use crate::etat::nom;
 use crate::icones as ic;
@@ -69,7 +69,9 @@ fn depart(s: &Etat, large: f32, haut: f32) -> El {
             .child(mot(format!("Votre film se prépare… {} s", t.seconde), 24.0, 800.0, th.encre).role("status"))
             .child(mot("Il s'affichera ici. Vous le regarderez avant de le garder.", 16.0, 500.0, th.attenue)));
     }
-    let l = ((large - 60.0) / 3.0).min(((haut - 190.0) / 2.0 - 30.0) * 16.0 / 9.0).clamp(150.0, 240.0).floor();
+    // Les départs restent petits : le champ passe d'abord.
+    let l = ((large - 60.0) / 3.0).min(((haut - 340.0) / 2.0 - 30.0) * 16.0 / 9.0).clamp(130.0, 200.0).floor();
+    let champ = (large - 40.0).min(560.0);
     let tuiles = DEPARTS.into_iter().filter_map(|(prete, titre, demande)| {
         let i = PRETES.iter().position(|x| x.nom == prete)?;
         let e = col().w(l).pb(6.0).gap(6.0).fill(th.panneau)
@@ -82,7 +84,8 @@ fn depart(s: &Etat, large: f32, haut: f32) -> El {
     };
     zone.child(fond
         .child(mot("Que voulez-vous créer ?", 24.0, 800.0, th.encre))
-        .child(mot("Choisissez un départ, ou écrivez votre idée à gauche.", 16.0, 500.0, th.attenue).wrap())
+        .children(au_centre(s).then(|| col().w(champ).gap(8.0).children(saisie(s, champ))))
+        .child(mot("Ou un exemple, si vous voulez", 15.0, 600.0, th.attenue))
         .child(row().w(l * 3.0 + 24.0).flex_wrap().gap(12.0).children(tuiles))
         .child(row().gap(8.0)
             .child(format(Format::Paysage, "16:9", "Format large, pour YouTube"))

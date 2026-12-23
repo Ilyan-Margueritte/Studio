@@ -364,6 +364,10 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.theme = Theme::nouveau(false);
         s.onglet = Onglet::Plugins;
     }),
+    ("plugins-onglet-vide", |s| {
+        montage(s);
+        s.onglet = Onglet::Plugins;
+    }),
     ("plugins-motion", |s| {
         motion(s);
         crate::plugins::demo(s, true);
