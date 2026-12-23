@@ -29,7 +29,7 @@ pub struct Confort {
     /// Octets que prennent les copies légères, une fois comptés.
     pub place: Option<u64>,
     /// Thème du PC, connu quand la vue se dessine.
-    pub pc_sombre: Cell<bool>,
+    pub pc_sombre: Cell<Option<bool>>,
     /// Les goûts viennent du disque : leurs changements y retournent.
     gouts_lus: bool,
 }
@@ -75,8 +75,7 @@ impl Etat {
                 tx.wake_after(Duration::from_secs_f64(fin - t));
             }
         }
-        let pc = self.confort.pc_sombre.get();
-        if self.gouts.comme_le_pc && pc != self.theme.sombre {
+        if let Some(pc) = self.confort.pc_sombre.get().filter(|pc| self.gouts.comme_le_pc && *pc != self.theme.sombre) {
             self.choisir_theme(pc, true);
             change = true;
         }
@@ -113,6 +112,12 @@ pub fn arrivee(y: f32) -> Transition {
     Transition::offset(0.0, y).combined(Transition::opacity())
 }
 
+/// Une partie de la fenêtre qui en remplace une autre d'un coup : sans cela, les deux se
+/// mélangent le temps d'un fondu.
+pub fn d_un_coup(e: El, cle: String) -> El {
+    e.key(cle).transition(Transition::none())
+}
+
 /// Une ligne de problème dans une fenêtre.
 pub fn erreur(s: &Etat) -> Option<El> {
     let th = &s.theme;
@@ -128,7 +133,7 @@ pub fn regler(s: &Etat, cx: &mut Cx<Etat>) {
     cx.keyboard_focus_only();
     cx.help_look(bulles(&s.theme));
     cx.reduced_motion(cx.system_reduced_motion() || s.gouts.calme);
-    let pc = cx.system_dark();
+    let pc = Some(cx.system_dark());
     if s.confort.pc_sombre.replace(pc) != pc && s.gouts.comme_le_pc {
         // `battre` changera le thème.
         (s.reveil)();

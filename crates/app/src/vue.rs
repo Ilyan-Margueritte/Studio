@@ -39,7 +39,8 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let l = g.gauche.min(large - droite_n - IMAGE.0).max(gauche_n);
     let d = g.droite.min(large - l - IMAGE.0).max(droite_n);
     s.cotes.set((l, d));
-    let mut page = col().w_full().h_full().gap(4.0).fill(th.fond);
+    let page = col().w_full().h_full().gap(4.0).fill(th.fond);
+    let mut page = confort::d_un_coup(page, if s.accueil { "accueil" } else { "film" }.into());
     if !s.accueil {
         page = page.child(entete(s, cx));
     }
@@ -49,14 +50,16 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
         let avis = confort::avis(s).map(|a| a.pin(Some((large + accueil::COLONNE - 560.0) / 2.0), None, None, Some(20.0)).w(560.0));
         return headless::root(accueil::vue(s, page).children(avis), dessus);
     }
+    let page_ouverte = if s.page == Page::Motion { "motion" } else { "montage" };
+    let remplace = |e: El, zone: &str| confort::d_un_coup(e, format!("{zone}/{page_ouverte}"));
     let corps = row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch()
-        .child(if s.page == Page::Motion { motion::gauche(s) } else { gauche(s) })
+        .child(remplace(if s.page == Page::Motion { motion::gauche(s) } else { gauche(s) }, "gauche"))
         .child(ecran(s, cx))
-        .child(if s.page == Page::Motion { motion::reglages(s) } else { reglages(s) })
+        .child(remplace(if s.page == Page::Motion { motion::reglages(s) } else { reglages(s) }, &format!("reglages/{:?}", s.choix)))
         .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
         .child(separation(s, "zone/droite", "Largeur de la colonne de droite", Cote::Droite).absolute(large - d - 7.0, 0.0).w(10.0).h_full());
     let bas = if s.page == Page::Motion { motion::calques(s, cx) } else { timeline::vue(s, cx) };
-    let bas = col().w_full().shrink_by(0.0).child(bas).child(separation(s, "zone/bas", "Hauteur de la timeline", Cote::Bas).absolute(0.0, 0.0).w_full().h(8.0));
+    let bas = col().w_full().shrink_by(0.0).child(remplace(bas, "bas")).child(separation(s, "zone/bas", "Hauteur de la timeline", Cote::Bas).absolute(0.0, 0.0).w_full().h(8.0));
     // Le message se pose en haut de l'image : là, il ne cache aucun bouton.
     let zone = large - l - d - 8.0;
     let largeur = (zone - 24.0).min(560.0);
@@ -183,7 +186,7 @@ fn gauche(s: &Etat) -> El {
     col().w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau)
         .child(onglets)
         .child(
-            col().key("gauche/liste").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
+            confort::d_un_coup(col(), format!("gauche/liste/{rang}")).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default())
                 .child(contenu.w_full().padding(12.0).gap(12.0)),
         )
 }
@@ -579,6 +582,7 @@ fn exporter(s: &Etat) -> El {
         .child(ligne("Qualité",
             choix("export/belle", "Belle (1080p)", !s.leger).el(th, |s: &mut Etat| s.leger = false),
             choix("export/rapide", "Plus rapide (720p)", s.leger).el(th, |s: &mut Etat| s.leger = true)))
+        .children(confort::erreur(s))
         .child(bouton("export/creer", Some(&ic::EXPORTER), "Créer le fichier MP4").allure(Allure::Exporter)
             .el(th, |s: &mut Etat, tx: &mut rune::Tx| s.choisir_sortie(tx)))
 }

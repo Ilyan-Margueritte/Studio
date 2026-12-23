@@ -986,7 +986,7 @@ impl Etat {
             Ok(None) => {}
             Err(e) => {
                 dossier::noter(&format!("fenêtre d'export : {e}"));
-                s.dire("La fenêtre d'enregistrement n'a pas pu s'ouvrir. Réessayez.");
+                s.confort.erreur = Some("La fenêtre d'enregistrement n'a pas pu s'ouvrir. Réessayez.".into());
             }
         });
     }
@@ -994,11 +994,12 @@ impl Etat {
     fn exporter(&mut self, sortie: PathBuf) {
         // Écrire par-dessus un fichier du film le détruirait.
         if self.projet().medias.iter().any(|m| m.chemin == sortie) {
-            return self.dire("Choisissez un autre nom : ce fichier sert dans votre film.");
+            self.confort.erreur = Some("Choisissez un autre nom : ce fichier sert dans votre film.".into());
+            return;
         }
         self.jouer(false);
         self.suivi = Arc::default();
-        self.fenetre = Some(Fenetre::EnCours);
+        self.ouvrir_fenetre(Fenetre::EnCours);
         if let Some(t) = &self.travaux {
             let (l, h) = self.projet().format.taille_export();
             let taille = if self.leger { (l * 2 / 3, h * 2 / 3) } else { (l, h) };

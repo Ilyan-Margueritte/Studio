@@ -67,7 +67,7 @@ pub fn fenetre(s: &Etat) -> El {
         .child(ligne("Thème", row()
             .child(choix("param/sombre", "Sombre", g.sombre && !g.comme_le_pc, |s| s.choisir_theme(true, false)))
             .child(choix("param/clair", "Clair", !g.sombre && !g.comme_le_pc, |s| s.choisir_theme(false, false)))
-            .child(choix("param/pc", "Comme le PC", g.comme_le_pc, |s| s.choisir_theme(s.confort.pc_sombre.get(), true)))))
+            .child(choix("param/pc", "Comme le PC", g.comme_le_pc, |s| s.choisir_theme(s.confort.pc_sombre.get().unwrap_or(s.theme.sombre), true)))))
         .child(ligne("Nouveaux films", row()
             .child(choix("param/large", "Large", !vertical, |s| s.format_neuf = Format::Paysage))
             .child(choix("param/vertical", "Vertical", vertical, |s| s.format_neuf = Format::Portrait))))
