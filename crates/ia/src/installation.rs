@@ -25,7 +25,7 @@ impl Outil {
             (Self::ClaudeCode, false) => ("curl -fsSL https://claude.ai/install.sh | bash", "claude.ai", true),
             // Sous Windows, opencode n'a pas d'installateur : npm, ou un zip à ranger soi-même.
             (Self::OpenCode, true) => ("npm install -g opencode-ai", "opencode.ai", false),
-            (Self::OpenCode, false) => ("curl -fsSL https://opencode.ai/install | bash", "opencode.ai", true),
+            (Self::OpenCode, false) => ("curl -fsSL https://opencode.ai/v2/install | bash", "opencode.ai", true),
         };
         Recette { commande, source, automatique }
     }

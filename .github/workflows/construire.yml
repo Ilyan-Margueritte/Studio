@@ -91,6 +91,27 @@ jobs:
           name: captures
           path: captures
 
+  # Les vrais assistants avec un faux service : ce qu'ils envoient, et qu'ils ne lancent rien. Aucun compte.
+  assistants:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: rustup default 1.99.1
+      - run: python essai-assistants.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assistants-${{ matrix.os }}
+          path: essai-assistants/*.json
+
   linux-paquet:
     # Les lots en cours n'ont pas besoin d'un paquet.
     if: ${{ !startsWith(github.ref, 'refs/heads/lot/') || github.event_name == 'workflow_dispatch' }}
