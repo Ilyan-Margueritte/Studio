@@ -245,9 +245,6 @@ pub fn nouvelles(s: &Etat) -> Vec<El> {
             .child(mot(format!("Préparation de la lecture fluide… {:.0} %", part * 100.0), 15.0, 600.0, th.encre).wrap())
             .child(mot("Vous pouvez déjà monter votre film.", 14.0, 500.0, th.attenue)));
     }
-    if s.sans_son && s.largeur.get() < ETROIT {
-        v.push(mot(PAS_DE_SON, 15.0, 600.0, th.encre).wrap().role("status"));
-    }
     let n = s.absents();
     if n > 0 {
         let phrase = if n == 1 { "Un fichier est introuvable.".into() } else { format!("{n} fichiers sont introuvables.") };
@@ -271,9 +268,7 @@ pub fn boutons(s: &Etat, m: &Media, large: f32) -> Option<El> {
     (!b.is_empty()).then(|| row().flex_wrap().gap(4.0).children(b))
 }
 
-const PAS_DE_SON: &str = "Pas de son : vérifiez le casque ou les enceintes";
-/// Sous cette largeur de timeline, la barre de lecture n'a plus de place pour un message.
-const ETROIT: f32 = 820.0;
+pub const PAS_DE_SON: &str = "Pas de son : vérifiez le casque ou les enceintes";
 
 /// Ce qui se passe pendant la lecture, dans la barre sous l'image : une place fixe, rien ne bouge.
 pub fn etat_de_lecture(s: &Etat, large: bool) -> El {

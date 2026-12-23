@@ -48,6 +48,10 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
                 .child(bouton("message/fermer", None, "D'accord").el(th, |s: &mut Etat| s.message = None)),
         );
     }
+    // Une petite fenêtre n'a pas la place de le dire dans la barre de lecture.
+    if s.sans_son && !s.accueil && large < 1000.0 {
+        page = page.child(row().w_full().px(12.0).py(4.0).role("status").child(mot(fichiers::PAS_DE_SON, 14.0, 600.0, th.encre)));
+    }
     if s.accueil {
         let mut dessus = vec![];
         fenetre(s, &mut dessus);
