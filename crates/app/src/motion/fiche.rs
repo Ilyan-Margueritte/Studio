@@ -192,6 +192,25 @@ mod tests {
     }
 
     #[test]
+    fn supprimer_un_bloc_motion_du_montage_demande_avant() {
+        crate::etat::tests::dossier_d_essai();
+        let mut s = Etat::nouveau(Arc::default());
+        let calque = s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Rond, scene: None, media: None });
+        let scene = s.projet().scenes[0].id;
+        s.ouvrir_page(Page::Montage);
+        s.choisir(Some(scene));
+        // Le bouton et la touche Suppr passent tous deux par là.
+        s.supprimer();
+        assert!(matches!(s.fenetre, Some(Fenetre::JeterScene(id)) if id == scene));
+        assert_eq!(s.projet().scenes.len(), 1);
+        // Un calque seul part tout de suite.
+        s.fenetre = None;
+        s.choisir(calque);
+        s.supprimer();
+        assert!(s.fenetre.is_none() && s.projet().calques.is_empty());
+    }
+
+    #[test]
     fn poser_un_effet_ne_deplace_pas_les_tuiles() {
         crate::etat::tests::dossier_d_essai();
         let mut s = Etat::nouveau(Arc::default());

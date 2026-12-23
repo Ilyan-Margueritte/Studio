@@ -144,7 +144,7 @@ attendre("un second clic enlève l'effet", lambda: film()["calques"][0]["entree"
 cliquer(1229, 369)
 attendre("l'effet est remis", lambda: film()["calques"][0]["entree"]["effet"] == "gauche")
 time.sleep(4); capture("5b-motion")
-milieu = 58 + (H - 54 - min(max(H * 0.4, 200), 310) - 8 - 54) / 2
+milieu = 58 + (H - 54 - min(max(H * 0.34, 200), 310) - 8 - 54) / 2
 cliquer(682, round(milieu), vers=(782, round(milieu)))
 attendre("le rond suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.6)
 cliquer(1168, 217)  # onglet Réglages
@@ -169,7 +169,7 @@ cliquer(200, H - 40)  # la liste, pour quitter les champs
 touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
 attendre("Annuler enlève ce que l'agent a fait", lambda: len(film()["calques"]) == 1)
 # Supprimer la scène, puis la remettre.
-cliquer(394, round(H - min(max(H * 0.4, 200), 310) + 27))
+cliquer(394, round(H - min(max(H * 0.34, 200), 310) + 27))
 time.sleep(0.8); capture("5d-supprimer-la-scene")
 # Un clic, ou lâcher trop tôt, ne supprime rien.
 bouton = (L // 2 - 110, H // 2 + 56)

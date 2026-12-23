@@ -22,7 +22,7 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         s.largeur.set(l.max(100.0));
     }
     *s.ecran.borrow_mut() = format!("{:?} points", cx.window_size());
-    let normal = (cx.window_size().1 * 0.4).clamp(200.0, 310.0);
+    let normal = (cx.window_size().1 * 0.34).clamp(200.0, 310.0);
     let haut = normal * part_du_bas(s, cx, 0.0, normal);
 
     let mut noms = col().w(NOMS).shrink_by(0.0);
