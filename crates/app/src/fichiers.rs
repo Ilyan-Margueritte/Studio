@@ -97,9 +97,9 @@ impl Etat {
         }
         let dans_un_calque = matches!(a, Action::Importer { calque: Some(_), .. });
         let premier = self.projet().duree() == 0;
-        let id = self.agir(a);
-        self.choisir(id);
         let sur_motion = self.page == crate::etat::Page::Motion;
+        let id = if dans_un_calque && sur_motion { self.importer_dans_la_scene(a) } else { self.agir(a) };
+        self.choisir(id);
         if dans_un_calque && sur_motion {
             self.suivre_la_scene();
         } else if sur_motion && id.is_some() {
@@ -109,6 +109,26 @@ impl Etat {
         if premier {
             self.voir_tout();
         }
+    }
+
+    /// Une photo choisie dans Motion entre dans la scène ouverte, même si elle n'est pas dans le montage.
+    pub fn importer_dans_la_scene(&mut self, a: Action) -> Option<Id> {
+        if self.scene.is_none() {
+            self.nouvelle_scene();
+        }
+        let (scene, debut) = (self.scene, self.position);
+        // `Importer` pose la photo dans le montage : on regarde où, pour l'en enlever aussitôt.
+        let mut essai = self.projet().clone();
+        let avant = essai.scenes.len();
+        let r = essai.appliquer(a.clone()).map(|id| (id, essai.medias.last().map(|m| m.id)));
+        let (id, media) = match r {
+            Ok((Some(id), media)) => (id, media),
+            r => return self.apres(r.map(|_| None), false),
+        };
+        let de_trop = if essai.scenes.len() > avant { essai.scenes.last().map_or(id, |s| s.id) } else { id };
+        let lot = vec![a, Action::AjouterCalque { debut, forme: projet::Forme::Image, scene, media }, Action::Supprimer { id: de_trop }];
+        let r = self.film.lot(lot);
+        self.apres(r, false).get(1).copied().flatten()
     }
 
     /// Un import est arrivé dans un film qui n'est plus ouvert.
@@ -262,7 +282,7 @@ pub fn boutons(s: &Etat, m: &Media, large: f32) -> Option<El> {
     if s.absent(m) {
         b.push(bouton(&format!("media/{id}/retrouver"), None, "Retrouver").el(th, move |s: &mut Etat, tx: &mut Tx| s.demander_ou_est(id, tx)).w(large));
     }
-    if !s.projet().medias_utiles().any(|u| u.id == id) {
+    if !s.projet().sert(id) {
         b.push(bouton(&format!("media/{id}/retirer"), None, "Retirer").el(th, move |s: &mut Etat| _ = s.agir(Action::RetirerMedia { id })).w(large));
     }
     (!b.is_empty()).then(|| row().flex_wrap().gap(4.0).children(b))

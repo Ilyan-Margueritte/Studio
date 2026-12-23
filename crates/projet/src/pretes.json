@@ -1,0 +1,63 @@
+[
+  {"nom": "Affiche", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 120, "couleur": [249, 200, 14], "entree": {"effet": "devoile", "duree": 12}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "carre", "nom": "Bande", "debut": 6, "duree": 114, "couleur": [23, 24, 28], "taille": 0.4, "largeur": 9, "entree": {"effet": "devoile", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Présente", "debut": 10, "duree": 110, "couleur": [23, 24, 28], "taille": 0.07, "y": 0.2, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "MON FILM", "debut": 14, "duree": 106, "couleur": [249, 200, 14], "police": "Bebas Neue", "taille": 0.32, "y": 0.5, "entree": {"effet": "lettres_grandissent", "duree": 28}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Une histoire vraie", "debut": 36, "duree": 84, "couleur": [23, 24, 28], "taille": 0.07, "y": 0.8, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]},
+  {"nom": "Soleil", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 120, "couleur": [239, 230, 208], "entree": {"effet": "fondu", "duree": 10}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "rond", "nom": "Soleil", "debut": 4, "duree": 116, "couleur": [242, 84, 45], "taille": 0.7, "y": 0.44, "continu": "pulse", "entree": {"effet": "rebondit", "duree": 20}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Bonjour", "debut": 16, "duree": 104, "couleur": [23, 24, 28], "police": "DM Serif Display", "taille": 0.24, "y": 0.44, "entree": {"effet": "mots", "duree": 27}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Un nouveau départ", "debut": 34, "duree": 86, "couleur": [23, 24, 28], "taille": 0.065, "y": 0.88, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]},
+  {"nom": "Nom et rôle", "ancre": 0.82, "calques": [
+    {"forme": "carre", "nom": "Bande", "debut": 0, "duree": 135, "couleur": [23, 24, 28], "taille": 0.2, "largeur": 4.5, "y": 0.82, "entree": {"effet": "devoile", "duree": 16}, "sortie": {"effet": "devoile", "duree": 10}},
+    {"forme": "carre", "nom": "Repère", "debut": 0, "duree": 135, "couleur": [242, 84, 45], "taille": 0.2, "largeur": 0.12, "x": 0.2403, "y": 0.82, "entree": {"effet": "etire", "duree": 12}, "sortie": {"effet": "fondu", "duree": 6}},
+    {"forme": "texte", "texte": "Votre nom", "debut": 10, "duree": 121, "couleur": [255, 255, 255], "taille": 0.085, "y": 0.79, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 6}},
+    {"forme": "texte", "texte": "Ce que vous faites", "debut": 16, "duree": 115, "couleur": [249, 200, 14], "taille": 0.05, "y": 0.87, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 6}}
+  ]},
+  {"nom": "Compte à rebours", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 36, "couleur": [30, 80, 216]},
+    {"forme": "anneau", "debut": 0, "duree": 36, "couleur": [255, 255, 255], "taille": 0.78, "epaisseur": 0.05, "entree": {"effet": "grandit", "duree": 8}},
+    {"forme": "texte", "texte": "3", "debut": 0, "duree": 30, "couleur": [255, 255, 255], "police": "Bebas Neue", "taille": 0.56, "y": 0.5, "entree": {"effet": "gelatine", "duree": 14}},
+    {"forme": "fond", "debut": 30, "duree": 36, "couleur": [242, 84, 45], "entree": {"effet": "devoile", "duree": 6}},
+    {"forme": "anneau", "debut": 30, "duree": 36, "couleur": [23, 24, 28], "taille": 0.78, "epaisseur": 0.05, "entree": {"effet": "grandit", "duree": 8}},
+    {"forme": "texte", "texte": "2", "debut": 30, "duree": 30, "couleur": [23, 24, 28], "police": "Bebas Neue", "taille": 0.56, "y": 0.5, "entree": {"effet": "gelatine", "duree": 14}},
+    {"forme": "fond", "debut": 60, "duree": 36, "couleur": [24, 168, 119], "entree": {"effet": "devoile", "duree": 6}},
+    {"forme": "anneau", "debut": 60, "duree": 36, "couleur": [23, 24, 28], "taille": 0.78, "epaisseur": 0.05, "entree": {"effet": "grandit", "duree": 8}},
+    {"forme": "texte", "texte": "1", "debut": 60, "duree": 30, "couleur": [23, 24, 28], "police": "Bebas Neue", "taille": 0.56, "y": 0.5, "entree": {"effet": "gelatine", "duree": 14}},
+    {"forme": "fond", "debut": 90, "duree": 45, "couleur": [249, 200, 14], "entree": {"effet": "devoile", "duree": 6}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "C'est parti !", "debut": 94, "duree": 41, "couleur": [23, 24, 28], "police": "Bebas Neue", "taille": 0.25, "entree": {"effet": "rebondit", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]},
+  {"nom": "Citation", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 165, "couleur": [15, 61, 51], "entree": {"effet": "fondu", "duree": 12}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "nom": "Guillemet", "texte": "“", "debut": 6, "duree": 159, "couleur": [244, 154, 193], "police": "DM Serif Display", "taille": 0.6, "y": 0.36, "entree": {"effet": "tombe", "duree": 18}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Une phrase\nqui compte", "debut": 16, "duree": 149, "couleur": [239, 230, 208], "police": "DM Serif Display", "taille": 0.16, "y": 0.5, "entree": {"effet": "mots", "duree": 40}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "trait", "debut": 44, "duree": 121, "couleur": [244, 154, 193], "taille": 0.2, "epaisseur": 0.05, "y": 0.73, "entree": {"effet": "deroule", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Son auteur", "debut": 50, "duree": 115, "couleur": [239, 230, 208], "taille": 0.06, "y": 0.81, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]},
+  {"nom": "Liste", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 165, "couleur": [239, 230, 208], "entree": {"effet": "fondu", "duree": 10}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "3 IDÉES", "debut": 4, "duree": 161, "couleur": [23, 24, 28], "police": "Bebas Neue", "taille": 0.2, "y": 0.18, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "carre", "nom": "Bande 1", "debut": 18, "duree": 147, "couleur": [30, 80, 216], "taille": 0.15, "largeur": 6, "y": 0.41, "entree": {"effet": "devoile", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "La première", "debut": 24, "duree": 141, "couleur": [255, 255, 255], "taille": 0.08, "y": 0.41, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "carre", "nom": "Bande 2", "debut": 42, "duree": 123, "couleur": [242, 84, 45], "taille": 0.15, "largeur": 6, "y": 0.6, "entree": {"effet": "devoile", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "La deuxième", "debut": 48, "duree": 117, "couleur": [23, 24, 28], "taille": 0.08, "y": 0.6, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "carre", "nom": "Bande 3", "debut": 66, "duree": 99, "couleur": [24, 168, 119], "taille": 0.15, "largeur": 6, "y": 0.79, "entree": {"effet": "devoile", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "La troisième", "debut": 72, "duree": 93, "couleur": [23, 24, 28], "taille": 0.08, "y": 0.79, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]},
+  {"nom": "Chapitre", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 105, "couleur": [244, 154, 193], "entree": {"effet": "droite", "duree": 12}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "carre", "nom": "Étiquette", "debut": 8, "duree": 97, "couleur": [23, 24, 28], "taille": 0.42, "largeur": 2.1, "rotation": -6, "entree": {"effet": "balance", "duree": 22}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "CHAPITRE 1", "debut": 18, "duree": 87, "couleur": [255, 255, 255], "police": "Bebas Neue", "taille": 0.22, "rotation": -6, "y": 0.46, "entree": {"effet": "lettres", "duree": 27}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Le départ", "debut": 32, "duree": 73, "couleur": [244, 154, 193], "taille": 0.075, "rotation": -6, "x": 0.505, "y": 0.62, "entree": {"effet": "monte", "duree": 14}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]},
+  {"nom": "Merci", "calques": [
+    {"forme": "fond", "debut": 0, "duree": 150, "couleur": [23, 24, 28], "entree": {"effet": "fondu", "duree": 10}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "coeur", "debut": 4, "duree": 146, "couleur": [242, 84, 45], "taille": 0.3, "y": 0.3, "continu": "battement", "entree": {"effet": "rebondit", "duree": 20}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Merci !", "debut": 16, "duree": 134, "couleur": [239, 230, 208], "police": "DM Serif Display", "taille": 0.24, "y": 0.62, "entree": {"effet": "lettres", "duree": 27}, "sortie": {"effet": "fondu", "duree": 10}},
+    {"forme": "texte", "texte": "Abonnez-vous pour la suite", "debut": 36, "duree": 114, "couleur": [249, 200, 14], "taille": 0.055, "y": 0.84, "entree": {"effet": "monte", "duree": 16}, "sortie": {"effet": "fondu", "duree": 10}}
+  ]}
+]

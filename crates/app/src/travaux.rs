@@ -54,6 +54,8 @@ pub enum Fait {
     /// Bruitages : formes, écoutes et ajouts.
     Sons(crate::sons::Recu),
     Ia(crate::ia::Nouvelle),
+    /// Petite image d'une scène, avec l'empreinte de ce qu'elle montre.
+    Scene(crate::scenes::Sujet, u64, (u32, u32), Vec<u8>),
 }
 
 /// Compte un travail tant qu'il existe : on ne quitte pas en laissant un `ffmpeg` derrière.
@@ -319,7 +321,10 @@ fn miniature(nom: &str) -> Option<(Images, (u32, u32), Vec<u8>)> {
     let p = dossier::ouvrir(nom).ok()?;
     let (l, h) = p.format.taille_apercu();
     let taille = (l / 4, h / 4);
-    let rgba = film::Apercu::nouveau(taille).image(&p, &film::origine(), p.duree() / 3);
+    // Un film fait seulement de scènes pas encore posées montre la première.
+    let seule = p.scenes.iter().find(|_| p.duree() == 0).map(|s| p.scene_seule(s.id));
+    let vu = seule.as_ref().unwrap_or(&p);
+    let rgba = film::Apercu::nouveau(taille).image(vu, &film::origine(), vu.duree() / 3);
     // Un fichier absent peut revenir : son image noire ne se garde pas.
     if p.medias_utiles().all(|m| m.chemin.is_file()) {
         dossier::garder_miniature(nom, p.duree(), taille, &rgba);

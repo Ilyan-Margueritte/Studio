@@ -48,8 +48,6 @@ pub enum Fenetre {
     Jeter(String),
     /// Supprimer cette scène.
     JeterScene(Id),
-    /// Supprimer plusieurs éléments, dont une scène.
-    JeterGroupe(Vec<Id>),
     /// Changer le nom d'un calque ou d'une scène.
     Nommer(Id),
     Aide,
@@ -57,6 +55,8 @@ pub enum Fenetre {
     Parole,
     /// Quel assistant pour la page IA.
     Ia,
+    /// Les scènes toutes prêtes.
+    Pretes,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -138,6 +138,7 @@ pub struct Etat {
     pub ecoute: crate::ecoute::Ecoute,
     pub sons: crate::sons::Sons,
     pub ia: crate::ia::Ia,
+    pub vignettes: crate::scenes::Vignettes,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
     pub maintien: crate::maintenir::Maintien,
@@ -232,6 +233,7 @@ impl Etat {
             ecoute: crate::ecoute::Ecoute::nouveau(),
             sons: crate::sons::Sons::nouveau(),
             ia: crate::ia::Ia::nouveau(),
+            vignettes: Default::default(),
             onglet: Onglet::Medias,
             fenetre: None,
             maintien: Default::default(),
@@ -440,10 +442,12 @@ impl Etat {
         (self.choix, self.position, self.fenetre, self.accueil) = (None, 0, None, false);
         (self.motion, self.presse, self.aussi) = Default::default();
         self.ia.oublier();
+        self.vignettes.oublier();
         self.scene = self.projet().scenes.first().map(|s| s.id);
         self.preparer_fichiers();
         self.voir_tout();
         self.montrer();
+        self.preparer_vignettes();
     }
 
     fn verrouiller(&mut self) {
@@ -584,12 +588,11 @@ impl Etat {
         }
         let (debut, fin) = self.limites();
         self.position = self.position.clamp(debut, fin.max(debut));
-        if self.choix.is_some_and(|c| !self.existe(c)) {
+        if self.choix.is_some_and(|c| !self.existe(c) || self.hors_du_montage(c)) {
             self.choix = None;
         }
         let disparu = match &self.fenetre {
             Some(Fenetre::JeterScene(id) | Fenetre::Nommer(id)) => !self.existe(*id),
-            Some(Fenetre::JeterGroupe(ids)) => ids.iter().any(|id| !self.existe(*id)),
             _ => false,
         };
         if disparu {
@@ -597,6 +600,7 @@ impl Etat {
         }
         self.oublier_les_disparus();
         self.recadrer();
+        self.preparer_vignettes();
         if self.joue {
             self.jouer(true);
         } else {
@@ -660,7 +664,7 @@ impl Etat {
             (self.motion.cle, self.motion.teinte) = (None, None);
             self.aussi.clear();
         }
-        self.choix = id.filter(|i| self.existe(*i));
+        self.choix = id.filter(|i| self.existe(*i) && !self.hors_du_montage(*i));
         if let Some(t) = self.texte_choisi() {
             self.texte = TextEdit::new(t.to_owned());
         }
@@ -683,27 +687,26 @@ impl Etat {
 
     pub fn supprimer(&mut self) {
         let ids: Vec<_> = self.choisis().collect();
-        let scene = ids.iter().copied().find(|id| self.projet().scenes.iter().any(|x| x.id == *id));
-        match scene {
-            _ if ids.is_empty() => self.dire("Cliquez d'abord sur le clip à supprimer."),
-            None => self.supprimer_tous(ids),
-            Some(id) if ids.len() == 1 => self.demander_supprimer_scene(id),
-            // Une scène dans le groupe : on demande avant, pour tout le groupe.
-            Some(_) => {
-                self.jouer(false);
-                self.fenetre = Some(Fenetre::JeterGroupe(ids));
-            }
+        if ids.is_empty() {
+            return self.dire("Cliquez d'abord sur le clip à supprimer.");
         }
-    }
-
-    pub fn supprimer_tous(&mut self, ids: Vec<Id>) {
-        self.agir_tous(ids.into_iter().map(|id| Action::Supprimer { id }).collect());
+        let scene = |id: Id| self.projet().scenes.iter().any(|x| x.id == id);
+        let une = ids.iter().any(|id| scene(*id));
+        // Une scène ne se perd pas : elle quitte seulement le montage.
+        let actions = ids.into_iter().map(|id| if scene(id) { Action::RangerScene { id } } else { Action::Supprimer { id } }).collect();
+        self.agir_tous(actions);
+        if une && self.message.is_none() {
+            self.dire("La scène reste dans Médias.");
+        }
     }
 
     pub fn dupliquer(&mut self) {
         let Some(id) = self.choix else { return };
         if !self.aussi.is_empty() {
             return self.dupliquer_tous();
+        }
+        if self.projet().scenes.iter().any(|s| s.id == id) {
+            return self.poser_scene(id);
         }
         let neuf = self.agir(Action::Dupliquer { id });
         self.choisir(neuf);
@@ -775,6 +778,7 @@ impl Etat {
             Fait::Modele(r) => self.modele_recu(r),
             Fait::Sons(r) => self.son_recu(r),
             Fait::Ia(n) => self.ia_recue(n),
+            Fait::Scene(sujet, e, taille, rgba) => self.vignette_de_scene(sujet, e, taille, rgba),
             Fait::MiseAJour(p) => {
                 self.dire(format!("La version {} est prête. Elle s'installera quand vous fermerez Studio.", p.version));
                 self.maj = Some(p);
@@ -820,7 +824,7 @@ impl Etat {
         (self.lecture, self.fin_revue, self.retour, self.reprise) = (None, None, None, None);
         let (debut, fin) = self.limites();
         let commence = !self.joue;
-        self.joue = oui && self.vu().duree() > debut && fin > debut;
+        self.joue = oui && fin > debut;
         if self.joue {
             self.sons.arreter();
             if self.position + 1 >= fin || self.position < debut {
@@ -842,6 +846,11 @@ impl Etat {
 
     /// Ce que l'aperçu montre : tout le film, ou la scène seule.
     pub fn a_l_ecran(&self) -> Arc<Projet> {
+        if self.page == Page::Motion
+            && let Some(seule) = crate::scenes::seule(self.vu(), self.scene)
+        {
+            return seule;
+        }
         let mut p = self.vu().clone();
         if self.page == Page::Motion {
             p.coupees.retain(|c| *c != Piste::Motion);
@@ -935,7 +944,9 @@ impl Etat {
         // Ce qui bouge ensemble ne se colle pas à soi-même.
         let autre = |id: Id| Some(id) != sauf && (sauf.is_none() || !self.est_choisi(id));
         let mut r = vec![0];
-        r.extend(p.clips_places().filter(|(_, c)| autre(c.id)).flat_map(|(d, c)| bouts(d, c.duree)));
+        // Une scène qui n'est pas dans le montage n'a rien à voir avec ses clips.
+        let seule = self.page == Page::Motion && self.scene.is_some_and(|s| p.est_rangee(s));
+        r.extend(p.clips_places().filter(|(_, c)| !seule && autre(c.id)).flat_map(|(d, c)| bouts(d, c.duree)));
         if self.page == Page::Motion {
             let (d, f) = self.limites();
             r.extend([d, f]);
@@ -944,7 +955,7 @@ impl Etat {
                 r.extend(c.moments().map(|t| c.debut + t));
             }
         } else {
-            r.extend(p.scenes.iter().filter(|s| autre(s.id)).flat_map(|s| { let (d, l) = p.bornes(s.id); bouts(d, l) }));
+            r.extend(p.scenes_posees().filter(|s| autre(s.id)).flat_map(|s| { let (d, l) = p.bornes(s.id); bouts(d, l) }));
             r.extend(p.titres.iter().filter(|t| autre(t.id)).flat_map(|t| bouts(t.debut, t.duree)));
             r.extend(p.musiques.iter().filter(|m| autre(m.id)).flat_map(|m| bouts(m.debut, m.duree)));
         }

@@ -8,6 +8,7 @@ mod calque;
 mod coller;
 mod historique;
 mod passages;
+mod pretes;
 mod rogner;
 mod scenes;
 
@@ -17,6 +18,7 @@ pub use calque::{Calque, Forme, Moment, Propriete, Valeur};
 pub use coller::Morceaux;
 pub use historique::Historique;
 pub use passages::{Passage, Passages};
+pub use pretes::{ScenePrete, pretes};
 pub use scenes::{CALQUES_MAX, completer};
 
 use anim::Animation;

@@ -17,6 +17,7 @@ mod maintenir;
 mod mesures;
 mod motion;
 mod planches;
+mod scenes;
 mod sons;
 mod theme;
 mod timeline;

@@ -9,6 +9,10 @@ Lis d'abord les règles de `monter-un-film` : mêmes commandes, 30 images = 1 se
 Un film Motion est une suite de **scènes**. Une scène contient des **calques** : `texte`, `image`, `fond`, `rond`, `carre`, `triangle`, `etoile`, `fleche`, `trait`, `anneau`, `cadre`, `coeur`, `bulle` (de dialogue), `hexagone`. Le dernier ajouté est au-dessus.
 Dans le montage, chaque scène est un bloc de la piste Motion : la déplacer déplace tous ses calques. Pas de vidéo dans un calque : elle va dans le montage, sous les scènes.
 
+Une scène peut aussi attendre dans Médias et se poser plusieurs fois. `creer_scene` la fait d'un coup ; un calque y dit seulement ce qui change d'un calque neuf, et son `debut` compte depuis le début de la scène :
+`{"action":"creer_scene","nom":"Bandeau","calques":[{"forme":"carre","duree":90,"couleur":[23,24,28],"y":0.8,"taille":0.2,"largeur":5},{"forme":"texte","texte":"Bonjour","debut":8,"duree":82,"y":0.8,"taille":0.08}]}`
+Elle rend le numéro de la scène. `{"action":"poser_scene","id":9,"debut":60}` la met dans le montage ; recommence pour une copie. Modifier une copie change toutes les autres, sauf après `{"action":"detacher_scene","id":9}`. `{"action":"ranger_scene","id":9}` l'enlève du montage et la garde dans Médias. Avec `"debut":60` dans `creer_scene`, elle va directement dans le montage.
+
 ## 1. Écrire le plan avant d'animer
 Une idée par scène, 2 à 4 secondes chacune. Montre le plan à la personne si le film dépasse 15 secondes.
 

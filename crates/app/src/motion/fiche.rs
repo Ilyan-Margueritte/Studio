@@ -108,6 +108,7 @@ fn scene(s: &Etat) -> El {
             .child(durer("fiche/moins", "− 1 s", "Raccourcir la scène d'une seconde", duree.saturating_sub(SECONDE), duree > SECONDE))
             .child(mot(format!("{:.1} s", duree as f32 / 30.0), 15.0, 700.0, th.encre))
             .child(durer("fiche/plus", "+ 1 s", "Allonger la scène d'une seconde", duree + SECONDE, true)))
+        .children(crate::scenes::liens(s, id))
         .child(phrase("Cliquez sur un calque, dans l'image ou dans la liste du bas, pour le régler et l'animer."))
 }
 

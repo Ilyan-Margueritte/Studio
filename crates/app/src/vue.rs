@@ -193,7 +193,8 @@ fn medias(s: &Etat) -> El {
             .el(th, |s: &mut Etat, tx: &mut rune::Tx| s.demander_fichiers(Piste::Video, tx)).w_full(),
     ).children(fichiers::nouvelles(s));
     if liste.is_empty() {
-        return c.child(mot("Ajoutez vos vidéos et vos photos. Vous pouvez aussi les glisser ici depuis un dossier.", 15.0, 500.0, th.attenue).wrap());
+        c = c.child(mot("Ajoutez vos vidéos et vos photos. Vous pouvez aussi les glisser ici depuis un dossier.", 15.0, 500.0, th.attenue).wrap());
+        return c.child(crate::scenes::dans_medias(s));
     }
     const L: f32 = 118.0;
     let mut grille = row().w_full().flex_wrap().gap(10.0);
@@ -217,6 +218,7 @@ fn medias(s: &Etat) -> El {
     }
     c = c.child(grille);
     c.child(mot("Cliquez sur un fichier pour le remettre à la fin du film.", 14.0, 500.0, th.attenue).wrap())
+        .child(crate::scenes::dans_medias(s))
 }
 
 fn titres(s: &Etat) -> El {
@@ -263,14 +265,18 @@ fn sons(s: &Etat) -> El {
 
 fn ecran(s: &Etat, cx: &Cx<Etat>) -> El {
     let th = &s.theme;
-    let duree = s.vu().duree();
-    let vide = duree == 0;
+    let rangee = s.scene.filter(|x| s.page == Page::Motion && s.projet().est_rangee(*x));
+    let vide = rangee.map_or(s.vu().duree(), |x| s.projet().bornes(x).1) == 0;
     let zone = col().key("ecran/zone").w_full().grow(1.0).min_h(0.0).center().fill(th.ecran);
     let scene_vide = s.page == Page::Motion && !s.projet().calques.iter().any(|c| Some(c.scene) == s.scene);
     let zone = if scene_vide && vide {
         zone.gap(14.0)
             .child(mot("Créez une scène animée", 24.0, 800.0, th.encre))
             .child(mot("Ajoutez un fond, un texte, une forme ou une photo avec les boutons de gauche.", 16.0, 500.0, th.attenue))
+    } else if vide && crate::scenes::attendent(s) {
+        zone.gap(14.0)
+            .child(mot("Vos scènes attendent dans Médias", 24.0, 800.0, th.encre))
+            .child(mot("Cliquez sur une scène, à gauche, pour la poser dans le montage.", 16.0, 500.0, th.attenue))
     } else if vide {
         zone.gap(14.0)
             .child(mot("Commencez par ajouter une vidéo", 24.0, 800.0, th.encre))
@@ -329,6 +335,7 @@ fn reglages(s: &Etat) -> El {
             .child(bouton("scene/ouvrir", Some(&ic::ANIMATION), "Modifier dans Motion").allure(Allure::Fort).el(th, move |s: &mut Etat| s.ouvrir_scene(id)))
             .child(bouton("scene/renommer", None, "Renommer").el(th, move |s: &mut Etat| s.demander_nom(id)))
             .child(mot("Un double-clic sur la scène l'ouvre aussi.", 14.0, 500.0, th.attenue).wrap())
+            .children(crate::scenes::liens(s, id))
     } else {
         c.child(grand_titre(th, "Réglages"))
             .child(mot("Cliquez sur un clip, un titre ou un son pour le régler ici.", 15.0, 500.0, th.attenue).wrap())
@@ -528,22 +535,21 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
             let siens = match n { 0 => "disparaîtra".into(), 1 => "et son calque disparaîtront".into(), n => format!("et ses {n} calques disparaîtront") };
             ("Supprimer cette scène ?", col().gap(14.0)
                 .child(phrase(format!("«\u{a0}{}\u{a0}» {siens} du film. «\u{a0}Annuler\u{a0}» remet tout.", timeline::nom_scene(s, *id))))
+                .children(match s.projet().copies(*id).filter(|x| !x.rangee).count() {
+                    0 => None,
+                    1 => Some(phrase("Elle sera aussi enlevée du montage.".into())),
+                    n => Some(phrase(format!("Elle sera aussi enlevée du montage, où elle est posée {n} fois."))),
+                })
                 .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
                 .child(maintenir::boutons(s)))
         }
-        Fenetre::JeterGroupe(ids) => {
-            let scenes = match s.projet().scenes.iter().filter(|x| ids.contains(&x.id)).count() { 1 => "une scène Motion et ses calques".into(), n => format!("{n} scènes Motion et leurs calques") };
-            ("Supprimer ces éléments ?", col().gap(14.0)
-                .child(phrase(format!("Les {} éléments choisis disparaîtront du film, dont {scenes}. «\u{a0}Annuler\u{a0}» remet tout.", ids.len())))
-                .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
-                .child(maintenir::boutons(s)))
-        }
+        Fenetre::Pretes => ("Scènes toutes prêtes", crate::scenes::galerie(s)),
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Ia => ("Assistant du Studio IA", ia::fenetre(s)),
         Fenetre::Aide => ("Aide", col().gap(12.0)
             .child(phrase("1. Importez vos vidéos et vos photos : elles se suivent toutes seules.".into()))
             .child(phrase("2. Placez la barre blanche où vous voulez, puis « Couper ici ». Cliquez sur un morceau et « Supprimer » pour l'enlever.".into()))
-            .child(phrase("3. La page « Motion » crée des scènes animées : textes, formes, photos. Choisissez un calque, puis une entrée et une sortie. Chaque scène est un bloc rose dans le montage.".into()))
+            .child(phrase("3. La page « Motion » crée des scènes animées : textes, formes, photos. Choisissez un calque, puis une entrée et une sortie. Elle va dans Médias : cliquez dessus pour la poser dans le montage, autant de fois que vous voulez.".into()))
             .child(phrase("4. « Exporter » crée votre vidéo.".into()))
             .child(phrase("Touches : Espace pour lire, C pour couper, Ctrl+D pour dupliquer, Suppr pour enlever, Ctrl+Z pour annuler.".into()))
             .child(phrase("Molette : avancer dans le temps, ou défiler les pistes sur leurs noms. Ctrl+molette : zoomer. Ctrl+clic : choisir plusieurs morceaux. Ctrl+C, X, V : copier, couper, coller.".into()))

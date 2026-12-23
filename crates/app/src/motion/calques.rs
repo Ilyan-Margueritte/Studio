@@ -72,14 +72,15 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         .child(el().absolute(0.0, 0.0).size(2.0, h).fill(th.tete).live_offset(&s.tete));
     let outils = row().w_full().h(54.0).shrink_by(0.0).gap(8.0).items_center()
         .child(scenes(s, cx.window_size().0 >= 1000.0))
+        .children(crate::scenes::bouton_poser(s, cx.window_size().0 >= 1200.0))
         .child(spacer())
-        .child(bouton("motion/derriere", Some(if s.derriere { &ic::OEIL } else { &ic::OEIL_BARRE }), if cx.window_size().0 >= 1200.0 { "Film derrière" } else { "" })
+        .children((!s.scene.is_some_and(|x| s.projet().est_rangee(x))).then(|| bouton("motion/derriere", Some(if s.derriere { &ic::OEIL } else { &ic::OEIL_BARRE }), if cx.window_size().0 >= 1200.0 { "Film derrière" } else { "" })
             .aide("Montrer le film derrière la scène")
             .el(th, |s: &mut Etat| {
                 s.derriere = !s.derriere;
                 s.aller(s.position);
             })
-            .checked(s.derriere))
+            .checked(s.derriere)))
         .child(bouton("motion/aimant", Some(&ic::AIMANT), "").aide("Aimant : coller aux autres calques et aux losanges").fort_si(s.aimant)
             .el(th, |s: &mut Etat| s.aimant = !s.aimant).checked(s.aimant))
         .child(bouton("motion/large", Some(&ic::ZOOM_MOINS), "").aide("Voir plus large").el(th, |s: &mut Etat| s.zoomer(0.7)))
@@ -96,8 +97,11 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
 /// Passer d'une scène à l'autre, en ajouter une.
 fn scenes(s: &Etat, large: bool) -> El {
     let th = &s.theme;
-    let toutes: Vec<_> = s.projet().scenes.iter().map(|x| x.id).collect();
-    let ici = toutes.iter().position(|x| Some(*x) == s.scene);
+    let p = s.projet();
+    // Des copies liées sont une seule scène.
+    let groupes = p.scenes_de_medias();
+    let toutes: Vec<_> = groupes.iter().map(|x| x.id).collect();
+    let ici = s.scene.and_then(|id| toutes.iter().position(|x| p.copies(id).any(|c| c.id == *x)));
     let aller = |cle: &'static str, icone, aide: &'static str, vers: Option<projet::Id>| {
         bouton(cle, Some(icone), "").aide(aide).actif(vers.is_some()).el(th, move |s: &mut Etat| {
             if let Some(id) = vers {
@@ -110,7 +114,7 @@ fn scenes(s: &Etat, large: bool) -> El {
     let titre = match ici {
         None => "Aucune scène".into(),
         Some(i) => {
-            let nom = &s.projet().scenes[i].nom;
+            let nom = &groupes[i].nom;
             if nom.is_empty() { format!("Scène {} sur {}", i + 1, toutes.len()) } else { format!("{nom} ({} sur {})", i + 1, toutes.len()) }
         }
     };
