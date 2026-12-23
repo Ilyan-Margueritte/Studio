@@ -126,7 +126,7 @@ mod tests {
         let json = p.ecrire();
         assert_eq!(Projet::lire(&json).unwrap(), p);
         assert!(Projet::lire(&json[..json.len() / 2]).is_err());
-        assert!(Projet::lire(&json.replace("\"version\": 3", "\"version\": 9")).unwrap_err().contains("plus récente"));
+        assert!(Projet::lire(&json.replace(&format!("\"version\": {}", crate::VERSION), "\"version\": 999")).unwrap_err().contains("plus récente"));
         assert!(Projet::lire(&json.replace("\"duree\": 50", "\"duree\": 49")).is_ok(), "clip et fichier changent ensemble");
         assert!(Projet::lire(&json.replacen("\"duree\": 50", "\"duree\": 49", 1)).is_err());
     }
