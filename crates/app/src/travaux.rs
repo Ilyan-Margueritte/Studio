@@ -7,27 +7,41 @@ use projet::{Action, Genre, Id, Images, Projet};
 use rune::Waker;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// `STUDIO_MAJ` la remplace pendant les essais ; la signature reste exigée.
 const MAJ: &str = "https://github.com/Ilyan-Margueritte/Studio/releases/latest/download/maj.json";
 
 pub enum Demande {
-    /// Fichier choisi par l'utilisateur.
-    Importer(PathBuf),
+    /// Numéro de l'import, et fichier choisi par l'utilisateur.
+    Importer(u32, PathBuf),
+    /// Ajoute un fichier importé à un film qui n'est plus ouvert.
+    Ranger(String, PathBuf, Action),
     /// Vignettes, forme du son et copie légère d'un fichier du film.
     Preparer(PathBuf, Genre, bool),
+    /// Le fichier est-il toujours à sa place ?
+    Verifier(PathBuf),
     /// Petite image d'un film enregistré, pour l'accueil.
     Miniature(String),
 }
 
 pub enum Fait {
-    Importe(PathBuf, Result<Action, String>),
+    Importe(u32, PathBuf, Result<Action, String>),
+    Range(String, PathBuf, Result<(), String>),
+    /// Fichiers du film ouvert retrouvés ailleurs.
+    Retrouve(String, Result<Vec<Action>, String>),
+    /// Le fichier est à sa place, ou non.
+    Present(PathBuf, bool),
     Vignettes(PathBuf, Vec<Vec<u8>>),
+    /// Une vignette, avec son rang, pendant que la copie légère se fait.
+    Vignette(PathBuf, usize, Vec<u8>),
     Volumes(PathBuf, Vec<f32>),
-    Copie(PathBuf, PathBuf),
+    /// La copie légère attend son tour.
+    CopieAFaire(PathBuf),
+    /// `None` : elle n'a pas pu être faite.
+    Copie(PathBuf, Option<PathBuf>),
     /// Nom du film, sa durée, taille et points de l'image.
     Miniature(String, Images, (u32, u32), Vec<u8>),
     Exporte(PathBuf, Result<bool, String>),
@@ -39,21 +53,46 @@ pub enum Fait {
     Modele(Result<(), String>),
 }
 
+/// Compte un travail tant qu'il existe : on ne quitte pas en laissant un `ffmpeg` derrière.
+struct Occupe(Arc<AtomicUsize>);
+
+impl Occupe {
+    fn nouveau(n: &Arc<AtomicUsize>) -> Self {
+        n.fetch_add(1, Ordering::Relaxed);
+        Self(n.clone())
+    }
+}
+
+impl Drop for Occupe {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 pub struct Travaux {
-    demandes: Sender<Demande>,
+    /// Chacun a son fil : un import n'attend ni les vignettes, ni l'accueil.
+    imports: Sender<Demande>,
+    preparations: Sender<Demande>,
+    miniatures: Sender<Demande>,
     envoi: Sender<Fait>,
     faits: Receiver<Fait>,
     reveil: Waker,
     stop: Arc<AtomicBool>,
+    pub occupes: Arc<AtomicUsize>,
     film: Arc<Mutex<Option<PathBuf>>>,
+}
+
+fn fil(mut f: impl FnMut(Demande) + Send + 'static) -> Sender<Demande> {
+    let (envoi, recues) = channel();
+    std::thread::spawn(move || recues.into_iter().for_each(&mut f));
+    envoi
 }
 
 impl Travaux {
     pub fn demarrer(reveil: Waker) -> Self {
-        let (demandes, recues) = channel();
         let (envoi, faits) = channel();
         let (copies, a_copier) = channel::<PathBuf>();
-        let stop = Arc::new(AtomicBool::new(false));
+        let (stop, occupes) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
         let dire = {
             let (envoi, reveil) = (envoi.clone(), reveil.clone());
             move |f| {
@@ -61,68 +100,123 @@ impl Travaux {
                 reveil();
             }
         };
-        std::thread::spawn({
+        let imports = fil({
             let dire = dire.clone();
-            move || {
-                for d in recues {
-                    match d {
-                        Demande::Importer(f) => {
-                            let r = film::importer(&f).map_err(|e| e.to_string());
-                            dire(Fait::Importe(f, r));
-                        }
-                        Demande::Miniature(nom) => {
-                            // Un film abîmé garde une tuile vide : l'erreur est dite quand on l'ouvre.
-                            let Ok(p) = dossier::ouvrir(&nom) else { continue };
-                            let (l, h) = p.format.taille_apercu();
-                            let taille = (l / 4, h / 4);
-                            let rgba = film::Apercu::nouveau(taille).image(&p, &film::origine(), p.duree() / 3);
-                            dire(Fait::Miniature(nom, p.duree(), taille, rgba));
-                        }
-                        Demande::Preparer(f, genre, a_du_son) => {
-                            if genre == Genre::Video {
-                                let _ = copies.send(f.clone());
-                            }
-                            if genre != Genre::Son
-                                && let Ok(v) = media::vignettes(&f)
-                            {
-                                dire(Fait::Vignettes(f.clone(), v));
-                            }
-                            if genre == Genre::Son && a_du_son
-                                && let Ok(v) = media::volumes(&f)
-                            {
-                                dire(Fait::Volumes(f, v));
-                            }
-                        }
-                    }
+            move |d| match d {
+                Demande::Importer(n, f) => {
+                    let r = film::importer(&f).map_err(|e| e.to_string());
+                    dire(Fait::Importe(n, f, r));
+                }
+                Demande::Ranger(film, f, a) => {
+                    let r = partage::agir(&dossier::chemin(&film), vec![a], Duration::from_secs(5)).map(|_| ());
+                    dire(Fait::Range(film, f, r));
+                }
+                _ => {}
+            }
+        });
+        let miniatures = fil({
+            let dire = dire.clone();
+            move |d| {
+                if let Demande::Miniature(nom) = d
+                    && let Some((duree, taille, rgba)) = miniature(&nom)
+                {
+                    dire(Fait::Miniature(nom, duree, taille, rgba));
                 }
             }
         });
+        let preparations = {
+            let dire = dire.clone();
+            let (envoi, recues) = channel();
+            std::thread::spawn(move || {
+                // Sur ce fil et en premier : une copie qu'on vient de rendre utile n'est jamais effacée.
+                dossier::menage();
+                for d in recues {
+                    match d {
+                        Demande::Verifier(f) => {
+                            let la = f.is_file();
+                            dire(Fait::Present(f, la));
+                        }
+                        Demande::Preparer(f, genre, a_du_son) => {
+                            let la = f.is_file();
+                            dire(Fait::Present(f.clone(), la));
+                            match genre {
+                                _ if !la => {}
+                                Genre::Video => {
+                                    if !copie_deja_faite(&f, &dire) {
+                                        if let Ok(v) = media::vignettes(&f, true) {
+                                            dire(Fait::Vignettes(f.clone(), v));
+                                        }
+                                        dire(Fait::CopieAFaire(f.clone()));
+                                        let _ = copies.send(f);
+                                    }
+                                }
+                                Genre::Image => {
+                                    if let Ok(v) = media::vignettes(&f, true) {
+                                        dire(Fait::Vignettes(f, v));
+                                    }
+                                }
+                                Genre::Son => {
+                                    if a_du_son && let Ok(v) = media::volumes(&f) {
+                                        dire(Fait::Volumes(f, v));
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
+            envoi
+        };
         std::thread::spawn({
-            let stop = stop.clone();
+            let (dire, stop, occupes) = (dire.clone(), stop.clone(), Arc::clone(&occupes));
             move || {
                 for f in a_copier {
-                    let Some(copie) = dossier::copie(&f) else { continue };
-                    if copie.is_file() || media::copie_legere(&f, &copie, &stop).is_ok() {
-                        dire(Fait::Copie(f, copie));
+                    let _occupe = Occupe::nouveau(&occupes);
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    // Le même fichier a pu être demandé deux fois.
+                    if copie_deja_faite(&f, &dire) {
+                        continue;
+                    }
+                    let Some(copie) = dossier::copie(&f) else {
+                        dire(Fait::Copie(f, None));
+                        continue;
+                    };
+                    let mut vignettes = vec![];
+                    let r = media::copie_legere(&f, &copie, &stop, |v| {
+                        dire(Fait::Vignette(f.clone(), vignettes.len() / media::OCTETS_VIGNETTE, v.clone()));
+                        vignettes.extend(v);
+                    });
+                    match r {
+                        Ok(()) => {
+                            dossier::garder_vignettes(&copie, &vignettes);
+                            dire(Fait::Copie(f, Some(copie)));
+                        }
+                        Err(_) if stop.load(Ordering::Relaxed) => return,
+                        Err(e) => {
+                            dossier::noter(&format!("copie légère : {e}"));
+                            dire(Fait::Copie(f, None));
+                        }
                     }
                 }
             }
         });
         let film = Arc::new(Mutex::new(None::<PathBuf>));
         std::thread::spawn({
-            let (film, stop, envoi, reveil) = (film.clone(), stop.clone(), envoi.clone(), reveil.clone());
+            let (film, stop) = (film.clone(), stop.clone());
             move || while !stop.load(Ordering::Relaxed) {
                 // Le verrou de ce nom reste pris pendant le relevé : le film ne change pas en route.
                 if let Some(f) = film.lock().expect("jamais empoisonné").as_deref() {
                     for d in partage::relever(f) {
-                        let _ = envoi.send(Fait::Demande(d));
-                        reveil();
+                        dire(Fait::Demande(d));
                     }
                 }
                 std::thread::sleep(Duration::from_millis(300));
             }
         });
-        Self { demandes, envoi, faits, reveil, stop, film }
+        Self { imports, preparations, miniatures, envoi, faits, reveil, stop, occupes, film }
     }
 
     /// Film dont on écoute les demandes des autres programmes.
@@ -131,7 +225,12 @@ impl Travaux {
     }
 
     pub fn demander(&self, d: Demande) {
-        let _ = self.demandes.send(d);
+        let fil = match d {
+            Demande::Importer(..) | Demande::Ranger(..) => &self.imports,
+            Demande::Preparer(..) | Demande::Verifier(_) => &self.preparations,
+            Demande::Miniature(_) => &self.miniatures,
+        };
+        let _ = fil.send(d);
     }
 
     pub fn fait(&self) -> Option<Fait> {
@@ -158,9 +257,11 @@ impl Travaux {
 
     /// Un travail long, seul sur son fil.
     pub fn a_part(&self, f: impl FnOnce() -> Fait + Send + 'static) {
-        let (envoi, reveil) = (self.envoi.clone(), self.reveil.clone());
+        let (envoi, reveil, occupe) = (self.envoi.clone(), self.reveil.clone(), Occupe::nouveau(&self.occupes));
         std::thread::spawn(move || {
-            let _ = envoi.send(f());
+            let fait = f();
+            drop(occupe);
+            let _ = envoi.send(fait);
             reveil();
         });
     }
@@ -171,10 +272,54 @@ impl Travaux {
             Fait::Exporte(sortie, r)
         });
     }
+
+    /// Arrête les travaux de fond et attend qu'ils aient rangé leurs fichiers, `patience` au plus.
+    /// L'export et l'écoute ont leur propre arrêt, à demander avant.
+    pub fn arreter(&self, patience: Duration) {
+        self.stop.store(true, Ordering::Relaxed);
+        let fin = Instant::now() + patience;
+        while self.occupes.load(Ordering::Relaxed) > 0 && Instant::now() < fin {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 impl Drop for Travaux {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
     }
+}
+
+/// Donne la copie légère et ses vignettes si elles sont déjà sur le disque.
+fn copie_deja_faite(f: &std::path::Path, dire: &impl Fn(Fait)) -> bool {
+    let Some(copie) = dossier::copie(f).filter(|c| c.is_file()) else { return false };
+    dossier::servir(&copie);
+    dire(Fait::Copie(f.to_owned(), Some(copie.clone())));
+    let vignettes = dossier::vignettes(&copie).or_else(|| {
+        // Une copie d'une ancienne version n'a pas les siennes.
+        let v = media::vignettes(&copie, false).ok()?;
+        dossier::garder_vignettes(&copie, &v.concat());
+        Some(v)
+    });
+    if let Some(v) = vignettes {
+        dire(Fait::Vignettes(f.to_owned(), v));
+    }
+    true
+}
+
+/// Durée, taille et image d'un film. Gardée sur le disque tant que le film ne change pas.
+fn miniature(nom: &str) -> Option<(Images, (u32, u32), Vec<u8>)> {
+    if let Some(m) = dossier::miniature(nom) {
+        return Some(m);
+    }
+    // Un film abîmé garde une tuile vide : l'erreur est dite quand on l'ouvre.
+    let p = dossier::ouvrir(nom).ok()?;
+    let (l, h) = p.format.taille_apercu();
+    let taille = (l / 4, h / 4);
+    let rgba = film::Apercu::nouveau(taille).image(&p, &film::origine(), p.duree() / 3);
+    // Un fichier absent peut revenir : son image noire ne se garde pas.
+    if p.medias_utiles().all(|m| m.chemin.is_file()) {
+        dossier::garder_miniature(nom, p.duree(), taille, &rgba);
+    }
+    Some((p.duree(), taille, rgba))
 }

@@ -1,6 +1,6 @@
 //! Ce qu'il faut savoir d'un fichier : durée, son, vignettes, forme du son.
 
-use crate::{Erreur, Flux, commande};
+use crate::{Erreur, Flux, commande, commande_de_fond};
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,21 +48,31 @@ pub const HAUTEUR_VIGNETTE: u32 = 54;
 /// Une vignette toutes les 2 secondes.
 pub const VIGNETTE_TOUTES_LES: u32 = 2;
 
-/// Vignettes RGBA d'une vidéo, ou l'unique vignette d'une image.
-pub fn vignettes(f: &Path) -> Result<Vec<Vec<u8>>, Erreur> {
-    let mut c = commande("ffmpeg")?;
-    c.args(["-v", "error", "-i"]).arg(f).args(["-an", "-vf"]).arg(format!(
-        "fps=1/{VIGNETTE_TOUTES_LES}:start_time=0:round=up,scale={LARGEUR_VIGNETTE}:{HAUTEUR_VIGNETTE}:force_original_aspect_ratio=increase:flags=bilinear,crop={LARGEUR_VIGNETTE}:{HAUTEUR_VIGNETTE}"
-    ));
-    c.args(["-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"]);
-    let flux = Flux::lancer(c, (LARGEUR_VIGNETTE * HAUTEUR_VIGNETTE * 4) as usize, 8)?;
+pub const OCTETS_VIGNETTE: usize = (LARGEUR_VIGNETTE * HAUTEUR_VIGNETTE * 4) as usize;
+
+pub(crate) fn filtre_vignettes() -> String {
+    format!(
+        "fps=1/{VIGNETTE_TOUTES_LES}:start_time=0:round=up,scale={LARGEUR_VIGNETTE}:{HAUTEUR_VIGNETTE}:force_original_aspect_ratio=increase:flags=bilinear,crop={LARGEUR_VIGNETTE}:{HAUTEUR_VIGNETTE},format=rgba"
+    )
+}
+
+/// Vignettes RGBA d'une vidéo, ou l'unique vignette d'une image. `premiere` : s'arrête à la première.
+/// Passe après tout le reste. [`crate::copie_legere`] les donne aussi, sans relire la vidéo.
+pub fn vignettes(f: &Path, premiere: bool) -> Result<Vec<Vec<u8>>, Erreur> {
+    let mut c = commande_de_fond("ffmpeg")?;
+    c.args(["-v", "error", "-i"]).arg(f).args(["-an", "-vf", &filtre_vignettes()]);
+    if premiere {
+        c.args(["-frames:v", "1"]);
+    }
+    c.args(["-f", "rawvideo", "pipe:1"]);
+    let flux = Flux::lancer(c, OCTETS_VIGNETTE, 8)?;
     Ok(std::iter::from_fn(|| flux.suivant()).collect())
 }
 
 /// Force du son, de 0 à 1, dix fois par seconde.
 pub fn volumes(f: &Path) -> Result<Vec<f32>, Erreur> {
     const FREQUENCE: usize = 8000;
-    let mut c = commande("ffmpeg")?;
+    let mut c = commande_de_fond("ffmpeg")?;
     c.args(["-v", "error", "-i"]).arg(f);
     c.args(["-vn", "-ac", "1", "-ar", &FREQUENCE.to_string(), "-f", "f32le", "pipe:1"]);
     let flux = Flux::lancer(c, FREQUENCE / 10 * 4, 8)?;
