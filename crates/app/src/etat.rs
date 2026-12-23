@@ -46,6 +46,12 @@ pub enum Fenetre {
     Renommer,
     /// Supprimer ce film.
     Jeter(String),
+    /// Supprimer cette scène.
+    JeterScene(Id),
+    /// Supprimer plusieurs éléments, dont une scène.
+    JeterGroupe(Vec<Id>),
+    /// Changer le nom d'un calque ou d'une scène.
+    Nommer(Id),
     Aide,
     /// Qui écoute les vidéos pour les sous-titres.
     Parole,
@@ -137,6 +143,7 @@ pub struct Etat {
     pub ia: crate::ia::Ia,
     pub onglet: Onglet,
     pub fenetre: Option<Fenetre>,
+    pub maintien: crate::maintenir::Maintien,
     pub avance: bool,
     pub message: Option<String>,
     pub confort: crate::confort::Confort,
@@ -231,6 +238,7 @@ impl Etat {
             ia: crate::ia::Ia::nouveau(),
             onglet: Onglet::Medias,
             fenetre: None,
+            maintien: Default::default(),
             avance: false,
             message: None,
             confort: Default::default(),
@@ -591,6 +599,14 @@ impl Etat {
         if self.choix.is_some_and(|c| !self.existe(c)) {
             self.choix = None;
         }
+        let disparu = match &self.fenetre {
+            Some(Fenetre::JeterScene(id) | Fenetre::Nommer(id)) => !self.existe(*id),
+            Some(Fenetre::JeterGroupe(ids)) => ids.iter().any(|id| !self.existe(*id)),
+            _ => false,
+        };
+        if disparu {
+            self.fenetre = None;
+        }
         self.oublier_les_disparus();
         self.recadrer();
         if self.joue {
@@ -678,10 +694,22 @@ impl Etat {
     }
 
     pub fn supprimer(&mut self) {
-        if self.choix.is_none() {
-            return self.dire("Cliquez d'abord sur le clip à supprimer.");
+        let ids: Vec<_> = self.choisis().collect();
+        let scene = ids.iter().copied().find(|id| self.projet().scenes.iter().any(|x| x.id == *id));
+        match scene {
+            _ if ids.is_empty() => self.dire("Cliquez d'abord sur le clip à supprimer."),
+            None => self.supprimer_tous(ids),
+            Some(id) if ids.len() == 1 => self.demander_supprimer_scene(id),
+            // Une scène dans le groupe : on demande avant, pour tout le groupe.
+            Some(_) => {
+                self.jouer(false);
+                self.fenetre = Some(Fenetre::JeterGroupe(ids));
+            }
         }
-        self.agir_tous(self.choisis().map(|id| Action::Supprimer { id }).collect());
+    }
+
+    pub fn supprimer_tous(&mut self, ids: Vec<Id>) {
+        self.agir_tous(ids.into_iter().map(|id| Action::Supprimer { id }).collect());
     }
 
     pub fn dupliquer(&mut self) {
@@ -1117,6 +1145,8 @@ impl Etat {
             self.recevoir(f);
             change = true;
         }
+        change |= crate::maintenir::battre(self, t, tx);
+        change |= crate::motion::apercu::battre(self, t, tx);
         if self.compteurs.son_en_panne() != self.sans_son {
             self.sans_son = !self.sans_son;
             change = true;

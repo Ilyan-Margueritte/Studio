@@ -76,7 +76,7 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer ia-zoom montage-zoom motion-zoom insertion long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres versions renommer annonce annonce-accueil; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime ia-sans-assistant ia-vide ia-attente ia-proposition ia-clair ia-erreur ia-assistants ia-installer jeter-scene jeter-groupe fiche-animation fiche-continu fiche-losange fiche-scene nommer ia-zoom montage-zoom motion-zoom insertion long-film bruitages bruitages-clair sons-en-ligne sons-en-ligne-clair sons-en-ligne-rien parametres versions renommer annonce annonce-accueil; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
           for s in effets-1 effets-2 effets-texte effets-titres continus formes; do
@@ -94,6 +94,7 @@ jobs:
           target/debug/studio --snap captures/long-petit.png --scene long-film --size 900x540 --at 1
           target/debug/studio --snap captures/parole-petit.png --scene parole-en-ligne --size 900x540 --at 1
           target/debug/studio --snap captures/motion-petit.png --scene motion --size 900x540 --at 1
+          target/debug/studio --snap captures/fiche-petit.png --scene fiche-animation --size 900x540 --at 1
           for s in ia-vide ia-proposition ia-assistants; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
           target/debug/studio --snap captures/accueil-petit.png --scene accueil --size 900x540 --at 1
           for s in parametres versions aide; do target/debug/studio --snap captures/$s-petit.png --scene $s --size 900x520 --at 1; done
@@ -109,6 +110,8 @@ jobs:
           target/debug/studio --tree captures/arbre.json --scene montage --size 1366x768
           target/debug/studio --tree captures/arbre-motion.json --scene motion --size 1366x768
           target/debug/studio --tree captures/arbre-accueil.json --scene accueil-vide --size 1366x768
+          # Même taille que la fenêtre de l'essai sous Windows : les places des boutons s'y lisent.
+          for s in motion fiche-animation fiche-losange jeter jeter-scene; do target/debug/studio --tree captures/arbre-$s-windows.json --scene $s --size 1366x697; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -55,25 +55,27 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 
 ## Accueil
 - Premier écran. Gauche, 320 : le format, puis deux grands blocs de 116 de haut, Montage (vert) et Motion (rose).
-- Droite : les films en tuiles de 232, une vraie image du film, son nom sur toute la largeur, puis sa durée, dupliquer et une corbeille. Supprimer demande confirmation, puis une ligne propose « Le remettre ».
+- Droite : les films en tuiles de 232, une vraie image du film, son nom sur toute la largeur, puis sa durée, dupliquer et une corbeille. Supprimer demande un appui de trois secondes, puis une ligne propose « Le remettre ».
 
 ## Fenêtres
 - 520 de large ; 640 pour Paramètres, Versions et Aide. Titre 19/800, croix de 36. Le contenu défile si la fenêtre de Studio est petite.
 - Paramètres : huit lignes au plus, le nom à gauche (168), les choix à droite, l'actuel en jaune. Pas de bouton « Enregistrer » : tout est gardé tout de suite.
 - Versions : garder en haut, puis une ligne par version, la plus récente d'abord, avec « Revenir à celle-ci » et « Rouvrir en nouveau film ».
+- Supprimer un film ou une scène : bouton orange de 260 x 44, « Maintenir pour supprimer », qui se remplit en trois secondes avec un compte à rebours. Relâcher annule. « Garder » a le focus.
 
 ## Page Motion
 - Une scène à la fois : règle à zéro, lecture limitée à la scène. « Film derrière » montre ou cache le montage dessous.
 - Dans le montage, une scène est un bloc rose sur la piste Motion. Double-clic : elle s'ouvre.
-- Gauche : ajouter (Texte, Photo, Fond, formes), puis les animations du calque choisi en trois onglets, Entrée, Sortie, En continu. Boutons d'ajout de 57 x 50, quatre par rangée. Tuiles d'effet de 78 x 54, trois par rangée : trois instants de l'effet, calculés par le vrai moteur. L'effet en place est jaune.
-- Droite : réglages. Un clic sur une valeur changée la remet comme au départ. Losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
-- Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. Un trait de 5 en bas d'une barre rose montre l'entrée et la sortie. À droite, la courbe du losange choisi, à tirer par ses deux carrés.
+- Gauche : ajouter (Texte, Photo, Fond, formes). Boutons d'ajout de 57 x 50, quatre par rangée.
+- Droite : une seule fiche pour l'objet choisi, son nom en haut, puis deux onglets, Réglages et Animation (Entrée, Sortie, En continu et la courbe du losange choisi). Sans calque choisi, la fiche est celle de la scène. Tuiles d'effet de 78 x 54, trois par rangée : trois instants de l'effet, calculés par le vrai moteur. L'effet en place est jaune.
+- Réglages : un clic sur une valeur changée la remet comme au départ. Losange de 38 x 38, plein quand une image clé est posée à la tête de lecture.
+- Bas : calques, celui du dessus en haut. Rangées de 33, réglages du calque choisi dépliés en rangées de 28. Un trait de 5 en bas d'une barre rose montre l'entrée et la sortie. La courbe se tire par ses deux carrés.
 - Couleur : en premier dans les réglages, douze couleurs prêtes, « Autre… » ouvre trois curseurs avec leurs nuances en blocs à plat. Son losange fait changer la couleur dans le temps ; dans la timeline, il est rempli de sa couleur.
 - Losanges : `Shape` à plat de 14 points, blancs ; orange `#f2542d` quand il est choisi. Jamais un carré tourné.
 - Sur l'image : trait de 2 bleu `#1e8bff`, huit poignées blanches de 12, une poignée ronde pour tourner. La rotation colle à 0, 45, 90°. Un trait rose trace son chemin.
 - Points d'ancrage : pendant qu'on tire un calque, des ronds roses marquent les coins, les milieux et le centre des autres. Il s'y colle à 8 points, et un trait rose de 2 montre où. Même trait dans la timeline, pour les bords, les losanges et la tête. Le bouton Aimant coupe tout.
 - Un calque non déplié montre ses losanges en petit, en bas de sa barre.
-- Sous 1000 points de large, Accueil, Annuler, Refaire et Lire perdent leur texte ; « Enregistré » et la durée totale disparaissent.
+- Accueil, Annuler et Refaire perdent leur texte sous 1170 points de large, Lire sous 1000 ; « Enregistré » et la durée totale disparaissent.
 
 ## Écouter les vidéos
 - Onglet Titres : « Sous-titres automatiques » et « Régler l'écoute » avant les modèles. Pendant l'écoute, une phrase et « Arrêter l'écoute » les remplacent.

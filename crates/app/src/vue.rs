@@ -5,7 +5,7 @@ use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
 use crate::confort::VIF;
-use crate::{accueil, confort, ecoute, fichiers, ia, motion, parametres, timeline, versions};
+use crate::{accueil, confort, ecoute, fichiers, ia, maintenir, motion, parametres, timeline, versions};
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
 use rune_kit::{Dialog, TextArea, TextInput, headless};
@@ -38,6 +38,7 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
     let l = g.gauche.min(large - droite_n - IMAGE.0).max(gauche_n);
     let d = g.droite.min(large - l - IMAGE.0).max(droite_n);
     s.cotes.set((l, d));
+    s.motion.calme.set(cx.is_reduced_motion());
     let page = col().w_full().h_full().gap(4.0).fill(th.fond);
     let mut page = confort::d_un_coup(page, if s.accueil { "accueil" } else { "film" }.into());
     if !s.accueil {
@@ -60,7 +61,7 @@ pub fn vue(s: &Etat, cx: &mut Cx<Etat>) -> El {
         .child(ecran(s, cx))
         .child(match (s.page, ia::droite(s)) {
             (Page::Ia, Some(p)) => remplace(p, "proposition"),
-            (Page::Motion, _) => remplace(motion::reglages(s), &format!("reglages/{:?}", s.choix)),
+            (Page::Motion, _) => remplace(motion::fiche(s), &format!("reglages/{:?}", s.choix)),
             _ => remplace(reglages(s), &format!("reglages/{:?}", s.choix)),
         })
         .child(separation(s, "zone/gauche", "Largeur de la colonne de gauche", Cote::Gauche).absolute(l - 3.0, 0.0).w(10.0).h_full())
@@ -342,6 +343,7 @@ fn reglages(s: &Etat) -> El {
         c.child(grand_titre(th, &timeline::nom_scene(s, id)))
             .child(mot(format!("{nombre} calque{}, {}", if nombre > 1 { "s" } else { "" }, temps(p.bornes(id).1, true)), 15.0, 500.0, th.attenue))
             .child(bouton("scene/ouvrir", Some(&ic::ANIMATION), "Modifier dans Motion").allure(Allure::Fort).el(th, move |s: &mut Etat| s.ouvrir_scene(id)))
+            .child(bouton("scene/renommer", None, "Renommer").el(th, move |s: &mut Etat| s.demander_nom(id)))
             .child(mot("Un double-clic sur la scène l'ouvre aussi.", 14.0, 500.0, th.attenue).wrap())
     } else {
         c.child(grand_titre(th, "Réglages"))
@@ -530,13 +532,33 @@ fn fenetre(s: &Etat, dessus: &mut Vec<El>) {
                 .child(bouton("renommer/versions", Some(&ic::VERSIONS), "Versions du film").el(th, |s: &mut Etat| s.voir_versions())))),
         Fenetre::Parametres => ("Paramètres", parametres::fenetre(s)),
         Fenetre::Versions => ("Versions du film", versions::fenetre(s)),
-        Fenetre::Jeter(nom) => {
-            let n = nom.clone();
-            ("Supprimer ce film ?", col().gap(14.0)
-                .child(phrase(format!("« {nom} » disparaîtra de la liste. Vos vidéos et vos photos d'origine restent sur le PC.")))
-                .child(row().gap(8.0)
-                    .child(bouton("jeter/oui", Some(&ic::CORBEILLE), "Supprimer").allure(Allure::Exporter).el(th, move |s: &mut Etat| s.jeter(&n)))
-                    .child(bouton("jeter/non", None, "Garder").el(th, |s: &mut Etat| s.fenetre = None))))
+        Fenetre::Nommer(id) => {
+            let scene = s.projet().scenes.iter().any(|x| x.id == *id);
+            (if scene { "Nom de la scène" } else { "Nom du calque" }, col().gap(14.0)
+                .child(TextArea::new(&s.motion.nom).label("Nom").width(Some(480.0)).auto_grow(1, 1)
+                    .on_edit(|s: &mut Etat| &mut s.motion.nom).on_submit(|s: &mut Etat, _: &mut rune::Tx| s.nommer()).build(&th.kit))
+                .children(confort::erreur(s))
+                .child(mot("Laissez vide pour revenir au nom automatique.", 14.0, 500.0, th.attenue))
+                .child(row().child(bouton("nommer/garder", None, "Garder ce nom").allure(Allure::Fort).el(th, |s: &mut Etat| s.nommer()))))
+        }
+        Fenetre::Jeter(nom) => ("Supprimer ce film ?", col().gap(14.0)
+            .child(phrase(format!("« {nom} » disparaîtra de la liste. Vos vidéos et vos photos d'origine restent sur le PC.")))
+            .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
+            .child(maintenir::boutons(s))),
+        Fenetre::JeterScene(id) => {
+            let n = s.projet().calques.iter().filter(|c| c.scene == *id).count();
+            let siens = match n { 0 => "disparaîtra".into(), 1 => "et son calque disparaîtront".into(), n => format!("et ses {n} calques disparaîtront") };
+            ("Supprimer cette scène ?", col().gap(14.0)
+                .child(phrase(format!("«\u{a0}{}\u{a0}» {siens} du film. «\u{a0}Annuler\u{a0}» remet tout.", timeline::nom_scene(s, *id))))
+                .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
+                .child(maintenir::boutons(s)))
+        }
+        Fenetre::JeterGroupe(ids) => {
+            let scenes = match s.projet().scenes.iter().filter(|x| ids.contains(&x.id)).count() { 1 => "une scène Motion et ses calques".into(), n => format!("{n} scènes Motion et leurs calques") };
+            ("Supprimer ces éléments ?", col().gap(14.0)
+                .child(phrase(format!("Les {} éléments choisis disparaîtront du film, dont {scenes}. «\u{a0}Annuler\u{a0}» remet tout.", ids.len())))
+                .child(phrase("Restez appuyé trois secondes pour confirmer.".into()))
+                .child(maintenir::boutons(s)))
         }
         Fenetre::Parole => ("Écouter les vidéos", ecoute::fenetre(s)),
         Fenetre::Ia => ("Assistant du Studio IA", ia::fenetre(s)),

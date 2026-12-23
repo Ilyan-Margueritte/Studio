@@ -179,6 +179,9 @@ fn cle(id: Id) -> String {
 pub fn nom_scene(s: &Etat, id: Id) -> String {
     let p = s.projet();
     let rang = p.scenes.iter().position(|x| x.id == id).map_or(0, |i| i + 1);
+    if let Some(x) = p.scenes.iter().find(|x| x.id == id && !x.nom.is_empty()) {
+        return x.nom.clone();
+    }
     let texte = p.calques.iter().find(|c| c.scene == id && !c.texte.trim().is_empty());
     texte.map_or_else(|| format!("Scène {rang}"), |c| format!("Scène {rang} : {}", nom_calque(c)))
 }

@@ -107,6 +107,38 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.annoncer("« Film 3 (copie) » est prêt.");
     }),
     ("motion", motion),
+    ("fiche-animation", |s| {
+        motion(s);
+        let nom = s.projet().calques.last().map(|c| c.id);
+        s.choisir(nom);
+        s.motion.animation = true;
+        s.agir(Action::AnimerCalque { id: s.choix.expect("la maison"), moment: Moment::Continu, effet: Some(Effet::Berce), duree: None });
+        s.aller(8);
+        peindre(s);
+    }),
+    ("fiche-continu", |s| {
+        motion(s);
+        (s.motion.cle, s.motion.animation, s.motion.moment) = (None, true, Moment::Continu);
+        s.agir(Action::AnimerCalque { id: s.choix.expect("la maison"), moment: Moment::Continu, effet: Some(Effet::Berce), duree: None });
+        s.theme = Theme::nouveau(false);
+        s.figer();
+    }),
+    ("fiche-losange", |s| {
+        motion(s);
+        s.motion.animation = true;
+        s.modifier_calque("démo", |c| c.y.cles[0].courbe = anim::Courbe::REBOND);
+        peindre(s);
+    }),
+    ("fiche-scene", |s| {
+        motion(s);
+        s.agir(Action::Renommer { id: s.scene.expect("la démo a une scène"), nom: "Intro".into() });
+        s.choisir(None);
+        s.figer();
+    }),
+    ("nommer", |s| {
+        motion(s);
+        s.demander_nom(s.choix.expect("la maison"));
+    }),
     ("motion-clair", |s| {
         motion(s);
         s.theme = Theme::nouveau(false);
@@ -182,6 +214,18 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         s.jete = Some((Default::default(), "Vieil essai".into()));
         s.fenetre = Some(Fenetre::Jeter("Film 3".into()));
     }),
+    ("jeter-scene", |s| {
+        motion(s);
+        s.demander_supprimer_scene(s.scene.expect("la démo a une scène"));
+        s.maintien.montrer(0.6);
+    }),
+    ("jeter-groupe", |s| {
+        montage(s);
+        s.choisir(s.projet().titres.first().map(|t| t.id));
+        s.aussi = s.projet().scenes.first().map(|x| x.id).into_iter().collect();
+        s.supprimer();
+        s.maintien.montrer(0.3);
+    }),
     ("scene", |s| {
         montage(s);
         s.choisir(s.projet().scenes.first().map(|x| x.id));
@@ -219,7 +263,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("motion-continu", |s| {
         motion(s);
         s.choisir(s.projet().calques.last().map(|c| c.id));
-        s.motion.moment = Moment::Continu;
+        (s.motion.cle, s.motion.animation, s.motion.moment) = (None, true, Moment::Continu);
         s.gouts.bas = 0.7;
     }),
     ("titre-animations", |s| {

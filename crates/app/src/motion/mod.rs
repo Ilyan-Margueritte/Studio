@@ -1,17 +1,20 @@
 //! La page Motion : une scène à la fois, faite de calques dont les réglages changent avec le temps.
 
+pub mod apercu;
 mod calques;
+mod fiche;
 mod panneaux;
 
 pub use calques::calques;
-pub use panneaux::{gauche, onglets, reglages, tuile_effet};
+pub use fiche::fiche;
+pub use panneaux::{gauche, onglets, tuile_effet};
 
-use crate::etat::{Etat, Page};
-use crate::theme::aimanter;
+use crate::etat::{Etat, Fenetre, Page};
+use crate::theme::{Theme, aimanter, mot};
 use projet::{Action, Calque, Effet, Format, Forme, Id, Images, Moment, Passage, Propriete};
 use rendu::Moteur;
-use rune::{Color, Cursor, Cx, Drag, El, Phase, Shape, Tx, el};
-use std::cell::RefCell;
+use rune::{Color, Cursor, Cx, Drag, El, Phase, Shape, Tx, el, row};
+use std::cell::{Cell, RefCell};
 
 const POIGNEE: f32 = 12.0;
 /// Distance entre le bord du calque et la poignée qui tourne.
@@ -33,6 +36,13 @@ pub struct Motion {
     pub teinte: Option<usize>,
     teinte_de: Images,
     pub moment: Moment,
+    /// La fiche montre l'onglet Animation, sinon les réglages.
+    pub animation: bool,
+    pub apercu: apercu::Apercu,
+    /// Le PC demande moins d'animations.
+    pub calme: Cell<bool>,
+    /// Le nom qu'on tape dans la petite fenêtre.
+    pub nom: rune::TextEdit,
     /// Montre aussi les formes moins courantes.
     pub formes: bool,
     /// Montre toutes les animations d'un titre.
@@ -45,7 +55,7 @@ pub struct Motion {
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, formes: false, tous: false, seconde: None, moteur: RefCell::default() }
+        Self { cle: None, vers: None, geste: None, guides: [None; 2], teinte: None, teinte_de: 0, moment: Moment::Entree, animation: false, apercu: Default::default(), calme: Cell::new(false), nom: Default::default(), formes: false, tous: false, seconde: None, moteur: RefCell::default() }
     }
 }
 
@@ -103,6 +113,9 @@ fn nom(p: Propriete) -> &'static str {
 }
 
 pub fn nom_calque(c: &Calque) -> &str {
+    if !c.nom.is_empty() {
+        return &c.nom;
+    }
     match c.forme {
         Forme::Texte => c.texte.lines().next().filter(|t| !t.trim().is_empty()).unwrap_or("Texte"),
         Forme::Rond => "Rond",
@@ -176,8 +189,13 @@ impl Etat {
         self.aller(self.position);
     }
 
-    pub fn supprimer_scene(&mut self) {
-        let Some(id) = self.scene else { return };
+    /// Une scène porte tous ses calques : on demande avant.
+    pub fn demander_supprimer_scene(&mut self, id: Id) {
+        self.jouer(false);
+        self.fenetre = Some(Fenetre::JeterScene(id));
+    }
+
+    pub fn supprimer_scene(&mut self, id: Id) {
         self.jouer(false);
         self.choisir(None);
         // Celle d'à côté prend sa place.
@@ -186,10 +204,11 @@ impl Etat {
         let voisine = toutes.get(i + 1).or(i.checked_sub(1).and_then(|i| toutes.get(i))).copied();
         self.agir(Action::Supprimer { id });
         match voisine {
+            _ if self.page != Page::Motion => {}
             Some(v) => self.ouvrir_scene(v),
             None => self.voir_tout(),
         }
-        self.dire("La scène est supprimée. « Annuler » la remet.");
+        self.annoncer("La scène est supprimée. « Annuler » la remet.");
     }
 
     pub fn dupliquer_scene(&mut self) {
@@ -232,7 +251,14 @@ impl Etat {
         let id = self.agir(Action::AjouterCalque { debut: self.position, forme, scene: self.scene, media: None });
         self.choisir(id);
         self.texte.focused = forme == Forme::Texte;
+        self.motion.animation = false;
         self.suivre_la_scene();
+    }
+
+    /// Un second clic sur l'effet en place l'enlève.
+    pub fn basculer_effet(&mut self, e: Effet) {
+        let neuf = (self.effet_en_place() != Some(e)).then_some(e);
+        self.animer(neuf);
     }
 
     /// Pousse les calques choisis d'un pas. `x` et `y` : -1, 0 ou 1.
@@ -316,6 +342,12 @@ impl Etat {
     /// Moment du calque sous la tête de lecture, ou le plus proche.
     fn moment(&self, c: &Calque) -> Images {
         self.position.clamp(c.debut, c.debut + c.duree - 1) - c.debut
+    }
+
+    /// Une entrée ou une sortie joue à la tête de lecture : le calque n'est pas à sa place.
+    fn effet_en_cours(&self, c: &Calque) -> bool {
+        let (t, long) = (self.moment(c), |p: Option<Passage>| p.map_or(0, |p| p.duree.min(c.duree / 2)));
+        t < long(c.entree) || t >= c.duree - long(c.sortie) && c.sortie.is_some()
     }
 
     fn cadre(&self, c: &Calque) -> [(f64, f64); 4] {
@@ -501,7 +533,7 @@ impl Etat {
         match d.phase {
             Phase::Down => {
                 let Some(debut) = self.calque_choisi().filter(|c| c.id == id).map(|c| c.debut) else { return };
-                (self.motion.cle, self.motion.teinte) = (Some((p, t)), None);
+                (self.motion.cle, self.motion.teinte, self.motion.animation) = (Some((p, t)), None, true);
                 self.motion.vers = Some(t);
                 self.jouer(false);
                 self.aller(debut + t);
@@ -549,7 +581,7 @@ impl Etat {
         let debut = c.debut;
         match d.phase {
             Phase::Down => {
-                (self.motion.cle, self.motion.teinte, self.motion.teinte_de) = (None, Some(i), ici);
+                (self.motion.cle, self.motion.teinte, self.motion.teinte_de, self.motion.animation) = (None, Some(i), ici, false);
                 self.jouer(false);
                 self.aller(debut + ici);
                 d.data = self.defile;
@@ -617,6 +649,7 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
     let th = &s.theme;
     let mut forme = Shape::new();
     let mut curseurs = vec![];
+    let mut etiquette = None;
     if let (Some(c), Some([l, h])) = (s.calque_choisi().filter(|_| !s.joue), cx.layout_size("ecran/zone")) {
         let blanc = Color::srgb(0xffffff);
         let (ix, iy, il, ih) = s.cadre_image(l, h);
@@ -625,26 +658,43 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
                 let (q, m) = s.coins(k, l, h);
                 let entre = |a: usize, b: usize| [(q[a][0] + q[b][0]) / 2.0, (q[a][1] + q[b][1]) / 2.0];
                 for [x, y] in q.into_iter().chain([m, entre(0, 1), entre(1, 2), entre(2, 3), entre(3, 0)]) {
-                    forme = forme.fill(rond(x, y, 4.5), blanc).fill(rond(x, y, 3.0), th.motion);
+                    forme = forme.fill(rond(x, y, 5.0), th.noir).fill(rond(x, y, 3.6), th.motion);
                 }
             }
         }
         if let Some(x) = s.motion.guides[0] {
-            forme = forme.rect([ix + il * x as f32 - 1.0, iy, 2.0, ih], th.motion);
+            let x = ix + il * x as f32;
+            forme = forme.rect([x - 2.0, iy, 4.0, ih], th.noir).rect([x - 1.0, iy, 2.0, ih], th.motion);
         }
         if let Some(y) = s.motion.guides[1] {
-            forme = forme.rect([ix, iy + ih * y as f32 - 1.0, il, 2.0], th.motion);
+            let y = iy + ih * y as f32;
+            forme = forme.rect([ix, y - 2.0, il, 4.0], th.noir).rect([ix, y - 1.0, il, 2.0], th.motion);
         }
-        forme = chemin(c, forme, th.motion, |x, y| [ix + x as f32 * il, iy + y as f32 * ih]);
+        forme = chemin(c, forme, th, |x, y| [ix + x as f32 * il, iy + y as f32 * ih]);
         let (q, centre) = s.coins(c, l, h);
-        forme = forme.stroke([q[0], q[1], q[2], q[3], q[0]], 2.0, th.focus);
+        let bouge = s.effet_en_cours(c);
+        if bouge {
+            // L'effet emmène le calque ailleurs : ce cadre est sa place, pas son image.
+            forme = pointille(&q, forme, th);
+            let (x, haut, bas) = q.iter().fold((l, h, 0.0_f32), |(x, a, b), p| (x.min(p[0]), a.min(p[1]), b.max(p[1])));
+            // Sous le cadre, sinon au-dessus, sinon dedans : jamais sur une poignée.
+            // Un cadre étroit : l'étiquette passe aussi au-dessus de la poignée qui tourne.
+            let dessus = if centre[0] - x < 116.0 { 72.0 } else { 34.0 };
+            let y = if bas + 34.0 <= h { bas + 10.0 } else if haut >= dessus { haut - dessus } else { haut.max(0.0) + 12.0 };
+            etiquette = Some(row().absolute((x + 12.0).clamp(0.0, (l - 96.0).max(0.0)), y.clamp(0.0, (h - 24.0).max(0.0))).h(22.0).px(7.0).items_center().fill(th.noir)
+                .child(mot("Place finale", 13.0, 600.0, blanc)));
+        } else {
+            forme = forme.stroke([q[0], q[1], q[2], q[3], q[0], q[1]], 4.5, th.noir).stroke([q[0], q[1], q[2], q[3], q[0], q[1]], 2.0, th.focus);
+        }
         for (p, [x, y]) in poignees(&q, centre, l, h) {
             let m = POIGNEE / 2.0;
             forme = if p == Poignee::Tourne {
                 let haut = [(q[0][0] + q[1][0]) / 2.0, (q[0][1] + q[1][1]) / 2.0];
-                forme.stroke([haut, [x, y]], 2.0, th.focus).fill(rond(x, y, m + 2.0), th.focus).fill(rond(x, y, m), blanc)
+                forme.stroke([haut, [x, y]], 4.5, th.noir).stroke([haut, [x, y]], 2.0, th.focus)
+                    .fill(rond(x, y, m + 3.2), th.noir).fill(rond(x, y, m + 2.0), th.focus).fill(rond(x, y, m), blanc)
             } else {
-                forme.rect([x - m - 1.0, y - m - 1.0, POIGNEE + 2.0, POIGNEE + 2.0], th.focus).rect([x - m + 1.0, y - m + 1.0, POIGNEE - 2.0, POIGNEE - 2.0], blanc)
+                forme.rect([x - m - 2.2, y - m - 2.2, POIGNEE + 4.4, POIGNEE + 4.4], th.noir)
+                    .rect([x - m - 1.0, y - m - 1.0, POIGNEE + 2.0, POIGNEE + 2.0], th.focus).rect([x - m + 1.0, y - m + 1.0, POIGNEE - 2.0, POIGNEE - 2.0], blanc)
             };
             let fleche = match p {
                 Poignee::Tourne => Cursor::Grab,
@@ -659,11 +709,28 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
     el().key("motion/prises").absolute(0.0, 0.0).w_full().h_full().clip_soft(0.0).cursor(Cursor::Move)
         .on_drag(|s: &mut Etat, d: &mut Drag, _| s.tirer(Souris { phase: d.phase, x: d.x, y: d.y, w: d.w, h: d.h, dx: d.dx, dy: d.dy, annule: d.cancelled() }))
         .child(el().absolute(0.0, 0.0).w_full().h_full().shape(forme))
+        .children(etiquette)
         .children(curseurs)
 }
 
+/// Un trait coupé tous les 10 points, le long des quatre bords.
+fn pointille(q: &[[f32; 2]; 4], mut forme: Shape, th: &Theme) -> Shape {
+    const PAS: f32 = 10.0;
+    for i in 0..4 {
+        let ([ax, ay], [bx, by]) = (q[i], q[(i + 1) % 4]);
+        // Un calque immense dépasse de l'écran : pas plus de 200 traits par bord.
+        let n = ((bx - ax).hypot(by - ay) / PAS).clamp(1.0, 200.0).round();
+        let a = |k: f32| [ax + (bx - ax) * k / n, ay + (by - ay) * k / n];
+        for k in 0..n as usize {
+            let (d, f) = (a(k as f32), a(k as f32 + 0.6));
+            forme = forme.stroke([d, f], 4.5, th.noir).stroke([d, f], 2.0, th.focus);
+        }
+    }
+    forme
+}
+
 /// Trait suivi par le calque d'un losange de position à l'autre.
-fn chemin(c: &Calque, mut forme: Shape, couleur: Color, place: impl Fn(f64, f64) -> [f32; 2]) -> Shape {
+fn chemin(c: &Calque, mut forme: Shape, th: &Theme, place: impl Fn(f64, f64) -> [f32; 2]) -> Shape {
     let mut temps: Vec<Images> = c.x.cles.iter().chain(&c.y.cles).map(|k| k.t as Images).collect();
     temps.sort_unstable();
     temps.dedup();
@@ -672,10 +739,10 @@ fn chemin(c: &Calque, mut forme: Shape, couleur: Color, place: impl Fn(f64, f64)
         let t = debut + (fin - debut) * i / 60;
         place(c.x.a(t), c.y.a(t))
     }).collect();
-    forme = forme.stroke(points, 2.0, couleur);
+    forme = forme.stroke(points.clone(), 4.5, th.noir).stroke(points, 2.0, th.motion);
     for t in temps {
         let [x, y] = place(c.x.a(t), c.y.a(t));
-        forme = forme.fill(losange(x, y, 6.0), couleur);
+        forme = forme.fill(losange(x, y, 8.0), th.noir).fill(losange(x, y, 6.0), th.motion);
     }
     forme
 }
@@ -837,12 +904,23 @@ mod tests {
         let premiere = s.scene;
         s.nouvelle_scene();
         assert_ne!(s.scene, premiere);
-        s.supprimer_scene();
+        s.supprimer_scene(s.scene.unwrap());
         assert_eq!((s.scene, s.projet().scenes.len(), s.projet().calques.len()), (premiere, 1, 1));
-        s.supprimer_scene();
+        s.supprimer_scene(s.scene.unwrap());
         assert!(s.scene.is_none() && s.projet().calques.is_empty());
         s.annuler();
         assert_eq!((s.scene, s.projet().calques.len()), (premiere, 1), "elle revient");
+    }
+
+    #[test]
+    fn le_cadre_dit_quand_un_effet_joue() {
+        let mut s = etat();
+        let id = s.choix.unwrap();
+        s.agir(Action::AnimerCalque { id, moment: Moment::Entree, effet: Some(Effet::Lettres), duree: Some(20) });
+        s.agir(Action::AnimerCalque { id, moment: Moment::Continu, effet: Some(Effet::Flotte), duree: None });
+        s.agir(Action::AnimerCalque { id, moment: Moment::Sortie, effet: Some(Effet::Bas), duree: Some(10) });
+        let ici = |s: &mut Etat, t| { s.position = t; s.effet_en_cours(s.calque_choisi().unwrap()) };
+        assert_eq!([0, 19, 20, 139, 140, 149].map(|t| ici(&mut s, t)), [true, true, false, false, true, true]);
     }
 
     #[test]

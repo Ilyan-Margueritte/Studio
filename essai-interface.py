@@ -47,6 +47,14 @@ def cliquer(x, y, vers=None, double=False):
     u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.3)
 
 
+def maintenir(x, y, secondes):
+    p = wintypes.POINT(x, y)
+    u.ClientToScreen(fenetre, ctypes.byref(p))
+    u.SetCursorPos(p.x, p.y); time.sleep(0.15)
+    u.mouse_event(2, 0, 0, 0, 0); time.sleep(secondes)
+    u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.3)
+
+
 def avec_ctrl(x, y):
     u.keybd_event(CTRL, 0, 0, 0); cliquer(x, y); u.keybd_event(CTRL, 0, 2, 0); time.sleep(0.2)
 
@@ -172,21 +180,27 @@ cliquer(L - 70, H - 301)  # Tout voir
 
 # Page Motion : un rond, une animation, la souris sur l'image, un losange.
 cliquer(643, 27)
-cliquer(229, 131)
+cliquer(51, 205)
 attendre("le rond est ajouté", lambda: film()["calques"][0]["forme"] == "rond")
-cliquer(219, 393)
-attendre("il rebondit", lambda: film()["calques"][0]["entree"]["effet"] == "rebondit")
+cliquer(1292, 217)  # onglet Animation
+cliquer(1229, 369)
+attendre("il arrive de la gauche", lambda: film()["calques"][0]["entree"]["effet"] == "gauche")
+cliquer(1229, 369)
+attendre("un second clic enlève l'effet", lambda: film()["calques"][0]["entree"] is None)
+cliquer(1229, 369)
+attendre("l'effet est remis", lambda: film()["calques"][0]["entree"]["effet"] == "gauche")
 time.sleep(4); capture("5b-motion")
-milieu = 58 + (H - 54 - min(max(H * 0.4, 200), 310) - 8 - 54) / 2
+milieu = 58 + (H - 54 - min(max(H * 0.34, 200), 310) - 8 - 54) / 2
 cliquer(682, round(milieu), vers=(782, round(milieu)))
 attendre("le rond suit la souris", lambda: film()["calques"][0]["x"]["base"] > 0.6)
 avant_x = film()["calques"][0]["x"]["base"]
 touche(0x27)
 attendre("la flèche pousse le rond", lambda: 0.001 < film()["calques"][0]["x"]["base"] - avant_x < 0.005)
-cliquer(1333, 271)
+cliquer(1168, 217)  # onglet Réglages
+cliquer(1333, 415)
 attendre("un losange est posé", lambda: len(film()["calques"][0]["x"]["cles"]) == 1)
 capture("5c-losange")
-cliquer(1250, 168)
+cliquer(1250, 310)
 attendre("le rond devient orange", lambda: film()["calques"][0]["couleur"] == [242, 84, 45])
 
 # Un agent travaille sur le film pendant qu'il est ouvert.
@@ -204,7 +218,13 @@ cliquer(200, H - 40)  # la liste, pour quitter les champs
 touche(CTRL, ord("Z")); touche(CTRL, ord("Z"))
 attendre("Annuler enlève ce que l'agent a fait", lambda: len(film()["calques"]) == 1)
 # Supprimer la scène, puis la remettre.
-cliquer(378, round(H - min(max(H * 0.4, 200), 310) + 27))
+cliquer(394, round(H - min(max(H * 0.34, 200), 310) + 27))
+time.sleep(0.8); capture("5d-supprimer-la-scene")
+# Un clic, ou lâcher trop tôt, ne supprime rien.
+bouton = (L // 2 - 110, H // 2 + 56)
+cliquer(*bouton); maintenir(*bouton, 1.5); time.sleep(1)
+assert film()["scenes"], "un appui court a supprimé la scène"
+maintenir(*bouton, 3.6)
 attendre("la scène est supprimée", lambda: not film()["scenes"] and not film()["calques"])
 time.sleep(0.5); capture("5d-scene-supprimee")
 touche(CTRL, ord("Z"))
@@ -269,7 +289,10 @@ time.sleep(2); capture("10-rouvert")
 fichier = donnees / "films/Film 1.json"
 capture("10a-accueil")
 cliquer(556, 242); time.sleep(0.8); capture("10b-supprimer")
-cliquer(L // 2 - 180, H // 2 + 58)
+bouton = (L // 2 - 110, H // 2 + 56)
+cliquer(*bouton); time.sleep(1)
+assert fichier.exists(), "un clic a supprimé le film"
+maintenir(*bouton, 3.6)
 attendre("le film est dans la corbeille", lambda: not fichier.exists() and list((donnees / "corbeille").iterdir()))
 time.sleep(0.5); capture("10c-supprime")
 cliquer(L - 97, 87)
