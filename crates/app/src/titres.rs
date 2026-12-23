@@ -12,7 +12,7 @@ const PREMIERES: usize = 9;
 
 impl Etat {
     /// Un titre n'a pas d'effet continu : l'onglet ouvert sur la page Motion ne compte pas.
-    fn moment_titre(&self) -> Moment {
+    pub fn moment_titre(&self) -> Moment {
         if self.motion.moment == Moment::Sortie { Moment::Sortie } else { Moment::Entree }
     }
 
@@ -44,13 +44,19 @@ pub fn animations(s: &Etat, t: &Titre) -> El {
     let effets = moment.effets().iter().copied().enumerate()
         .filter(|(i, e)| actuel == Some(*e) || (s.motion.tous || *i < PREMIERES) && (nombre || *e != Effet::Compteur));
     let tuiles = row().w_full().flex_wrap().gap(6.0)
-        .children(effets.map(|(_, e)| tuile_effet(s, e, moment, actuel == Some(e), |s, e| s.animer_titre(Some(e)))));
+        .children(effets.map(|(_, e)| tuile_effet(s, e, moment, actuel == Some(e), |s, e| {
+            // Un second clic l'enlève, comme sur la page Motion.
+            let neuf = (s.effet_en_place() != Some(e)).then_some(e);
+            s.animer_titre(neuf);
+        })));
     let boutons = row().w_full().gap(6.0)
         .child(bouton("titre/sans", None, "Aucune").fort_si(actuel.is_none()).el(th, |s: &mut Etat| s.animer_titre(None)))
         .child(spacer())
         .child(bouton("titre/revoir", Some(&ic::LIRE), "Revoir").aide("Revoir l'animation").el(th, |s: &mut Etat| s.montrer_titre()));
     let toutes = if s.motion.tous { ("Moins d'animations", &ic::HAUT) } else { ("Toutes les animations", &ic::BAS) };
-    let mut c = col().w_full().gap(10.0).child(onglets(s, moment, &[(Moment::Entree, "Entrée"), (Moment::Sortie, "Sortie")])).child(boutons);
+    let mut c = col().w_full().gap(10.0).child(onglets(s, moment, &[(Moment::Entree, "Entrée", t.effet(Moment::Entree).is_some()), (Moment::Sortie, "Sortie", t.effet(Moment::Sortie).is_some())])).child(boutons);
+    // La durée passe après les tuiles : poser un effet ne les déplace pas.
+    c = c.child(tuiles).child(bouton("titre/toutes", Some(toutes.1), toutes.0).el(th, |s: &mut Etat| s.motion.tous = !s.motion.tous));
     let passage = if moment == Moment::Sortie { t.sortie } else { t.entree };
     if let Some(p) = passage.filter(|p| p.duree > 0) {
         // Au-delà de la moitié du titre, une durée ne change plus rien.
@@ -64,5 +70,5 @@ pub fn animations(s: &Etat, t: &Titre) -> El {
                 }
             }));
     }
-    c.child(tuiles).child(bouton("titre/toutes", Some(toutes.1), toutes.0).el(th, |s: &mut Etat| s.motion.tous = !s.motion.tous))
+    c
 }

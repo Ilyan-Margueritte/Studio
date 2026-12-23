@@ -1,16 +1,13 @@
-//! Les deux colonnes de la page Motion : ajouter et animer, puis régler.
+//! Ce que montrent les colonnes de la page Motion : ajouter, régler, animer.
 
-use super::{cle_a, losange, mettre, nom, nom_calque, oter_cle, oter_couleur};
+use super::apercu::{self, HAUT, TUILE, pastille};
+use super::{cle_a, losange, mettre, nom, oter_cle, oter_couleur};
 use crate::etat::Etat;
 use crate::icones as ic;
-use crate::theme::{Allure, Curseur, Unite, appuyable, bouton, mot};
-use crate::vue::{MARGES, champ_texte, couleurs, grand_titre, rgb};
+use crate::theme::{Curseur, Unite, appuyable, bouton, mot};
+use crate::vue::{champ_texte, couleurs, grand_titre, rgb};
 use projet::{Action, Calque, Effet, Forme, Moment, Piste, Propriete};
 use rune::{Color, El, Icon, ScrollSpec, Shape, Tx, col, el, icon, row};
-
-/// Trois tuiles par rangée : sur un écran de 768 de haut, on doit en voir sans défiler.
-const TUILE: f32 = 78.0;
-const HAUT: f32 = 54.0;
 
 fn nom_effet(e: Effet, m: Moment) -> &'static str {
     let part = m == Moment::Sortie;
@@ -56,7 +53,7 @@ fn nom_effet(e: Effet, m: Moment) -> &'static str {
         Effet::Flotte => "Flotte",
         Effet::Pulse => "Bat",
         Effet::Tremble => "Tremble",
-        Effet::TourneSansFin => "Tourne",
+        Effet::TourneSansFin => "Tournoie",
         Effet::ZoomLent => "Zoom lent",
         Effet::Berce => "Se berce",
         Effet::Clignote => "Clignote",
@@ -68,75 +65,20 @@ fn nom_effet(e: Effet, m: Moment) -> &'static str {
     }
 }
 
-/// Trois instants de l'effet, du plus pâle au plus net : la tuile montre vraiment ce qu'il fait.
-fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
-    let (cx, cy, r) = (TUILE / 2.0, 19.0, 7.0_f32);
-    let mut forme = Shape::new();
-    let depart = moment == Moment::Sortie;
-    // Un rectangle à sa place, avec son propre mouvement.
-    let bloc = |forme: Shape, [x, y]: [f32; 2], [a, b]: [f32; 2], rotation: f64, clair: f32| {
-        let (sin, cos) = (rotation.to_radians() as f32).sin_cos();
-        let coin = |u: f32, v: f32| [x + u * a * cos - v * b * sin, y + u * a * sin + v * b * cos];
-        forme.fill(vec![coin(-1.0, -1.0), coin(1.0, -1.0), coin(1.0, 1.0), coin(-1.0, 1.0)], encre.alpha(clair))
-    };
-    if e == Effet::Compteur {
-        // Trois barres qui montent.
-        for (i, haut) in [8.0, 15.0, 24.0].into_iter().enumerate() {
-            let i = if depart { 2 - i } else { i } as f32;
-            forme = forme.rect([cx - 17.0 + i * 13.0, cy + 12.0 - haut, 9.0, haut], encre.alpha(haut / 24.0));
-        }
-        return forme;
-    }
-    if e.decoupe() {
-        for i in 0..5 {
-            let m = e.morceau(0.6, depart, i, 5).avec(e.lettre_sans_fin(0.9, i * 2));
-            let place = [cx - 24.5 + i as f32 * 12.0 + m.dx as f32 * 5.0, cy + (m.dy * 24.0).clamp(-12.0, 12.0) as f32];
-            forme = bloc(forme, place, [m.large as f32 * 4.5, m.haut as f32 * 7.0], m.rotation, m.opacite.max(0.2) as f32);
-        }
-        if e == Effet::Curseur {
-            forme = forme.rect([cx + 7.0, cy - 10.0, 3.0, 20.0], encre);
-        }
-        return forme;
-    }
-    if e == Effet::Clignote {
-        for (i, clair) in [1.0, 0.2, 1.0].into_iter().enumerate() {
-            forme = bloc(forme, [cx + (i as f32 - 1.0) * 22.0, cy], [r, r], 0.0, clair);
-        }
-        return forme;
-    }
-    for i in 0..3 {
-        let clair = [0.3, 0.55, 1.0][if depart { 2 - i } else { i }];
-        let continu = moment == Moment::Continu;
-        // Ce qui change de place le montre lui-même ; le reste se lit de gauche à droite.
-        let bouge = matches!(e, Effet::Gauche | Effet::Droite | Effet::Haut | Effet::Bas | Effet::Tombe | Effet::Flotte | Effet::VaEtVient);
-        let m = if continu {
-            e.sans_fin(if e == Effet::Battement { [0.0, 0.42, 0.17] } else { [0.05, 0.3, 0.65] }[i], [0.0, 0.5, 1.0][i])
-        } else {
-            // Une arrivée ralentit : ses premiers instants montrent d'où elle vient.
-            e.passage(if depart { [1.0, 0.4, 0.12] } else if bouge { [0.02, 0.12, 1.0] } else { [0.12, 0.4, 1.0] }[i], depart)
-        };
-        let depuis = if bouge { 0.0 } else { (i as f32 - 1.0) * 23.0 };
-        // Ces effets sont discrets : la tuile les exagère.
-        let (loin, fois) = if continu { (340.0, 4.0) } else { (180.0, 1.0) };
-        let echelle = |v: f64| (1.0 + (v as f32 - 1.0) * fois).clamp(0.0, 1.6) * r;
-        let x = cx + depuis + (m.dx as f32 * loin + m.hors.0 as f32 * 30.0).clamp(-30.0, 30.0);
-        let y = cy + (m.dy as f32 * loin * 0.5 + m.hors.1 as f32 * 16.0).clamp(-12.0, 8.0);
-        let tours = if continu && e != Effet::TourneSansFin { f64::from(fois) } else { 1.0 };
-        let (debut, fin) = (m.bande.0 as f32, m.bande.1 as f32);
-        let taille = [echelle(m.large) * (fin - debut), echelle(m.haut)];
-        forme = bloc(forme, [x + (debut + fin - 1.0) * r, y], taille, m.rotation * tours, clair * m.opacite.max(0.3) as f32);
-    }
-    forme
-}
-
-/// Une tuile à cliquer pour donner un effet. La tuile en place est jaune.
+/// Une tuile à cliquer pour donner un effet. Survolée, elle le joue. Un second clic l'enlève.
 pub fn tuile_effet(s: &Etat, e: Effet, moment: Moment, choisi: bool, action: fn(&mut Etat, Effet)) -> El {
     let th = &s.theme;
-    let encre = if choisi { th.sur_choix } else { th.encre };
-    let tuile = col().size(TUILE, HAUT).fill(if choisi { th.choix } else { th.bouton }).justify_end().items_center().pb(4.0)
-        .child(el().absolute(0.0, 0.0).size(TUILE, HAUT).shape(dessin(e, moment, encre)))
-        .child(mot(nom_effet(e, moment), 13.0, 600.0, encre));
-    appuyable(tuile, &format!("effet/{e:?}"), nom_effet(e, moment), true, th, move |s: &mut Etat| action(s, e)).checked(choisi)
+    let encre = apercu::encre(s, e);
+    let image = el().absolute(0.0, 0.0).size(TUILE, HAUT);
+    let image = if s.motion.apercu.joue(e, moment) { image.live_shape(&s.motion.apercu.forme) } else { image.shape(apercu::dessin(e, moment, encre)) };
+    let nom = nom_effet(e, moment);
+    let tuile = col().size(TUILE, HAUT).clip_soft(0.0).fill(if choisi { th.choix } else { th.bouton }).justify_end().items_center().pb(4.0)
+        .child(image)
+        .child(mot(nom, 13.0, 600.0, encre));
+    let aide = if choisi { format!("{nom}, en place : un clic l'enlève") } else { nom.into() };
+    appuyable(tuile, &format!("effet/{e:?}"), &aide, true, th, move |s: &mut Etat| action(s, e)).checked(choisi)
+        .on_hover_change(move |s: &mut Etat, dedans, _| apercu::survoler(s, e, moment, dedans))
+        .on_focus_change(move |s: &mut Etat, dedans, tx: &mut Tx| apercu::survoler(s, e, moment, dedans && tx.focus_visible()))
 }
 
 /// Les formes moins courantes, derrière « Plus… ».
@@ -149,13 +91,12 @@ static AUTRES: [(Forme, &str, &Icon); 7] = [
 pub fn gauche(s: &Etat) -> El {
     let th = &s.theme;
     let tuile = |titre: &'static str, icone| {
-        col().size(57.0, 50.0).fill(th.bouton).center().gap(3.0).child(icon(icone, 19.0).color(th.encre)).child(mot(titre, if titre.len() > 7 { 12.0 } else { 13.0 }, 600.0, th.encre))
+        col().size(TUILE, 62.0).fill(th.bouton).center().gap(4.0).child(icon(icone, 22.0).color(th.encre)).child(mot(titre, 14.0, 600.0, th.encre))
     };
     let ajouter = |forme: Forme, titre: &'static str, icone| {
         appuyable(tuile(titre, icone), titre, titre, true, th, move |s: &mut Etat| s.ajouter_calque(forme))
     };
     let photo = appuyable(tuile("Photo", &ic::PHOTO), "Photo", "Photo", true, th, |s: &mut Etat, tx: &mut Tx| s.demander_fichiers(Piste::Motion, tx));
-    // Les autres formes restent repliées : les animations, dessous, se voient sans défiler.
     let (titre, icone, aide) = if s.motion.formes { ("Moins", &ic::HAUT, "Moins de formes") } else { ("Plus…", &ic::BAS, "Plus de formes") };
     let plus = appuyable(tuile(titre, icone), "Plus de formes", aide, true, th, |s: &mut Etat| s.motion.formes = !s.motion.formes);
     let contenu = col().w_full().padding(12.0).gap(12.0)
@@ -166,83 +107,77 @@ pub fn gauche(s: &Etat) -> El {
             .child(ajouter(Forme::Carre, "Carré", &ic::CARRE)).child(ajouter(Forme::Triangle, "Triangle", &ic::TRIANGLE))
             .child(ajouter(Forme::Etoile, "Étoile", &ic::ETOILE)).child(plus)
             .children(if s.motion.formes { &AUTRES[..] } else { &[] }.iter().map(|(forme, titre, icone)| ajouter(*forme, *titre, *icone))))
-        .child(grand_titre(th, "Animations"))
-        .child(animations(s));
+        .child(mot("Cliquez : il se pose au milieu de l'image, à la tête de lecture.", 14.0, 500.0, th.attenue).wrap());
     col().key("motion/gauche").w(s.cotes.get().0).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 
-/// Choisir quand joue l'effet.
-pub fn onglets(s: &Etat, ouvert: Moment, moments: &[(Moment, &'static str)]) -> El {
+/// Choisir quand joue l'effet. Un point dit où il y en a déjà un.
+pub fn onglets(s: &Etat, ouvert: Moment, moments: &[(Moment, &'static str, bool)]) -> El {
     let th = &s.theme;
-    row().w_full().children(moments.iter().map(|&(m, titre)| {
+    row().w_full().children(moments.iter().map(|&(m, titre, mis)| {
         let choisi = ouvert == m;
-        let e = col().grow(1.0).h(36.0).center()
+        // « En continu » est plus long : sa part aussi.
+        let e = row().grow(if m == Moment::Continu { 1.3 } else { 1.0 }).h(36.0).gap(5.0).items_center().justify_center()
             .border_sides([0.0, 0.0, 4.0, 0.0], if choisi { th.choix } else { th.ligne })
-            .child(mot(titre, 15.0, 700.0, if choisi { th.encre } else { th.attenue }));
-        appuyable(e, &format!("moment/{titre}"), titre, true, th, move |s: &mut Etat| s.motion.moment = m).role("tab")
+            .child(mot(titre, 15.0, 700.0, if choisi { th.encre } else { th.attenue }))
+            .children(mis.then(|| pastille(s)));
+        let aide = if mis { format!("{titre}, un effet est posé") } else { titre.into() };
+        appuyable(e, &format!("moment/{titre}"), &aide, true, th, move |s: &mut Etat| s.motion.moment = m).role("tab")
     }))
 }
 
-fn animations(s: &Etat) -> El {
+/// Entrée, sortie, en continu : les effets prêts du calque choisi.
+pub fn animations(s: &Etat) -> El {
     let th = &s.theme;
+    let Some(k) = s.calque_choisi() else { return col() };
     let ouvert = s.motion.moment;
-    let c = col().w_full().gap(10.0).child(onglets(s, ouvert, &[(Moment::Entree, "Entrée"), (Moment::Sortie, "Sortie"), (Moment::Continu, "En continu")]));
-    let Some(k) = s.calque_choisi() else {
-        return c.child(mot("Choisissez d'abord un calque, dans l'image ou dans la liste du bas.", 15.0, 500.0, th.attenue).wrap());
-    };
-    let actuel = match ouvert {
-        Moment::Continu => k.continu,
-        _ => s.passage().map(|p| p.effet),
-    };
-    let mut c = c;
-    if actuel.is_some() {
-        let mut r = row().w_full().gap(6.0).items_end();
-        if let Some(p) = s.passage() {
-            let id = k.id;
-            // Au-delà de la moitié du calque, une durée ne change plus rien.
-            let max = ((k.duree / 2) as f32 / 30.0).clamp(0.2, 3.0);
-            r = r.child(Curseur { cle: "passage/duree", nom: "Durée", valeur: (p.duree as f32 / 30.0).min(max), min: 0.1, max, unite: Unite::Secondes, repos: None }
-                .el(th, s.cotes.get().0 - MARGES - 88.0, move |s: &mut Etat, v: f32, fini| {
-                    let duree = Some((v * 30.0).round() as u32);
-                    s.regler(id, "durée de l'effet", Action::AnimerCalque { id, moment: ouvert, effet: Some(p.effet), duree }, fini);
-                    if fini {
-                        s.revoir_effet();
-                    }
-                }));
-        }
-        c = c.child(r
-            .child(bouton("passage/revoir", Some(&ic::LIRE), "").aide("Revoir l'animation").el(th, |s: &mut Etat| s.revoir_effet()).w(38.0))
-            .child(bouton("passage/enlever", Some(&ic::CORBEILLE), "").aide("Enlever l'animation").el(th, |s: &mut Etat| s.animer(None)).w(38.0)));
-    }
+    let mut c = col().w_full().gap(10.0).child(onglets(s, ouvert, &[
+        (Moment::Entree, "Entrée", k.entree.is_some()),
+        (Moment::Sortie, "Sortie", k.sortie.is_some()),
+        (Moment::Continu, "En continu", k.continu.is_some()),
+    ]));
+    let actuel = s.effet_en_place();
+    // Toujours là : poser un effet ne déplace pas les tuiles, le second clic tombe au même endroit.
+    c = c.child(row().w_full().gap(6.0)
+        .child(bouton("passage/revoir", Some(&ic::LIRE), "Revoir").aide("Revoir l'animation").actif(actuel.is_some()).el(th, |s: &mut Etat| s.revoir_effet()).w(120.0))
+        .child(bouton("passage/enlever", Some(&ic::CORBEILLE), "Enlever").aide("Enlever l'animation").actif(actuel.is_some()).el(th, |s: &mut Etat| s.animer(None)).w(120.0)));
     // Un effet déjà en place reste montré, même s'il ne va plus au calque.
     let proposes: Vec<_> = k.effets(ouvert, s.plein(k)).collect();
     let montres = ouvert.effets().iter().copied().filter(|e| proposes.contains(e) || actuel == Some(*e));
-    c.child(row().w_full().flex_wrap().gap(6.0).children(montres.map(|e| {
-        tuile_effet(s, e, ouvert, actuel == Some(e), |s, e| s.animer(Some(e)))
-    })))
-    .children(crate::sons::bouton_effet(s))
+    c = c.child(row().w_full().flex_wrap().gap(6.0).children(montres.map(|e| tuile_effet(s, e, ouvert, actuel == Some(e), |s, e| s.basculer_effet(e)))));
+    if let Some(p) = s.passage() {
+        let id = k.id;
+        // L'entrée et la sortie se partagent la durée du calque.
+        let max = ((k.duree / 2) as f32 / 30.0).clamp(0.2, 3.0);
+        c = c.child(Curseur { cle: "passage/duree", nom: "Durée", valeur: (p.duree as f32 / 30.0).min(max), min: 0.1, max, unite: Unite::Secondes, repos: None }
+            .el(th, s.dedans(), move |s: &mut Etat, v: f32, fini| {
+                let duree = Some((v * 30.0).round() as u32);
+                s.regler(id, "durée de l'effet", Action::AnimerCalque { id, moment: ouvert, effet: Some(p.effet), duree }, fini);
+                if fini {
+                    s.revoir_effet();
+                }
+            }));
+    }
+    c.children(crate::sons::bouton_effet(s))
 }
 
 // ---- réglages
 
-pub fn reglages(s: &Etat) -> El {
+pub fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
     let th = &s.theme;
-    let c = col().w_full().padding(12.0).gap(12.0);
-    let c = match s.calque_choisi() {
-        Some(k) => reglages_calque(s, k, c),
-        None => c.child(grand_titre(th, "Réglages"))
-            .child(mot("Cliquez sur un calque, dans l'image ou dans la liste du bas, pour le régler ici.", 15.0, 500.0, th.attenue).wrap()),
-    };
-    col().key("motion/reglages").w(s.cotes.get().1).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(c)
-}
-
-fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
-    let th = &s.theme;
-    let (id, t) = (k.id, s.moment(k));
-    c = c.child(grand_titre(th, nom_calque(k)));
+    let t = s.moment(k);
+    if let Some(x) = s.motion.teinte.and_then(|i| k.couleurs.get(i)) {
+        let dessin = Shape::new().fill(losange(12.0, 12.0, 12.0), th.exporter).fill(losange(12.0, 12.0, 8.0), rgb(x.couleur));
+        let phrase = if x.t == t { "Losange de couleur choisi" } else { "Losange choisi, ailleurs" };
+        c = c.child(row().w_full().h(38.0).gap(8.0).items_center()
+            .child(el().size(24.0, 24.0).shape(dessin))
+            .child(mot(phrase, 15.0, 600.0, th.encre).wrap().grow(1.0).min_w(0.0))
+            .child(bouton("losange/enlever", None, "Enlever").aide("Enlever ce losange de couleur").el(th, |s: &mut Etat| s.enlever_cle())));
+    }
+    let mut polices = None;
     if k.forme == Forme::Texte {
-        c = c.child(champ_texte(s, "Texte du calque", |s, texte| s.modifier_calque("texte", |c| c.texte = texte)))
-            .child(row().w_full().flex_wrap().gap(6.0).children(rendu::POLICES.into_iter().map(|(famille, n)| {
+        c = c.child(champ_texte(s, "Texte du calque", |s, texte| s.modifier_calque("texte", |c| c.texte = texte)));
+        polices = Some(row().w_full().flex_wrap().gap(6.0).children(rendu::POLICES.into_iter().map(|(famille, n)| {
                 bouton(famille, None, n).fort_si(k.police == famille).el(th, move |s: &mut Etat| {
                     s.modifier_calque("police", |c| c.police = famille.into());
                     s.film.finir();
@@ -257,7 +192,9 @@ fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
                 None => c.poser_couleur(t, c.teinte(t)),
             });
             s.film.finir();
-            (s.motion.cle, s.motion.teinte) = (None, None);
+            // Celui qu'on vient de poser est choisi : la fiche propose de l'enlever.
+            let pose = s.calque_choisi().and_then(|c| c.couleurs.iter().position(|k| k.t == t));
+            (s.motion.cle, s.motion.teinte) = (None, pose);
         });
         c = c.child(couleurs(s, k.teinte(t), Some(losange), |s, rvb| {
             let Some(t) = s.calque_choisi().map(|c| s.moment(c)) else { return };
@@ -273,7 +210,15 @@ fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
             }
         }));
     }
-    for p in Propriete::TOUTES {
+    // L'étirement et la transparence servent moins : derrière « Avancé ».
+    let rare = |p: &Propriete| matches!(p, Propriete::Largeur | Propriete::Opacite);
+    let (rares, courants): (Vec<_>, Vec<_>) = Propriete::TOUTES.into_iter().partition(rare);
+    let avance = bouton("motion/avance", Some(if s.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.avance = !s.avance);
+    let mut avance = Some(col().w_full().gap(14.0).items_start().child(avance).children(polices.filter(|_| s.avance)));
+    for p in courants.into_iter().chain(rares.into_iter().filter(|_| s.avance)) {
+        if rare(&p) {
+            c = c.children(avance.take());
+        }
         let (min, max, repos) = match p {
             Propriete::X | Propriete::Y => (-0.5, 1.5, Some(0.5)),
             Propriete::Taille => (0.0, 2.0, None),
@@ -299,21 +244,7 @@ fn reglages_calque(s: &Etat, k: &Calque, mut c: El) -> El {
         });
         c = c.child(row().w_full().gap(8.0).items_end().child(curseur).child(bouton));
     }
-    // Devant et derrière : parmi les calques de la même scène.
-    let siens: Vec<_> = s.projet().calques.iter().enumerate().filter(|(_, c)| c.scene == k.scene).map(|(i, c)| (i, c.id)).collect();
-    let ici = siens.iter().position(|x| x.1 == id).unwrap_or(0);
-    let (devant, derriere) = (siens.get(ici + 1).map(|x| x.0), ici.checked_sub(1).map(|i| siens[i].0));
-    let ordre = |cle: &'static str, titre: &'static str, rang: Option<usize>| {
-        bouton(cle, None, titre).actif(rang.is_some()).el(th, move |s: &mut Etat| {
-            if let Some(rang) = rang {
-                s.agir(Action::OrdonnerCalque { id, rang });
-            }
-        })
-    };
-    c.child(row().gap(6.0).child(ordre("calque/devant", "Vers l'avant", devant)).child(ordre("calque/derriere", "Vers l'arrière", derriere)))
-        .child(row().gap(6.0)
-            .child(bouton("calque/dupliquer", Some(&ic::COPIER), "Dupliquer").el(th, |s: &mut Etat| s.dupliquer()))
-            .child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").allure(Allure::Normal).el(th, |s: &mut Etat| s.supprimer())))
+    c.children(avance)
 }
 
 /// Pose ou enlève une image clé à la tête de lecture.
