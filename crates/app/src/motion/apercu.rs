@@ -97,9 +97,9 @@ pub fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
     let (dx, dy) = (loin.dx as f32, loin.dy as f32);
     if dx.abs().max(dy.abs()) > 0.5 {
         // Il traverse l'image : un contour là où il n'est pas encore, une flèche, et le carré plein.
-        let (sx, sy) = if dx.abs() > dy.abs() { (dx.signum() * 20.0, 0.0) } else { (0.0, dy.signum() * 12.5) };
+        let (sx, sy) = if dx.abs() > dy.abs() { (dx.signum() * 20.0, 0.0) } else { (0.0, dy.signum() * 10.5) };
         let (dehors, dedans) = ([cx + sx, cy + sy], [cx - sx, cy - sy]);
-        let r = if sx == 0.0 { 5.0 } else { R };
+        let r = if sx == 0.0 { 4.0 } else { R };
         let [x, y] = dehors;
         let c = r - 1.0;
         let vers = if sortie { 1.0 } else { -1.0 };
