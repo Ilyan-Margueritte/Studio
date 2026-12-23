@@ -1,0 +1,260 @@
+{
+  "studio": 1,
+  "id": "fin-de-video",
+  "nom": "Fin de vidéo",
+  "version": "1.0",
+  "auteur": "Studio",
+  "description": "Deux scènes pour finir une vidéo : « Abonnez-vous » et un écran de fin avec la place pour deux vidéos.",
+  "scenes": [
+    {
+      "nom": "Abonnez-vous",
+      "calques": [
+        {
+          "forme": "fond",
+          "debut": 0,
+          "duree": 135,
+          "couleur": [
+            23,
+            24,
+            28
+          ],
+          "entree": {
+            "effet": "fondu",
+            "duree": 10
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "rond",
+          "debut": 4,
+          "duree": 131,
+          "couleur": [
+            242,
+            84,
+            45
+          ],
+          "taille": 0.4,
+          "y": 0.33,
+          "entree": {
+            "effet": "rebondit",
+            "duree": 20
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "coeur",
+          "debut": 14,
+          "duree": 121,
+          "couleur": [
+            255,
+            255,
+            255
+          ],
+          "taille": 0.2,
+          "y": 0.34,
+          "continu": "battement",
+          "entree": {
+            "effet": "grandit",
+            "duree": 14
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "texte",
+          "debut": 20,
+          "duree": 115,
+          "couleur": [
+            255,
+            255,
+            255
+          ],
+          "texte": "Abonnez-vous",
+          "taille": 0.12,
+          "y": 0.68,
+          "entree": {
+            "effet": "lettres",
+            "duree": 20
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "texte",
+          "debut": 36,
+          "duree": 99,
+          "couleur": [
+            249,
+            200,
+            14
+          ],
+          "texte": "pour voir la suite",
+          "taille": 0.065,
+          "y": 0.84,
+          "entree": {
+            "effet": "monte",
+            "duree": 20
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        }
+      ]
+    },
+    {
+      "nom": "Écran de fin",
+      "calques": [
+        {
+          "forme": "fond",
+          "debut": 0,
+          "duree": 180,
+          "couleur": [
+            249,
+            200,
+            14
+          ],
+          "entree": {
+            "effet": "devoile",
+            "duree": 12
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "texte",
+          "debut": 6,
+          "duree": 174,
+          "couleur": [
+            23,
+            24,
+            28
+          ],
+          "texte": "À bientôt !",
+          "taille": 0.17,
+          "y": 0.2,
+          "entree": {
+            "effet": "mots",
+            "duree": 20
+          },
+          "police": "DM Serif Display",
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "cadre",
+          "debut": 18,
+          "duree": 162,
+          "couleur": [
+            23,
+            24,
+            28
+          ],
+          "taille": 0.23,
+          "largeur": 1.6,
+          "x": 0.35,
+          "y": 0.6,
+          "epaisseur": 0.04,
+          "entree": {
+            "effet": "gauche",
+            "duree": 18
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "cadre",
+          "debut": 24,
+          "duree": 156,
+          "couleur": [
+            23,
+            24,
+            28
+          ],
+          "taille": 0.23,
+          "largeur": 1.6,
+          "x": 0.65,
+          "y": 0.6,
+          "epaisseur": 0.04,
+          "entree": {
+            "effet": "droite",
+            "duree": 18
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        },
+        {
+          "forme": "texte",
+          "debut": 36,
+          "duree": 144,
+          "couleur": [
+            23,
+            24,
+            28
+          ],
+          "texte": "Deux autres vidéos à voir",
+          "taille": 0.06,
+          "y": 0.88,
+          "entree": {
+            "effet": "monte",
+            "duree": 20
+          },
+          "sortie": {
+            "effet": "fondu",
+            "duree": 10
+          }
+        }
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "nom": "Fin de vidéo",
+      "couleurs": [
+        [
+          23,
+          24,
+          28
+        ],
+        [
+          242,
+          84,
+          45
+        ],
+        [
+          249,
+          200,
+          14
+        ],
+        [
+          239,
+          230,
+          208
+        ],
+        [
+          255,
+          255,
+          255
+        ]
+      ]
+    }
+  ]
+}

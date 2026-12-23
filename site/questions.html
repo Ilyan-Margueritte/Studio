@@ -24,8 +24,6 @@
 <link rel="preload" href="polices/jost.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <noscript><style>.avec-js { display: none !important }</style></noscript>
-<script src="donnees.js" defer></script>
-<script src="site.js" defer></script>
 </head>
 <body>
 <a class="passer" href="#contenu">Aller au contenu</a>
@@ -33,84 +31,58 @@
   <div class="dedans">
     <a class="marque" href="./"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#f9c80e" d="M0 0h1024v1024H0z"/><path fill="#17181c" d="M260 190l321 192v260L260 834z"/><path fill="#f2542d" d="M650 424l148 88-148 89z"/></svg>Studio</a>
     <nav aria-label="Pages">
-      <a href="mode-d-emploi.html">Mode d’emploi</a>
+      <a href="plugins.html">Plugins</a>
+      <a href="mode-d-emploi.html">Aide</a>
       <a href="questions.html" aria-current="page">Questions</a>
-      <a href="nouveautes.html">Nouveautés</a>
     </nav>
-    <a class="bouton fort" href="telecharger.html">Télécharger</a>
+    <a class="bouton" href="telecharger.html">Télécharger</a>
   </div>
 </header>
 <main id="contenu">
-<div class="panneau titre-page">
-  <div class="dedans">
-    <h1>Questions et limites</h1>
-    <p>Ce que Studio fait, ce qu’il ne fait pas encore, et comment dire que quelque chose ne va pas.</p>
-  </div>
-</div>
-<div class="panneau">
-  <div class="dedans lecture">
-    <nav class="sommaire" aria-label="Dans cette page">
+<div class="panneau titre-page"><div class="dedans"><h1>Questions</h1></div></div>
+<section class="panneau" id="questions">
+  <div class="dedans plis">
+    <details><summary>C’est vraiment gratuit ?</summary><p>Oui. Ni compte, ni abonnement, rien d’ajouté sur vos vidéos.</p></details>
+    <details><summary>Mon PC est-il assez puissant ?</summary><p>Studio vise 4 Go de mémoire et 2 cœurs, sans carte graphique. Il n’a pas encore été essayé sur un petit PC réel.</p></details>
+    <details><summary>Quels fichiers puis-je importer ?</summary><p>Vidéos MP4, MOV, MKV, AVI, WebM, M4V, WMV. Photos JPG, PNG, WebP, BMP. Sons MP3, WAV, M4A, AAC, OGG, FLAC, WMA. Le résultat est un MP4.</p></details>
+    <details><summary>Faut-il Internet ?</summary><p>Pas pour monter ni exporter. Il en faut pour télécharger Studio et ses mises à jour, les sous-titres la première fois, les sons en ligne et l’assistant IA.</p></details>
+    <details><summary>Mes vidéos sont-elles modifiées ?</summary><p>Non, jamais. Si vous les déplacez, « Retrouver » les remet dans le film.</p></details>
+    <details><summary>Mac ou téléphone ?</summary><p>Non : Windows et Linux.</p></details>
+    <details><summary>Peut-on voir le code ?</summary><p>Oui, <a href="https://github.com/Ilyan-Margueritte/Studio">sur GitHub</a>. Il n’a pas de licence générale : le réutiliser demande un accord.</p></details>
+    <details id="limites"><summary>Ce qui ne marche pas encore</summary>
       <ul>
-        <li><a href="#questions">Questions fréquentes</a></li>
-        <li><a href="#limites">Limites connues</a></li>
-        <li><a href="#signaler">Signaler un problème</a></li>
+        <li>Le son n’a pas encore été écouté sur un vrai ordinateur.</li>
+        <li>Windows affiche un avertissement au premier lancement.</li>
+        <li>Juste après un import, la lecture peut saccader sur un petit PC.</li>
+        <li>Un fondu entre deux clips raccourcit le film.</li>
+        <li>Une vidéo déplacée ne se lit plus avant « Retrouver ».</li>
+        <li>Motion anime textes, formes et photos, pas les vidéos. Ni flou, ni détourage.</li>
+        <li>Les sous-titres en français n’ont pas encore été essayés.</li>
+        <li>L’assistant IA n’a pas encore été essayé avec un vrai compte.</li>
+        <li>L’écoute par un service en ligne n’a été essayée qu’avec un faux service.</li>
+        <li>Les films supprimés restent sur le disque.</li>
+        <li>Sous Linux, Studio ne se met pas à jour tout seul.</li>
       </ul>
-    </nav>
-    <div class="corps">
-      <section id="questions">
-        <h2>Questions fréquentes</h2>
-        <div>
-        <details><summary>Studio est-il gratuit ?</summary><p>Oui. Il n’y a ni compte, ni abonnement, ni version payante. Studio n’ajoute rien sur vos vidéos.</p></details>
-        <details><summary>Mon ordinateur est-il assez puissant ?</summary><p>Studio vise un PC avec 4 Go de mémoire et 2 cœurs, sans carte graphique. La lecture a tenu 30 images par seconde sur un serveur à 2 cœurs, mais Studio n’a pas encore été essayé sur un petit PC réel. Si la lecture saccade chez vous, dites-le : c’est utile.</p></details>
-        <details><summary>Quels fichiers peut-on importer ?</summary><p>Vidéos : MP4, MOV, MKV, AVI, WebM, M4V, WMV. Photos : JPG, PNG, WebP, BMP. Sons : MP3, WAV, M4A, AAC, OGG, FLAC, WMA. Le film terminé est un fichier MP4.</p></details>
-        <details><summary>Faut-il une connexion à Internet ?</summary><p>Pas pour monter ni pour exporter. Il en faut une pour télécharger Studio et ses mises à jour, et une fois pour les sous-titres automatiques. Un service d’écoute en ligne, l’assistant IA et les bruitages en ligne en demandent une quand vous vous en servez.</p></details>
-        <details><summary>Mes vidéos d’origine sont-elles modifiées ?</summary><p>Non. Studio les lit sans jamais les changer. Gardez-les au même endroit : si vous les déplacez, « Retrouver », dans Médias, les remet dans le film.</p></details>
-        <details><summary>Peut-on faire une vidéo verticale ?</summary><p>Oui. Le format se choisit à l’accueil, et le bouton 9:16 le change à tout moment.</p></details>
-        <details><summary>Les sous-titres marchent-ils en français ?</summary><p>C’est prévu, mais seule une voix en anglais a été essayée jusqu’ici. 11 secondes de voix ont demandé 16 secondes d’écoute sur un serveur. Relisez toujours le texte.</p></details>
-        <details><summary>Existe-t-il une version pour Mac ou téléphone ?</summary><p>Non. Studio existe pour Windows. Il est aussi essayé sous Linux, mais cette version n’est pas encore publiée.</p></details>
-        <details><summary>Peut-on voir le code ?</summary><p>Oui, <a href="https://github.com/Ilyan-Margueritte/Studio">le code est visible sur GitHub</a>. Il est écrit en Rust. Le dépôt n’a pas de licence générale : le lire est possible, le réutiliser demande un accord.</p></details>
-        </div>
-      </section>
-      <section id="limites">
-        <h2>Limites connues</h2>
-        <ul>
-          <li>Le son n’a pas encore été écouté sur un vrai ordinateur, ni pendant la lecture, ni dans le fichier MP4. Les essais automatiques se font sur des serveurs sans haut-parleurs.</li>
-          <li>Windows affiche un avertissement au premier lancement, car le programme n’est pas signé par un éditeur connu.</li>
-          <li>Un clip dont la vidéo a été déplacée ou renommée ne se lit plus tant que vous n’avez pas cliqué sur « Retrouver ».</li>
-          <li>Un fondu entre deux clips raccourcit le film, car les deux se superposent.</li>
-          <li>L’assistant IA n’a pas encore été essayé avec un vrai compte.</li>
-          <li>Juste après un import, la lecture saccade sur un petit PC, le temps de préparer la copie légère.</li>
-          <li>Les films supprimés restent sur le disque. Les copies légères inutilisées depuis 30 jours sont effacées.</li>
-          <li data-limite="fondu">Deux clips ne peuvent pas encore se fondre l’un dans l’autre. Le fondu au noir existe.</li>
-          <li data-limite="vitesse">La vitesse d’un clip ne se change pas encore.</li>
-          <li>La page Motion anime des textes, des formes et des photos, pas des vidéos. Elle n’a ni flou, ni détourage automatique.</li>
-          <li>L’écoute par un service en ligne n’a été essayée qu’avec un faux service.</li>
-          <li>Sous Linux, Studio ne se met pas à jour tout seul.</li>
-        </ul>
-      </section>
-      <section id="signaler">
-        <h2>Signaler un problème</h2>
-        <ol class="etapes serre">
-          <li><h3>Noter ce que vous faisiez</h3><p>Une ou deux phrases suffisent : le bouton cliqué, ce que vous attendiez, ce qui s’est passé.</p></li>
-          <li><h3>Créer un diagnostic</h3><p>Dans Studio, « Aide », puis « Créer un diagnostic ». Studio écrit un fichier texte et ne l’envoie à personne.</p></li>
-          <li><h3>Relire avant de partager</h3><p>Ce fichier contient le nom de vos fichiers, peut-être celui de vos dossiers, et des informations sur le PC. Il ne contient jamais vos vidéos. Ce que vous joignez sur GitHub est public : effacez d’abord ce que vous voulez garder pour vous.</p></li>
-          <li><h3>Écrire sur GitHub</h3><p>Il faut un compte GitHub, gratuit. Regardez si le problème est déjà dans la liste avant d’en ouvrir un.</p></li>
-        </ol>
-        <div class="boutons">
-          <a class="bouton fort" href="https://github.com/Ilyan-Margueritte/Studio/issues/new">Signaler un problème</a>
-          <a class="bouton" href="https://github.com/Ilyan-Margueritte/Studio/issues">Voir les problèmes déjà signalés</a>
-        </div>
-      </section>
+    </details>
+  </div>
+</section>
+<section class="panneau" id="signaler">
+  <div class="dedans">
+    <div class="tete-section"><h2>Un problème ?</h2><p>Dans Studio : « Aide », « Créer un diagnostic ». Relisez ce fichier avant de le joindre : il contient des noms de fichiers, et GitHub est public.</p></div>
+    <div class="boutons">
+      <a class="bouton fort" href="https://github.com/Ilyan-Margueritte/Studio/issues/new">Signaler un problème</a>
+      <a class="bouton" href="https://github.com/Ilyan-Margueritte/Studio/issues">Problèmes connus</a>
     </div>
   </div>
-</div>
+</section>
 </main>
 <footer class="pied">
   <div class="dedans">
     <ul>
       <li><a href="telecharger.html">Télécharger</a></li>
-      <li><a href="mode-d-emploi.html">Mode d’emploi</a></li>
-      <li><a href="questions.html">Questions et limites</a></li>
+      <li><a href="plugins.html">Plugins</a></li>
+      <li><a href="mode-d-emploi.html">Aide</a></li>
+      <li><a href="questions.html">Questions</a></li>
       <li><a href="nouveautes.html">Nouveautés</a></li>
       <li><a href="confidentialite.html">Confidentialité</a></li>
       <li><a href="licences.html">Licences</a></li>

@@ -1,0 +1,71 @@
+{
+  "studio": 1,
+  "id": "anniversaire",
+  "nom": "Anniversaire",
+  "version": "1.0",
+  "auteur": "Studio",
+  "description": "Écrivez un prénom et un âge : la scène d'anniversaire est faite.",
+  "panneau": true,
+  "palettes": [
+    {
+      "nom": "Fête",
+      "couleurs": [
+        [
+          62,
+          28,
+          74
+        ],
+        [
+          242,
+          84,
+          45
+        ],
+        [
+          249,
+          200,
+          14
+        ],
+        [
+          244,
+          154,
+          193
+        ],
+        [
+          239,
+          230,
+          208
+        ]
+      ]
+    }
+  ],
+  "script": [
+    "fn panneau(film, valeurs) {",
+    "    [",
+    "        #{ genre: \"champ\", id: \"prenom\", nom: \"Prénom\", valeur: \"Camille\" },",
+    "        #{ genre: \"curseur\", id: \"age\", nom: \"Âge\", min: 1, max: 100, valeur: 10 },",
+    "        #{ genre: \"choix\", id: \"style\", nom: \"Couleur\", options: [\"Violet\", \"Bleu\", \"Rose\"], valeur: \"Violet\" },",
+    "        #{ genre: \"bouton\", id: \"creer\", nom: \"Créer la scène\", fort: true }",
+    "    ]",
+    "}",
+    "",
+    "fn clic(id, film, valeurs) {",
+    "    let prenom = valeurs.prenom;",
+    "    prenom.trim();",
+    "    if prenom == \"\" { return #{ dire: \"écrivez d'abord un prénom.\" }; }",
+    "    let fond = if valeurs.style == \"Bleu\" { [30, 80, 216] } else if valeurs.style == \"Rose\" { [196, 46, 108] } else { [62, 28, 74] };",
+    "    let k = if film.format == \"portrait\" { 0.8 } else { 1.0 };",
+    "    let sortie = #{ effet: \"fondu\", duree: 10 };",
+    "    let calques = [#{ forme: \"fond\", duree: 150, couleur: fond, entree: #{ effet: \"fondu\", duree: 10 }, sortie: sortie }];",
+    "    let formes = [\"etoile\", \"rond\", \"triangle\", \"coeur\"];",
+    "    let couleurs = [[249, 200, 14], [242, 84, 45], [122, 226, 207], [244, 154, 193]];",
+    "    let places = [[0.09, 0.14], [0.91, 0.17], [0.1, 0.66], [0.9, 0.68], [0.08, 0.93], [0.92, 0.93], [0.14, 0.31], [0.86, 0.36]];",
+    "    for (p, i) in places {",
+    "        calques.push(#{ forme: formes[i % 4], debut: 6 + i * 3, duree: 144 - i * 3, couleur: couleurs[(i + 1) % 4], taille: 0.075, x: p[0], y: p[1], continu: \"berce\", entree: #{ effet: \"tombe\", duree: 22 }, sortie: sortie });",
+    "    }",
+    "    calques.push(#{ forme: \"texte\", texte: \"Joyeux anniversaire\", debut: 10, duree: 140, couleur: [255, 255, 255], taille: 0.09 * k, y: 0.19, entree: #{ effet: \"mots\", duree: 24 }, sortie: sortie });",
+    "    calques.push(#{ forme: \"texte\", texte: `${valeurs.age.to_int()} ans`, debut: 24, duree: 126, couleur: [249, 200, 14], police: \"Bebas Neue\", taille: 0.4 * k, y: 0.51, entree: #{ effet: \"gelatine\", duree: 20 }, sortie: sortie });",
+    "    calques.push(#{ forme: \"texte\", texte: prenom, debut: 40, duree: 110, couleur: [255, 255, 255], police: \"DM Serif Display\", taille: 0.15 * k, y: 0.83, entree: #{ effet: \"lettres\", duree: 24 }, sortie: sortie });",
+    "    #{ dire: \"la scène vous attend dans Médias.\", actions: [#{ action: \"creer_scene\", nom: `Anniversaire ${prenom}`, calques: calques }] }",
+    "}"
+  ]
+}

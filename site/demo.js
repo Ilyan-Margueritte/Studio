@@ -170,7 +170,7 @@ if (typeof document === "undefined") {
   // Une seule lecture sans clic, quand le film apparaît, si l'ordinateur ne demande pas moins de
   // mouvement et si personne n'y a touché. Hors de vue, la lecture s'arrête.
   let neuf = !calme;
-  $("scene").closest(".heros").addEventListener("click", () => (neuf = false));
+  $("scene").closest(".essayer").addEventListener("click", () => (neuf = false));
   curseur.addEventListener("input", () => (neuf = false));
   new IntersectionObserver((vues) => {
     const visible = vues.at(-1).intersectionRatio >= .5;

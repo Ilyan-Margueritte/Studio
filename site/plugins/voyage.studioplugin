@@ -1,0 +1,86 @@
+{
+  "studio": 1,
+  "id": "voyage",
+  "nom": "Voyage",
+  "version": "1.0",
+  "auteur": "Studio",
+  "description": "Écrivez le lieu et la date : une carte postale animée ouvre votre film de vacances.",
+  "panneau": true,
+  "palettes": [
+    {
+      "nom": "Carte postale",
+      "couleurs": [
+        [
+          79,
+          141,
+          196
+        ],
+        [
+          36,
+          66,
+          92
+        ],
+        [
+          251,
+          221,
+          116
+        ],
+        [
+          217,
+          131,
+          80
+        ],
+        [
+          239,
+          230,
+          208
+        ]
+      ]
+    }
+  ],
+  "script": [
+    "fn panneau(film, valeurs) {",
+    "    [",
+    "        #{ genre: \"champ\", id: \"lieu\", nom: \"Lieu\", valeur: \"La Bretagne\" },",
+    "        #{ genre: \"champ\", id: \"date\", nom: \"Date\", valeur: \"Été 2026\" },",
+    "        #{ genre: \"choix\", id: \"decor\", nom: \"Décor\", options: [\"Mer\", \"Montagne\", \"Désert\"], valeur: \"Mer\" },",
+    "        #{ genre: \"bouton\", id: \"creer\", nom: \"Créer la carte\", fort: true }",
+    "    ]",
+    "}",
+    "",
+    "fn clic(id, film, valeurs) {",
+    "    let lieu = valeurs.lieu;",
+    "    lieu.trim();",
+    "    if lieu == \"\" { return #{ dire: \"écrivez d'abord un lieu.\" }; }",
+    "    let k = if film.format == \"portrait\" { 0.8 } else { 1.0 };",
+    "    let large = if film.format == \"portrait\" { 3.2 } else { 1.0 };",
+    "    let sortie = #{ effet: \"fondu\", duree: 10 };",
+    "    let mer = valeurs.decor == \"Mer\";",
+    "    let desert = valeurs.decor == \"Désert\";",
+    "    let ciel = if mer { [79, 141, 196] } else if desert { [180, 92, 52] } else { [62, 108, 158] };",
+    "    let sol = if mer { [30, 66, 100] } else if desert { [120, 62, 34] } else { [45, 82, 62] };",
+    "    let calques = [",
+    "        #{ forme: \"fond\", duree: 150, couleur: ciel, entree: #{ effet: \"fondu\", duree: 10 }, sortie: sortie },",
+    "        #{ forme: \"rond\", debut: 4, duree: 146, couleur: [251, 221, 116], taille: 0.24, x: 0.8, y: 0.2, entree: #{ effet: \"bas\", duree: 30 }, sortie: sortie }",
+    "    ];",
+    "    if mer {",
+    "        for i in 0..7 {",
+    "            calques.push(#{ forme: \"rond\", debut: 6 + i * 2, duree: 144 - i * 2, couleur: sol, taille: 0.3, x: i / 6.0, y: 0.92, continu: \"flotte\", entree: #{ effet: \"bas\", duree: 18 }, sortie: sortie });",
+    "        }",
+    "        calques.push(#{ forme: \"carre\", debut: 8, duree: 142, couleur: sol, taille: 0.2, largeur: 10.0, y: 1.0, entree: #{ effet: \"bas\", duree: 18 }, sortie: sortie });",
+    "    } else {",
+    "        let forme = if desert { \"rond\" } else { \"triangle\" };",
+    "        for (p, i) in [[0.18, 0.92, 0.55], [0.84, 0.94, 0.5], [0.52, 1.0, 0.5]] {",
+    "            calques.push(#{ forme: forme, debut: 6 + i * 5, duree: 144 - i * 5, couleur: sol, taille: p[2], largeur: (if desert { 2.2 } else { 1.3 }) / large.sqrt(), x: p[0], y: p[1], entree: #{ effet: \"bas\", duree: 20 }, sortie: sortie });",
+    "        }",
+    "    }",
+    "    calques.push(#{ forme: \"texte\", texte: lieu, debut: 20, duree: 130, couleur: [255, 255, 255], police: \"DM Serif Display\", taille: 0.19 * k, y: 0.43, entree: #{ effet: \"lettres\", duree: 26 }, sortie: sortie });",
+    "    let date = valeurs.date;",
+    "    date.trim();",
+    "    if date != \"\" {",
+    "        calques.push(#{ forme: \"texte\", texte: date, debut: 40, duree: 110, couleur: [255, 255, 255], taille: 0.08, y: 0.59, entree: #{ effet: \"monte\", duree: 16 }, sortie: sortie });",
+    "    }",
+    "    #{ dire: \"la carte vous attend dans Médias.\", actions: [#{ action: \"creer_scene\", nom: lieu, calques: calques }] }",
+    "}"
+  ]
+}

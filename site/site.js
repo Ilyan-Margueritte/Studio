@@ -22,33 +22,64 @@ const el = (nom, texte, enfants = []) => {
   return e;
 };
 
-function montrer(paquet, version, f, systeme) {
-  paquet.querySelector("[data-statut]").textContent = `Studio ${numero(version)} pour ${systeme}, publié le ${jour(version.published_at)}.`;
-  const b = paquet.querySelector("[data-bouton]");
-  b.href = f.browser_download_url;
-  b.textContent = `Télécharger pour ${systeme} (${mo(f.size)})`;
-  const details = paquet.querySelector("[data-details]");
-  details.append(el("dt", "Fichier"), el("dd", f.name));
-  // GitHub calcule l'empreinte à l'envoi du fichier ; les versions anciennes n'en ont pas.
-  if (f.digest?.startsWith("sha256:")) details.append(el("dt", "Empreinte SHA-256"), el("dd", "", [el("code", f.digest.slice(7))]));
-  details.hidden = false;
+/** « Windows », « Linux », ou `null` : Mac, téléphone, inconnu. Android se dit aussi « Linux ». */
+function systeme(agent) {
+  if (/Windows/.test(agent)) return "Windows";
+  if (/Android|iPhone|iPad|Mac/.test(agent)) return null;
+  return /Linux/.test(agent) ? "Linux" : null;
 }
+const FICHIERS = { Windows: ["Studio-Installer.exe", "Studio-Windows.zip"], Linux: ["studio.deb"] };
+const nomme = (v, nom) => fichier(v, new RegExp(`^${nom.replaceAll(".", "\\.")}$`));
+/** Le fichier à descendre sur ce système, ou rien. */
+const choisir = (v, sys) => (FICHIERS[sys] ?? []).map((nom) => nomme(v, nom)).find(Boolean);
 
 async function versions() {
-  const accueil = document.querySelector("[data-version]"), windows = document.getElementById("paquet-windows"), linux = document.getElementById("paquet-linux");
-  if (!accueil && !windows) return;
+  const boutons = document.querySelectorAll("[data-telecharger]");
+  if (!boutons.length) return;
+  const statut = document.querySelector("[data-statut]") ?? document.querySelector("[data-version]");
   let v;
   try {
     v = await lireGithub(`${API}/latest`);
   } catch {
-    for (const paquet of [windows, linux]) if (paquet) paquet.querySelector("[data-statut]").textContent = "GitHub ne répond pas : impossible de savoir d’ici si une version est publiée. La liste est sur la page des versions.";
+    // Les liens gardent leur adresse de départ : la page Télécharger, puis les versions sur GitHub.
+    if (statut) statut.textContent = "GitHub ne répond pas. Réessayez dans un moment.";
     return;
   }
-  const zip = v && fichier(v, /^Studio-Windows\.zip$/);
-  if (accueil && zip) accueil.textContent = `Gratuit, sans compte. Version ${numero(v)} pour Windows, ${mo(zip.size)}.`;
-  if (windows && zip) montrer(windows, v, zip, "Windows");
-  const archive = v && fichier(v, /^Studio-Linux\.tar\.gz$/);
-  if (linux && archive) montrer(linux, v, archive, "Linux");
+  const sys = systeme(navigator.userAgent), f = v && choisir(v, sys);
+  const grand = document.querySelector(".geant");
+  if (f) {
+    for (const b of boutons) b.href = f.browser_download_url;
+    if (statut) statut.textContent = `Version ${numero(v)} pour ${sys}, ${mo(f.size)}.`;
+  } else if (!v) {
+    if (statut) statut.textContent = "La première version arrive bientôt.";
+    // Sur la page Télécharger, le bouton mènerait à une liste vide : il attend.
+    if (document.getElementById("paquets")) {
+      grand.removeAttribute("href");
+      grand.setAttribute("aria-disabled", "true");
+      grand.querySelector("span").textContent = "Bientôt disponible";
+    }
+  } else if (statut) {
+    statut.textContent = sys ? `Pas encore de fichier pour ${sys}.` : "Studio marche sur un PC Windows ou Linux.";
+  }
+  if (v) autres(v, f);
+}
+
+/** La page Télécharger : les autres fichiers, et les empreintes. */
+function autres(v, principal) {
+  const liste = document.querySelector("[data-autres]");
+  if (!liste) return;
+  const details = document.querySelector("[data-details]"), empreintes = [];
+  for (const li of liste.children) {
+    const f = nomme(v, li.dataset.fichier);
+    if (!f) continue;
+    li.firstElementChild.href = f.browser_download_url;
+    li.hidden = liste.hidden = false;
+    // GitHub calcule l'empreinte à l'envoi du fichier ; les versions anciennes n'en ont pas.
+    if (f.digest?.startsWith("sha256:")) empreintes.push(el("dt", f.name), el("dd", "", [el("code", f.digest.slice(7))]));
+  }
+  if (empreintes.length) details.replaceChildren(...empreintes);
+  // Sans fichier pour ce système, le gros bouton montre la liste.
+  if (!principal && !liste.hidden) document.querySelector(".geant").href = "#paquets-liste";
 }
 
 async function journal() {
@@ -80,11 +111,12 @@ function nouveautes() {
       ul.closest("section").hidden = !liste.length;
     }
   }
-  for (const e of document.querySelectorAll("[data-limite]")) {
-    e.hidden = !!NOUVEAUTES.find((n) => n.id === e.dataset.limite)?.pret;
-  }
 }
 
-nouveautes();
-versions();
-journal();
+if (typeof document === "undefined") {
+  module.exports = { systeme, choisir };
+} else {
+  nouveautes();
+  versions();
+  journal();
+}

@@ -1,6 +1,6 @@
 // Les nouveautés que le site annonce. SEUL FICHIER À CHANGER quand l'une d'elles est dans une
 // version publiée : passer `pret` à true. Elle quitte alors « En préparation » pour « Ajouté
-// récemment », et la limite qui parle d'elle (data-limite="id" dans questions.html) disparaît.
+// récemment ».
 // Une ligne retirée d'ici n'est plus annoncée nulle part.
 "use strict";
 const NOUVEAUTES = [
