@@ -5,7 +5,6 @@ use crate::icones as ic;
 use crate::dossier::Gouts;
 use crate::theme::{Allure, Curseur, Theme, Unite, appuyable, bouton, mot, rvb_tvc, temps, tvc_rvb};
 use crate::{accueil, ecoute, fichiers, motion, timeline};
-use anim::Animation;
 use projet::{Action, Format, Genre, Images, Piste, StyleTitre, Titre};
 use rune::{Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
 use rune_kit::{Dialog, TextArea, headless};
@@ -427,19 +426,11 @@ pub fn champ_texte(s: &Etat, nom: &'static str, change: fn(&mut Etat, String)) -
 fn reglages_titre(s: &Etat, t: &Titre, c: El) -> El {
     let th = &s.theme;
     let bloc = |nom, contenu| bloc(th, nom, contenu);
-    let animations = row().w_full().flex_wrap().gap(6.0).children(Animation::TOUTES.into_iter().map(|a| {
-        bouton(a.nom(), None, a.nom()).fort_si(t.animation == a).el(th, move |s: &mut Etat| {
-            s.modifier_titre("animation", |t| t.animation = a);
-            s.film.finir();
-            s.montrer_titre();
-        })
-    }));
     let couleurs = couleurs(s, t.couleur, None, |s, rvb| s.modifier_titre("couleur", |t| t.couleur = rvb));
     let texte = champ_texte(s, "Texte du titre", |s, texte| s.modifier_titre("texte", |t| t.texte = texte));
     let c = c.child(grand_titre(th, "Titre"))
         .child(bloc("Texte", texte))
-        .child(bloc("Animation", animations))
-        .child(bouton("titre/revoir", Some(&ic::LIRE), "Revoir l'animation").el(th, |s: &mut Etat| s.montrer_titre()))
+        .child(bloc("Animation", crate::titres::animations(s, t)))
         .child(couleurs)
         .child(bouton("titre/avance", Some(if s.avance { &ic::BAS } else { &ic::DROITE }), "Avancé").el(th, |s: &mut Etat| s.avance = !s.avance));
     if !s.avance {

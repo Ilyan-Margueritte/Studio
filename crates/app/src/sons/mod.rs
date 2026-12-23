@@ -280,11 +280,11 @@ impl Etat {
 /// Le bruitage d'un effet, et s'il doit durer autant que lui.
 fn conseil(e: Effet) -> (&'static str, bool) {
     match e {
-        Effet::Rebondit | Effet::Zoom => ("pop", false),
-        Effet::Balance | Effet::Etire => ("ressort", false),
+        Effet::Rebondit | Effet::Zoom | Effet::Grandit | Effet::LettresGrandissent => ("pop", false),
+        Effet::Balance | Effet::Etire | Effet::Gelatine => ("ressort", false),
         Effet::Tombe => ("toc", false),
         Effet::Fondu => ("scintillement", false),
-        Effet::Lettres | Effet::Mots | Effet::Machine => ("machine-a-ecrire", true),
+        Effet::Lettres | Effet::Mots | Effet::Machine | Effet::Curseur | Effet::Compteur => ("machine-a-ecrire", true),
         _ => ("souffle-court", true),
     }
 }

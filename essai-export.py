@@ -115,6 +115,19 @@ for m in p["medias"]:
     ffmpeg("-i", f, "-lavfi", "showspectrumpic=s=480x240:legend=0:scale=log:fscale=log", sortie / "sons" / f"{f.stem}.png")
 assert not [f for f in (sortie / "donnees").rglob("*") if f.suffix in (".partiel", ".nouveau")]
 print(len(p["medias"]), "bruitages vérifiés")
+# Vingt calques animés à la fois : le dessin doit rester loin des 33 ms d'une image.
+charge = sortie / "chargé.json"
+cli("nouveau", charge)
+formes = ("texte", "anneau", "cadre", "coeur", "bulle", "hexagone", "trait", "rond", "etoile", "fond")
+cli("faire", charge, *(json.dumps({"action": "ajouter_calque", "debut": 0, "forme": f}) for f in ("fond",) + formes[:-1] * 2 + ("texte",)))
+calques = json.loads(cli("lire", charge))["calques"]
+assert len(calques) == 20 and len({(c["debut"], c["duree"]) for c in calques}) == 1
+for effets in (("eparpille", "vague"), ("curseur", "secoue"), ("compteur", "battement"), ("devoile", "berce"), ("gelatine", "va_et_vient")):
+    cli("faire", charge, *(json.dumps({"action": "animer_calque", "id": c["id"], "moment": m, "effet": e, "duree": 60 if m == "entree" else None})
+                           for c in calques for m, e in zip(("entree", "continu"), effets)))
+    temps = cli("mesurer", charge, 30)
+    print("vingt calques", *effets, ":", temps)
+    assert float(temps.split("suivantes ")[1].split(" ms")[0]) < 33, temps
 
 # Un fichier disparu : seul un fichier utile compte. Déplacé, il se retrouve avec son voisin.
 ici, ailleurs = sortie / "ici", sortie / "là-bas"
