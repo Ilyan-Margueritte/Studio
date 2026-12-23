@@ -44,6 +44,8 @@ jobs:
           cache-on-failure: true
       - run: cargo test --locked -p anim -p projet -p rendu -p media -p film -p maj -p partage -p parole -p ia -p bruitages -p plugins -p cli
       - run: cargo build --locked --release -p cli
+      - name: Vérifier les plugins du site
+        run: for f in site/plugins/*.studioplugin; do target/release/studio-cli plugin verifier "$f"; done
       - name: Exporter un film et le vérifier
         run: |
           mkdir -p programme/outils ff
