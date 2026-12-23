@@ -615,7 +615,23 @@ impl Moteur {
             };
             // Le tour d'abord : les lettres gardent leur graisse par-dessus.
             if let Some(tour) = tour(c) {
-                self.lettres(i, None, &Encre { tour: Some(tour * base), degrade: None }, pose(c.contour_couleur));
+                // Vide : le dedans s'efface ensuite, sinon les traits d'une lettre s'y croisent.
+                let fois = if c.vide {
+                    self.contexte.push_layer(None, None, None, None, None);
+                    2.0
+                } else {
+                    1.0
+                };
+                self.lettres(i, None, &Encre { tour: Some(tour * base * fois), degrade: None }, pose(c.contour_couleur));
+                if c.vide {
+                    self.contexte.push_layer(None, Some(BlendMode::new(Mix::Normal, Compose::DestOut)), None, None, None);
+                    self.lettres(i, None, &Encre::default(), |lettre, mot| {
+                        let m = c.morceau(t, (lettre, lettres), (mot, mots));
+                        (place, couleur([0; 3], if m.absent() { 0.0 } else { 1.0 }), m)
+                    });
+                    self.contexte.pop_layer();
+                    self.contexte.pop_layer();
+                }
             }
             if !c.vide {
                 let demi = (f64::from(self.cache[i].blocs.width()) / 2.0, oy);

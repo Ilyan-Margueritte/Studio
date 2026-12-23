@@ -41,13 +41,13 @@ pub fn calques(s: &Etat, cx: &Cx<Etat>) -> El {
         if s.choix != Some(k.id) || !s.aussi.is_empty() {
             continue;
         }
-        if k.forme != Forme::Image {
+        if !matches!(k.forme, Forme::Image | Forme::Camera) {
             noms = noms.child(row().w_full().h(LIGNE).pl(46.0).items_center().child(mot("Couleur", 14.0, 500.0, th.attenue)));
             fonds = fonds.child(el().w_full().h(LIGNE).child(el().absolute(0.0, LIGNE - 1.0).w_full().h(1.0).fill(th.ligne)));
             dessus.extend(teintes(s, k, d, y));
             y += LIGNE;
         }
-        for p in Propriete::TOUTES {
+        for p in k.reglages() {
             noms = noms.child(row().w_full().h(LIGNE).pl(46.0).items_center().child(mot(nom(p), 14.0, 500.0, th.attenue)));
             fonds = fonds.child(el().w_full().h(LIGNE).child(el().absolute(0.0, LIGNE - 1.0).w_full().h(1.0).fill(th.ligne)));
             dessus.extend(cles(s, k, p, d, y));

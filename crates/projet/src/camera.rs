@@ -58,7 +58,8 @@ impl Projet {
     pub fn flou_de_distance(&self, c: &Calque, n: Images) -> f64 {
         let Some(k) = self.camera(c.scene).filter(|k| k.flou > 0.0 && !matches!(c.forme, Forme::Fond | Forme::Lueur)) else { return 0.0 };
         let ecart = proche(c.profondeur.a(n.saturating_sub(c.debut))) - proche(k.profondeur.a(k.moment(n)));
-        (k.flou * ecart.abs()).min(1.0)
+        // Tout près de l'endroit net, rien ne se trouble : un titre posé juste devant reste lisible.
+        (k.flou * ((ecart.abs() - 0.3) / 0.7).max(0.0)).min(1.0)
     }
 }
 
@@ -99,7 +100,7 @@ mod tests {
         assert!((x - 0.3).abs() < 1e-9 && (y - 0.8).abs() < 1e-9);
         assert_eq!(p.flou_de_distance(&p.calques[1], 0), 0.0);
         p.calques.iter_mut().for_each(|c| c.flou = 0.5);
-        assert_eq!(p.flou_de_distance(&p.calques[1], 0), 0.25);
+        assert!((p.flou_de_distance(&p.calques[1], 0) - 0.5 * 0.2 / 0.7).abs() < 1e-9);
         assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
     }
 

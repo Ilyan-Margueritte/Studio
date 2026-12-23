@@ -82,6 +82,10 @@ fn actions(s: &Etat, k: &Calque) -> El {
     let c = row().w_full().flex_wrap().gap(6.0)
         .child(bouton("calque/dupliquer", Some(&ic::COPIER), "Dupliquer").el(th, |s: &mut Etat| s.dupliquer()).px(4.0).w(MOITIE))
         .child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").el(th, |s: &mut Etat| s.supprimer()).px(4.0).w(MOITIE));
+    if k.forme == Forme::Camera {
+        // Une seule par scène, et son rang ne change rien.
+        return row().w_full().child(bouton("calque/supprimer", Some(&ic::CORBEILLE), "Supprimer").el(th, |s: &mut Etat| s.supprimer()).px(4.0).w(MOITIE));
+    }
     if s.page == Page::Montage {
         // Un élément est seul dans sa scène : rien devant ni derrière.
         return c;

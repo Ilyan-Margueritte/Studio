@@ -270,10 +270,10 @@ avant_x = film()["calques"][0]["x"]["base"]
 touche(0x27)
 attendre("la flèche pousse le rond", lambda: 0.001 < film()["calques"][0]["x"]["base"] - avant_x < 0.005)
 cliquer(1168, 217)  # onglet Réglages
-cliquer(1333, 415)
+cliquer(1333, 447)
 attendre("un losange est posé", lambda: len(film()["calques"][0]["x"]["cles"]) == 1)
 capture("5c-losange")
-cliquer(1250, 310)
+cliquer(1250, 356)
 attendre("le rond devient orange", lambda: film()["calques"][0]["couleur"] == [242, 84, 45])
 
 # Un agent travaille sur le film pendant qu'il est ouvert.

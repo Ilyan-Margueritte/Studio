@@ -86,7 +86,7 @@ pub(super) fn etager(p: &Projet, scene: Id) -> Vec<Calque> {
 /// Ce qu'un calque neuf a de plus dans l'app : un peu de relief, sans rien régler.
 pub(super) fn habiller(c: &mut Calque) {
     match c.forme {
-        Forme::Fond => c.degrade = Some(c.couleur.map(|v| (f64::from(v) * 0.45) as u8)),
+        Forme::Fond => (c.couleur, c.degrade, c.degrade_angle) = ([16, 20, 42], Some([58, 66, 138]), 60.0),
         Forme::Texte | Forme::Lueur => {}
         Forme::Camera => {
             conduire(c, Some((Trajet::Avance, 0.6)));

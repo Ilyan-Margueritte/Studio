@@ -304,6 +304,13 @@ impl Calque {
         }
     }
 
+    /// Les réglages animables qui changent quelque chose à ce calque.
+    pub fn reglages(&self) -> impl Iterator<Item = Propriete> {
+        use Propriete::*;
+        let camera = self.forme == Forme::Camera;
+        Propriete::TOUTES.into_iter().filter(move |p| if camera { matches!(p, X | Y | Taille | Profondeur) } else { true })
+    }
+
     pub fn valeur(&self, p: Propriete) -> &Valeur {
         match p {
             Propriete::X => &self.x,
