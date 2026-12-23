@@ -43,9 +43,8 @@ fn neuf(s: &Etat) -> El {
         bouton(titre, None, titre).fort_si(s.format_neuf == f).el(th, move |s: &mut Etat| s.format_neuf = f).w(137.0)
     };
     let grand = |page: Page, titre: &'static str, phrase: &'static str, icone, fond, encre| {
-        let e = col().w_full().h(96.0).padding(14.0).gap(2.0).justify_end().fill(fond)
-            .child(el().absolute(14.0, 14.0).child(icon(icone, 24.0).color(encre)))
-            .child(mot(titre, 24.0, 800.0, encre))
+        let e = col().w_full().h(96.0).padding(14.0).gap(4.0).justify_center().fill(fond)
+            .child(row().gap(10.0).items_center().child(icon(icone, 24.0).color(encre)).child(mot(titre, 24.0, 800.0, encre)))
             .child(mot(phrase, 15.0, 600.0, encre));
         appuyable(e, &format!("neuf/{titre}"), titre, true, th, move |s: &mut Etat| {
             // La page IA s'ouvre comme par son onglet : elle cherche alors l'assistant.
@@ -156,7 +155,7 @@ fn a_essayer(s: &Etat) -> El {
     let restants = A_ESSAYER.iter().filter(|(p, _)| deja.iter().all(|i| i.id != p.id));
     let gerer = if deja.is_empty() { "Installer un fichier".to_owned() } else { format!("Mes plugins ({})", deja.len()) };
     let tuiles = restants.map(|(p, texte)| {
-        col().w(PLUGIN).h(150.0).padding(12.0).gap(6.0).fill(th.panneau)
+        col().w(PLUGIN).h(170.0).padding(12.0).gap(6.0).fill(th.champ)
             .child(row().w_full().gap(8.0).items_center()
                 .child(icon(&ic::PLUGIN, 20.0).color(th.encre))
                 .child(mot(&p.nom, 16.0, 700.0, th.encre).truncate().grow(1.0).min_w(0.0)))

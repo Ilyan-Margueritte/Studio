@@ -41,6 +41,8 @@
 - Plugins : boucle sans fin, mémoire, fichier abîmé ou remplacé. Le plugin est coupé, le film ne change pas.
 
 ## Écrit, mais pas encore essayé avec l'interface
+- IA : opencode limité à ses modèles gratuits (testé sans compte réel) ; saisie au centre sur un film vide.
+- Bloc « IA » et tuiles de plugins de l'accueil, onglet « Plugins » toujours là (captures, pas les gestes).
 - Accueil : modèles (Intro, Réel vertical, Anniversaire), « Plugins à essayer », « Voir tous mes films ».
 - Sons en ligne préparés d'avance : jamais essayés avec le réseau dans Studio.
 - Glisser des fichiers depuis un dossier.

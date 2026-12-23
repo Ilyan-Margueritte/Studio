@@ -64,7 +64,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Accueil
 - Premier écran, marges de 20 partout. Gauche, 320 : le format, puis trois blocs de 96 de haut, Montage (vert), Motion (rose), IA (bleu), puis le bouton « Plugins ».
 - Droite, dans cet ordre, 24 d'écart. « Mes films » : les trois plus récents, ou tous. Tuile : image de 320 x 180, nom, durée et date (« il y a 2 jours »), dupliquer et corbeille. Supprimer demande un appui de trois secondes, puis une ligne propose « Le remettre ».
-- « Plugins » : les plugins livrés pas encore installés, en tuiles de 238 x 150 (nom, ce qu'il fait, « Voir » puis l'accord habituel), et « Mes plugins ».
+- « Plugins » : les plugins livrés pas encore installés, en tuiles de 238 x 170 (nom, ce qu'il fait, « Voir » puis l'accord habituel), et « Mes plugins ».
 - « Partir d'un modèle » : trois lignes de 80 avec une vraie image de 142 x 80 (Intro, Réel vertical, Anniversaire). Le film s'ouvre sur le premier texte à changer.
 - « Pour débuter » (trois mots numérotés) : seulement tant qu'il n'y a aucun film.
 
@@ -91,7 +91,7 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 ## Page IA
 - Un studio, pas un montage avec un panneau : ni timeline, ni onglets de fichiers. On crée en demandant, on regarde en grand, on garde ou on refuse.
 - Gauche, 28 % de la fenêtre, entre 280 et 380 : la discussion. En haut « Nouvelle discussion » et « Anciennes » ; en bas le champ, le modèle et « Envoyer ».
-- Centre : le film, le plus grand possible. Film vide : le champ de la demande est au centre (560 au plus) tant que rien n'est dit ; dessous, six exemples facultatifs en tuiles de 130 à 200. Un clic envoie une demande bien écrite.
+- Centre : le film, le plus grand possible. Film vide : le champ de la demande est au centre (560 au plus) tant que rien n'est dit ; dessous, six exemples facultatifs en tuiles de 150 à 200. Un clic envoie une demande bien écrite.
 - Proposition : une barre de 54 juste sous l'image, Avant / Après, « Une autre version », « Refuser », « Garder ». Ce qui change est dit dans la discussion.
 - Bas : le plan du film, une bande de cartes de 124 dans l'ordre du temps, scènes, clips, titres et sons. « Nouveau » et « Modifié » sur ce que la proposition touche.
 - Droite, 272 : seulement quand une carte est choisie. Une scène montre ses calques ; un calque ouvre la même fiche que Motion ; le reste, les mêmes réglages que le montage.

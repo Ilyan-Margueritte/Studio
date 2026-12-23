@@ -70,7 +70,7 @@ fn depart(s: &Etat, large: f32, haut: f32) -> El {
             .child(mot("Il s'affichera ici. Vous le regarderez avant de le garder.", 16.0, 500.0, th.attenue)));
     }
     // Les départs restent petits : le champ passe d'abord.
-    let l = ((large - 60.0) / 3.0).min(((haut - 340.0) / 2.0 - 30.0) * 16.0 / 9.0).clamp(130.0, 200.0).floor();
+    let l = ((large - 60.0) / 3.0).min(((haut - 340.0) / 2.0 - 30.0) * 16.0 / 9.0).clamp(150.0, 200.0).floor();
     let champ = (large - 40.0).min(560.0);
     let tuiles = DEPARTS.into_iter().filter_map(|(prete, titre, demande)| {
         let i = PRETES.iter().position(|x| x.nom == prete)?;
