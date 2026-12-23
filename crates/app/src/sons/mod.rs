@@ -4,7 +4,7 @@ mod ecouter;
 mod vue;
 
 use crate::dossier;
-use crate::etat::{Etat, Page};
+use crate::etat::{Etat, Onglet, Page};
 use crate::travaux::Fait;
 use bruitages::{Bruitage, Reglages, en_ligne};
 use ecouter::Matiere;
@@ -58,8 +58,31 @@ impl Drop for Ecoute {
     }
 }
 
+/// Les sons de la catégorie montrée, téléchargés d'avance pour qu'un clic les fasse entendre tout de suite.
+/// La lâcher arrête tout.
+struct Reserve {
+    usage: Option<&'static str>,
+    tout: bool,
+    arret: Arc<AtomicBool>,
+}
+
+impl Drop for Reserve {
+    fn drop(&mut self) {
+        self.arret.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Le début de la catégorie montrée, entière si elle est dépliée. Jamais les résultats d'une
+/// recherche : ce qu'on tape ne part pas. Jamais toute la liste d'un coup.
+fn a_preparer(usage: Option<&str>, tout: bool) -> Vec<&'static en_ligne::Son> {
+    let n = if tout && usage.is_some() { usize::MAX } else { vue::DEBUT };
+    en_ligne::chercher("", usage).into_iter().take(n).collect()
+}
+
 /// Ce qui revient des fils de fond.
 pub enum Recu {
+    /// La préparation d'avance s'est arrêtée.
+    Prepares,
     Formes(Vec<(&'static str, Vec<f32>)>),
     /// Prêt à être joué, avec sa forme s'il vient d'être calculé.
     Pret(u32, Result<(Matiere, Option<Vec<f32>>), String>),
@@ -86,6 +109,9 @@ pub struct Sons {
     ecoute: Option<Ecoute>,
     numero: u32,
     ajoute: bool,
+    reserve: Option<Reserve>,
+    /// Pour les captures : rien n'est téléchargé.
+    sans_reserve: bool,
 }
 
 impl Sons {
@@ -104,11 +130,18 @@ impl Sons {
             ecoute: None,
             numero: 0,
             ajoute: false,
+            reserve: None,
+            sans_reserve: false,
         }
     }
 
+    /// Arrête ce qu'on écoute. La préparation d'avance continue.
     pub fn arreter(&mut self) {
         self.ecoute = None;
+    }
+
+    pub fn arreter_la_reserve(&mut self) {
+        self.reserve = None;
     }
 
     /// `Some(true)` : ce son se prépare. `Some(false)` : on l'entend.
@@ -130,6 +163,39 @@ impl Etat {
         {
             t.a_part(|| Fait::Sons(Recu::Formes(formes())));
         }
+    }
+
+    /// Lance ou arrête la préparation selon ce qui est à l'écran. Après un échec, sans internet par
+    /// exemple, elle ne repart qu'au changement de catégorie ou au retour sur la liste.
+    pub fn suivre_la_reserve(&mut self) {
+        let vue = !self.accueil && self.page == Page::Montage && self.onglet == Onglet::Sons && self.sons.volet == Volet::EnLigne;
+        let voulu = (vue && !self.sons.sans_reserve).then_some((self.sons.usage, self.sons.tout));
+        if voulu == self.sons.reserve.as_ref().map(|r| (r.usage, r.tout)) {
+            return;
+        }
+        self.sons.reserve = None;
+        let (Some((usage, tout)), Some(t)) = (voulu, &self.travaux) else { return };
+        let arret = Arc::new(AtomicBool::new(false));
+        // Deux à la fois : le double de la vitesse, sans charger un petit PC.
+        for premier in 0..2 {
+            let stop = arret.clone();
+            t.a_part(move || {
+                let dossier = bruitages::dossier();
+                for s in a_preparer(usage, tout).into_iter().skip(premier).step_by(2) {
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    if let Err(e) = en_ligne::obtenir(s, &dossier, &stop) {
+                        if !stop.swap(true, Ordering::Relaxed) {
+                            dossier::noter(&format!("sons préparés d'avance : {e}"));
+                        }
+                        break;
+                    }
+                }
+                Fait::Sons(Recu::Prepares)
+            });
+        }
+        self.sons.reserve = Some(Reserve { usage, tout, arret });
     }
 
     /// Ouvre un son dans la liste et le fait entendre. Un second clic l'arrête.
@@ -194,6 +260,7 @@ impl Etat {
 
     pub fn son_recu(&mut self, r: Recu) {
         match r {
+            Recu::Prepares => {}
             Recu::Formes(v) => self.sons.formes.extend(v),
             Recu::Pret(numero, r) => {
                 let Some(e) = self.sons.ecoute.as_mut().filter(|e| e.numero == numero) else { return };
@@ -293,7 +360,7 @@ fn conseil(e: Effet) -> (&'static str, bool) {
 
 /// Pour les captures : les formes tout de suite, sans fil de fond.
 pub fn demo(s: &mut Etat, volet: Volet, choisi: &'static str) {
-    s.onglet = crate::etat::Onglet::Sons;
+    (s.onglet, s.sons.sans_reserve) = (Onglet::Sons, true);
     (s.sons.volet, s.sons.choisi) = (volet, Some(choisi));
     s.sons.formes.extend(formes());
 }
@@ -348,6 +415,14 @@ mod tests {
         for e in Moment::Entree.effets() {
             assert!(bruitages::trouver(conseil(*e).0).is_some(), "{e:?}");
         }
+    }
+
+    #[test]
+    fn on_ne_prepare_que_la_categorie_montree() {
+        assert_eq!(a_preparer(None, true).len(), vue::DEBUT, "jamais les 320");
+        let impacts = a_preparer(Some("Impacts"), true);
+        assert!(!impacts.is_empty() && impacts.iter().all(|s| s.usage == "Impacts"));
+        assert!(a_preparer(Some("Impacts"), false).len() <= vue::DEBUT);
     }
 
     #[test]

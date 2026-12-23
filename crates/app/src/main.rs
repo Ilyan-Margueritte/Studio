@@ -190,6 +190,7 @@ fn main() {
         s.arreter_export();
         s.ecoute.arreter();
         s.sons.arreter();
+        s.sons.arreter_la_reserve();
         s.ia.quitter();
         s.quitter_les_plugins();
         // Leurs ffmpeg s'arrêtent avec eux.

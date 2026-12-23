@@ -11,7 +11,7 @@ use rune::{Color, El, Shape, col, el, icon, row};
 use rune_kit::TextInput;
 
 /// Lignes montrées d'abord dans la liste en ligne.
-const DEBUT: usize = 30;
+pub(super) const DEBUT: usize = 30;
 
 /// Une barre tous les 6 points, posées en bas d'un cadre de `l` sur `h`.
 fn barres(force: impl Fn(f32) -> f32, l: f32, h: f32, couleur: Color) -> Shape {
@@ -136,7 +136,7 @@ fn a_telecharger(s: &Etat, c: El) -> El {
         .el(th, |s: &mut Etat| s.sons.categories = !s.sons.categories).w_full();
     let puces = s.sons.categories.then(|| row().w_full().flex_wrap().gap(6.0).child(puce("Tout", None)).children(en_ligne::usages().into_iter().map(|u| puce(u, Some(u)))));
     let mut c = c.child(champ).child(categories).children(puces)
-        .child(petit(th, "Chercher n'envoie rien. Écouter un son le télécharge chez Hugging Face ou GitHub."));
+        .child(petit(th, "Chercher n'envoie rien. Les sons montrés se téléchargent d'avance chez Hugging Face ou GitHub, pour s'écouter tout de suite."));
     let trouves = en_ligne::chercher(&s.sons.recherche.text, s.sons.usage);
     if trouves.is_empty() {
         return c.child(mot("Aucun son ne répond à ces mots. Essayez un mot plus simple, ou une autre catégorie.", 15.0, 600.0, th.encre).wrap());

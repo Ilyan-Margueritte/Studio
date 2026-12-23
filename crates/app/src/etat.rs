@@ -1275,6 +1275,7 @@ impl Etat {
         }
         change |= self.battre_confort(t, tx);
         change |= self.ia.battre(tx);
+        self.suivre_la_reserve();
         self.plugins_battre(t, tx);
         self.mesurer(t, tx);
         change
