@@ -128,6 +128,8 @@ pub enum Action {
     /// Donne au calque la place `rang` dans la pile (0 = tout au fond).
     OrdonnerCalque { id: Id, rang: usize },
     Supprimer { id: Id },
+    /// Donne un nom à un calque ou à une scène. Vide : le nom automatique revient.
+    Renommer { id: Id, nom: String },
 }
 
 /// Pourquoi une action n'a pas été faite, en clair.
@@ -144,6 +146,13 @@ impl std::error::Error for Refus {}
 pub(crate) const INTROUVABLE: Refus = Refus("Cet élément n'existe plus.");
 pub(crate) const TROP_COURT: Refus = Refus("Ce morceau serait trop court.");
 pub(crate) const TROP_LOIN: Refus = Refus("Ce moment est trop loin dans le film.");
+
+pub(crate) fn verifier_nom(nom: &str) -> Result<(), Refus> {
+    if nom.chars().count() > 80 || nom.contains(char::is_control) {
+        return Err(Refus("Ce nom est trop long. Choisissez-en un plus court, sur une seule ligne."));
+    }
+    Ok(())
+}
 
 pub(crate) fn verifier_titre(t: &Titre) -> Result<(), Refus> {
     if t.duree < DUREE_MIN {
@@ -371,7 +380,7 @@ impl Projet {
                     return Err(TROP_LOIN);
                 }
                 let id = self.id();
-                self.scenes.push(Scene { id, debut });
+                self.scenes.push(Scene { id, nom: String::new(), debut });
                 return Ok(Some(id));
             }
             Action::EtirerScene { id, duree } => {
@@ -404,7 +413,7 @@ impl Projet {
                 // Le numéro du calque d'abord, puis celui de sa scène neuve.
                 let c = Calque::nouveau(id, trouvee.unwrap_or(id + 1), debut, forme, media);
                 if trouvee.is_none() {
-                    self.scenes.push(Scene { id: id + 1, debut });
+                    self.scenes.push(Scene { id: id + 1, nom: String::new(), debut });
                 }
                 if let Err(e) = self.lien_du_calque(&c) {
                     self.scenes.retain(|s| s.id != id + 1);
@@ -419,6 +428,9 @@ impl Projet {
                 let ancien = self.calque(calque.id)?;
                 if calque.scene == 0 {
                     calque.scene = ancien.scene;
+                }
+                if calque.nom.is_empty() {
+                    calque.nom.clone_from(&ancien.nom);
                 }
                 if calque.forme == Forme::Image && calque.media.is_none() {
                     calque.media = ancien.media;
@@ -469,6 +481,14 @@ impl Projet {
                     return Err(INTROUVABLE);
                 }
             }
+            Action::Renommer { id, nom } => {
+                let nom = nom.trim();
+                verifier_nom(nom)?;
+                let place = self.calques.iter_mut().filter(|c| c.id == id).map(|c| &mut c.nom)
+                    .chain(self.scenes.iter_mut().filter(|s| s.id == id).map(|s| &mut s.nom))
+                    .next().ok_or(INTROUVABLE)?;
+                *place = nom.to_owned();
+            }
         }
         Ok(None)
     }
@@ -487,9 +507,9 @@ impl Projet {
             self.musiques.push(Musique { id: neuf, debut: m.debut + m.duree, ..m });
         } else if let Some(i) = self.calques.iter().position(|c| c.id == id) {
             self.calques.insert(i + 1, Calque { id: neuf, ..self.calques[i].clone() });
-        } else if self.scenes.iter().any(|s| s.id == id) {
+        } else if let Some(s) = self.scenes.iter().find(|s| s.id == id).cloned() {
             let (debut, duree) = self.bornes(id);
-            self.scenes.push(Scene { id: neuf, debut: debut + duree });
+            self.scenes.push(Scene { id: neuf, debut: debut + duree, ..s });
             let siens: Vec<_> = self.calques.iter().filter(|c| c.scene == id).cloned().collect();
             for (c, numero) in siens.into_iter().zip(neuf + 1..) {
                 self.calques.push(Calque { id: numero, scene: neuf, debut: c.debut + duree, ..c });
@@ -551,6 +571,36 @@ mod tests {
         assert_eq!((p.duree(), p.medias_utiles().count()), (100, 1));
         p.appliquer(Action::Supprimer { id: p.clips[0].id }).unwrap();
         assert_eq!((p.medias.len(), p.medias_utiles().count()), (1, 0), "un fichier inutilisé ne bloque pas l'export");
+    }
+
+    #[test]
+    fn un_nom_se_donne_se_garde_et_s_enleve() {
+        let mut p = Projet::nouveau(Format::Paysage);
+        let calque = p.appliquer(Action::AjouterCalque { debut: 0, forme: Forme::Rond, scene: None, media: None }).unwrap().unwrap();
+        let scene = p.scenes[0].id;
+        for (id, nom) in [(calque, " Soleil "), (scene, "Intro")] {
+            p.appliquer(Action::Renommer { id, nom: nom.into() }).unwrap();
+        }
+        // Une modification sans nom, comme en envoie un agent, le garde.
+        p.appliquer(Action::ModifierCalque { calque: Calque { nom: String::new(), ..p.calques[0].clone() } }).unwrap();
+        assert_eq!((p.calques[0].nom.as_str(), p.scenes[0].nom.as_str()), ("Soleil", "Intro"));
+        p.appliquer(Action::Dupliquer { id: scene }).unwrap();
+        assert_eq!(p.scenes[1].nom, "Intro");
+        assert_eq!(Projet::lire(&p.ecrire()).unwrap(), p);
+        for (id, nom) in [(99, "a".into()), (calque, "a\nb".into()), (scene, "a".repeat(81))] {
+            assert!(p.appliquer(Action::Renommer { id, nom }).is_err());
+        }
+        // Un film d'avant les noms s'ouvre pareil.
+        for id in [calque, scene, p.scenes[1].id, p.calques[1].id] {
+            p.appliquer(Action::Renommer { id, nom: String::new() }).unwrap();
+        }
+        let mut ancien: serde_json::Value = serde_json::from_str(&p.ecrire()).unwrap();
+        for liste in ["calques", "scenes"] {
+            for x in ancien[liste].as_array_mut().unwrap() {
+                x.as_object_mut().unwrap().remove("nom").unwrap();
+            }
+        }
+        assert_eq!(Projet::lire(&ancien.to_string()).unwrap(), p);
     }
 
     #[test]

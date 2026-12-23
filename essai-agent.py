@@ -74,6 +74,7 @@ for ligne in lire("animer-un-film")[1]:
     print("ok", ligne[:90])
 annonce = json.loads(cli("lire", "Annonce"))
 assert [c["texte"] for c in annonce["calques"] if c["texte"]] == ["Nouveau", "Tout en un clic", "Disponible demain"]
+assert annonce["scenes"][0]["nom"] == "Accroche" and [c["nom"] for c in annonce["calques"] if c["nom"]] == ["Mot fort"]
 assert len(list((ici / "images-annonce").glob("*.png"))) == 5 and (ici / "annonce.mp4").stat().st_size > 10_000
 
 # Chaque effet et chaque forme cités existent vraiment.
