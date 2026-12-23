@@ -190,4 +190,31 @@ mod tests {
         s.basculer_effet(projet::Effet::Pulse);
         assert_eq!(s.effet_en_place(), None);
     }
+
+    #[test]
+    fn poser_un_effet_ne_deplace_pas_les_tuiles() {
+        crate::etat::tests::dossier_d_essai();
+        let mut s = Etat::nouveau(Arc::default());
+        s.ouvrir_page(Page::Motion);
+        let id = s.agir(Action::AjouterCalque { debut: 0, forme: Forme::Rond, scene: None, media: None });
+        s.choisir(id);
+        s.motion.animation = true;
+        let mut rt = rune::Runtime::new(s, crate::vue::vue, (1366.0, 697.0), rune::Env::new(true, 1.0));
+        for _ in 0..30 {
+            rt.frame(1.0 / 30.0);
+        }
+        let (x, y) = rt.find("effet/Gauche").unwrap();
+        // Deux clics au même endroit : le premier pose l'effet, le second l'enlève.
+        for attendu in [Some(projet::Effet::Gauche), None] {
+            rt.pointer_move(x, y);
+            rt.pointer_down(x, y);
+            rt.frame(0.02);
+            rt.pointer_up(x, y);
+            for _ in 0..30 {
+                rt.frame(1.0 / 30.0);
+            }
+            assert_eq!(rt.state.effet_en_place(), attendu);
+            assert_eq!(rt.find("effet/Gauche"), Some((x, y)));
+        }
+    }
 }

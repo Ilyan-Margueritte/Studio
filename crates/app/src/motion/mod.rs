@@ -632,8 +632,10 @@ pub fn prises(s: &Etat, cx: &Cx<Etat>) -> El {
         if bouge {
             // L'effet emmène le calque ailleurs : ce cadre est sa place, pas son image.
             forme = pointille(&q, forme, th);
-            let (x, y) = q.iter().fold((l, 0.0_f32), |(x, y), p| (x.min(p[0]), y.max(p[1])));
-            etiquette = Some(row().absolute(x.clamp(0.0, (l - 96.0).max(0.0)), (y + 10.0).min(h - 24.0)).h(22.0).px(7.0).items_center().fill(th.noir)
+            let (x, haut, bas) = q.iter().fold((l, h, 0.0_f32), |(x, a, b), p| (x.min(p[0]), a.min(p[1]), b.max(p[1])));
+            // Sous le cadre, sinon au-dessus, sinon dedans : jamais sur une poignée.
+            let y = if bas + 34.0 <= h { bas + 10.0 } else if haut >= 34.0 { haut - 34.0 } else { haut.max(0.0) + 12.0 };
+            etiquette = Some(row().absolute((x + 12.0).clamp(0.0, (l - 96.0).max(0.0)), y.clamp(0.0, (h - 24.0).max(0.0))).h(22.0).px(7.0).items_center().fill(th.noir)
                 .child(mot("Place finale", 13.0, 600.0, blanc)));
         } else {
             forme = forme.stroke([q[0], q[1], q[2], q[3], q[0], q[1]], 4.5, th.noir).stroke([q[0], q[1], q[2], q[3], q[0], q[1]], 2.0, th.focus);

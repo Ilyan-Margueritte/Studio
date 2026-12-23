@@ -83,11 +83,26 @@ pub fn animations(s: &Etat) -> El {
         .child(onglet(Moment::Sortie, "Sortie", k.sortie.is_some()))
         .child(onglet(Moment::Continu, "En continu", k.continu.is_some())));
     let actuel = s.effet_en_place();
-    if actuel.is_some() {
-        c = c.child(row().w_full().gap(6.0)
-            .child(bouton("passage/revoir", Some(&ic::LIRE), "Revoir").aide("Revoir l'animation").el(th, |s: &mut Etat| s.revoir_effet()).w(120.0))
-            .child(bouton("passage/enlever", Some(&ic::CORBEILLE), "Enlever").aide("Enlever l'animation").el(th, |s: &mut Etat| s.animer(None)).w(120.0)));
-    }
+    // Toujours là : poser un effet ne déplace pas les tuiles, le second clic tombe au même endroit.
+    c = c.child(row().w_full().gap(6.0)
+        .child(bouton("passage/revoir", Some(&ic::LIRE), "Revoir").aide("Revoir l'animation").actif(actuel.is_some()).el(th, |s: &mut Etat| s.revoir_effet()).w(120.0))
+        .child(bouton("passage/enlever", Some(&ic::CORBEILLE), "Enlever").aide("Enlever l'animation").actif(actuel.is_some()).el(th, |s: &mut Etat| s.animer(None)).w(120.0)));
+    // Seul un texte se découpe en lettres et en mots.
+    let effets = ouvert.effets().iter().copied().filter(|e| k.forme == Forme::Texte || !e.decoupe());
+    c = c.child(row().w_full().flex_wrap().gap(6.0).children(effets.map(|e| {
+        let choisi = actuel == Some(e);
+        let encre = apercu::encre(s, e);
+        let image = el().absolute(0.0, 0.0).size(TUILE, HAUT);
+        let image = if s.motion.apercu.joue(e, ouvert) { image.live_shape(&s.motion.apercu.forme) } else { image.shape(apercu::dessin(e, ouvert, encre)) };
+        let tuile = col().size(TUILE, HAUT).clip_soft(0.0).fill(if choisi { th.choix } else { th.bouton }).justify_end().items_center().pb(4.0)
+            .child(image)
+            .child(mot(nom_effet(e, ouvert), 13.0, 600.0, encre));
+        let nom = nom_effet(e, ouvert);
+        let aide = if choisi { format!("{nom}, en place : un clic l'enlève") } else { nom.into() };
+        appuyable(tuile, &format!("effet/{e:?}"), &aide, true, th, move |s: &mut Etat| s.basculer_effet(e)).checked(choisi)
+            .on_hover_change(move |s: &mut Etat, dedans, _| apercu::survoler(s, e, ouvert, dedans))
+            .on_focus_change(move |s: &mut Etat, dedans, tx: &mut Tx| apercu::survoler(s, e, ouvert, dedans && tx.focus_visible()))
+    })));
     if let Some(p) = s.passage() {
         let id = k.id;
         // L'entrée et la sortie se partagent la durée du calque.
@@ -101,22 +116,7 @@ pub fn animations(s: &Etat) -> El {
                 }
             }));
     }
-    // Seul un texte se découpe en lettres et en mots.
-    let effets = ouvert.effets().iter().copied().filter(|e| k.forme == Forme::Texte || !e.decoupe());
-    c.child(row().w_full().flex_wrap().gap(6.0).children(effets.map(|e| {
-        let choisi = actuel == Some(e);
-        let encre = apercu::encre(s, e);
-        let image = el().absolute(0.0, 0.0).size(TUILE, HAUT);
-        let image = if s.motion.apercu.joue(e, ouvert) { image.live_shape(&s.motion.apercu.forme) } else { image.shape(apercu::dessin(e, ouvert, encre)) };
-        let tuile = col().size(TUILE, HAUT).clip_soft(0.0).fill(if choisi { th.choix } else { th.bouton }).justify_end().items_center().pb(4.0)
-            .child(image)
-            .child(mot(nom_effet(e, ouvert), 13.0, 600.0, encre));
-        let nom = nom_effet(e, ouvert);
-        let aide = if choisi { format!("{nom}, en place : un clic l'enlève") } else { nom.into() };
-        appuyable(tuile, &format!("effet/{e:?}"), &aide, true, th, move |s: &mut Etat| s.basculer_effet(e)).checked(choisi)
-            .on_hover_change(move |s: &mut Etat, dedans, _| apercu::survoler(s, e, ouvert, dedans))
-            .on_focus_change(move |s: &mut Etat, dedans, tx: &mut Tx| apercu::survoler(s, e, ouvert, dedans && tx.focus_visible()))
-    })))
+    c
 }
 
 // ---- réglages
