@@ -55,7 +55,9 @@ Communs : sons `#18a877`, musique `#f9c80e`, Exporter `#f2542d` avec texte `#171
 
 ## Accueil
 - Premier écran. Gauche, 320 : le format, puis deux grands blocs de 116 de haut, Montage (vert) et Motion (rose).
-- Droite : les films en tuiles de 232, une vraie image du film, son nom sur toute la largeur, puis sa durée, dupliquer et une corbeille. Supprimer demande un appui de trois secondes, puis une ligne propose « Le remettre ».
+- Droite, trois colonnes de 320, 16 d'écart. D'abord « Mes films » : les trois plus récents, ou tous. Tuile : image de 320 x 180, nom, durée et date (« il y a 2 jours »), dupliquer et corbeille. Supprimer demande un appui de trois secondes, puis une ligne propose « Le remettre ».
+- Puis « Partir d'un modèle » : trois lignes de 80 avec une vraie image de 142 x 80 (Intro, Réel vertical, Anniversaire). Le film s'ouvre sur le premier texte à changer.
+- En bas : « Pour débuter » (trois étapes numérotées), « Nouveautés » (trois phrases), « Plugins à essayer » (livrés dans le programme, « Voir » puis l'accord habituel).
 
 ## Fenêtres
 - 520 de large ; 640 pour Paramètres, Versions et Aide. Titre 19/800, croix de 36. Le contenu défile si la fenêtre de Studio est petite.

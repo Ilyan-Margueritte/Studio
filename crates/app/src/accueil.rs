@@ -1,18 +1,37 @@
-//! L'écran d'accueil : commencer un film, ou reprendre un des siens.
+//! L'écran d'accueil : commencer un film, partir d'un modèle, ou reprendre un des siens.
 
 use crate::etat::{Etat, Fenetre, Page};
 use crate::icones as ic;
 use crate::confort::{POSE, arrivee};
+use crate::modeles::MODELES;
 use crate::parametres;
+use crate::scenes::{self, Sujet};
 use crate::theme::{appuyable, bouton, mot, temps};
+use crate::versions::age;
+use plugins::Plugin;
 use projet::Format;
 use rune::{El, ScrollSpec, SurfaceFit, col, el, icon, row, spacer};
+use std::sync::LazyLock;
 
 pub const COLONNE: f32 = 320.0;
-const TUILE: f32 = 232.0;
+/// Une colonne de droite : trois tiennent à 1366 de large.
+const TUILE: f32 = 320.0;
+
+/// Les plugins du site, livrés dans le programme : les essayer ne télécharge rien.
+static A_ESSAYER: LazyLock<Vec<(Plugin, &'static str)>> = LazyLock::new(|| {
+    [
+        include_str!("../../../site/plugins/anniversaire.studioplugin"),
+        include_str!("../../../site/plugins/voyage.studioplugin"),
+        include_str!("../../../site/plugins/recette.studioplugin"),
+        include_str!("../../../site/plugins/fin-de-video.studioplugin"),
+    ]
+    .into_iter()
+    .filter_map(|t| Some((Plugin::lire(t.as_bytes()).ok()?, t)))
+    .collect()
+});
 
 pub fn vue(s: &Etat, page: El) -> El {
-    page.child(row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch().child(neuf(s)).child(films(s)))
+    page.child(row().w_full().grow(1.0).min_h(0.0).gap(4.0).items_stretch().child(neuf(s)).child(droite(s)))
         .on_drop_files(|s: &mut Etat, f: &[std::path::PathBuf], _| s.importer(f))
 }
 
@@ -38,16 +57,31 @@ fn neuf(s: &Etat) -> El {
     col().key("accueil/neuf").w(COLONNE).shrink_by(0.0).min_h(0.0).fill(th.panneau).scroll(ScrollSpec::default()).child(contenu)
 }
 
+fn droite(s: &Etat) -> El {
+    let c = col().w_full().padding(20.0).gap(24.0)
+        .child(films(s))
+        .child(modeles(s))
+        .child(row().w_full().flex_wrap().gap(16.0).child(debuter(s)).child(nouveautes(s)).child(a_essayer(s)));
+    col().key("accueil/films").grow(1.0).min_w(0.0).min_h(0.0).fill(s.theme.timeline).scroll(ScrollSpec::default()).child(c)
+}
+
+fn titre(s: &Etat, texte: &str) -> El {
+    mot(texte, 19.0, 800.0, s.theme.encre)
+}
+
 fn films(s: &Etat) -> El {
     let th = &s.theme;
+    let montres = if s.tous_les_films { s.films.len() } else { 3 };
     let mut grille = row().w_full().flex_wrap().gap(16.0);
-    for (i, n) in s.films.iter().enumerate() {
+    for (i, n) in s.films.iter().take(montres).enumerate() {
         let m = s.miniatures.get(n);
-        let mut image = el().size(TUILE, 130.0).fill(th.ecran);
+        let mut image = el().size(TUILE, 180.0).fill(th.ecran);
         if let Some(m) = m {
             image = image.pixels_fit(&m.image, SurfaceFit::Fit);
         }
-        let duree = m.map_or(String::new(), |m| temps(m.duree, false));
+        let duree = m.map(|m| temps(m.duree, false));
+        let date = s.dates.get(n).map(|d| age(*d));
+        let dessous = duree.into_iter().chain(date).collect::<Vec<_>>().join(", ");
         let (ouvrir, aussi, copier, jeter) = (n.clone(), n.clone(), n.clone(), n.clone());
         let image = appuyable(image, &format!("accueil/film/{n}"), &format!("Ouvrir {n}"), true, th, move |s: &mut Etat| s.ouvrir(&ouvrir)).help("Ouvrir ce film");
         let nom = row().w_full().h(34.0).px(10.0).items_center().child(mot(n.as_str(), 16.0, 700.0, th.encre).max_w(TUILE - 20.0).truncate().help_when_truncated(n.as_str()));
@@ -58,19 +92,86 @@ fn films(s: &Etat) -> El {
         let corbeille = appuyable(dessin(&ic::CORBEILLE), &format!("accueil/jeter/{n}"), &format!("Supprimer {n}"), true, th, move |s: &mut Etat| s.ouvrir_fenetre(Fenetre::Jeter(jeter.clone())))
             .help("Supprimer ce film");
         grille = grille.child(col().key(format!("accueil/tuile/{n}")).w(TUILE).fill(th.panneau).child(image).child(nom)
-            .child(row().w_full().h(36.0).pl(10.0).items_center().child(mot(duree, 14.0, 500.0, th.attenue)).child(spacer()).child(copie).child(corbeille))
+            .child(row().w_full().h(36.0).pl(10.0).items_center().child(mot(dessous, 14.0, 500.0, th.attenue)).child(spacer()).child(copie).child(corbeille))
             .transition(arrivee(8.0)).motion(POSE).enter_delay(i.min(6) as f32 * 0.03));
     }
-    let mut c = col().w_full().padding(20.0).gap(16.0).child(mot("Vos films", 19.0, 800.0, th.encre));
+    let tous = (s.films.len() > 3).then(|| {
+        let nom = if s.tous_les_films { "Voir les derniers".to_owned() } else { format!("Voir tous mes films ({})", s.films.len()) };
+        bouton("accueil/tous", None, &nom).el(th, |s: &mut Etat| s.tous_les_films = !s.tous_les_films)
+    });
+    let mut c = col().w_full().gap(12.0)
+        .child(row().w_full().h(38.0).items_center().child(titre(s, "Mes films")).child(spacer()).children(tous));
     if let Some((_, nom)) = &s.jete {
         c = c.child(row().w_full().px(12.0).py(8.0).gap(12.0).items_center().fill(th.champ).role("status")
             .child(mot(format!("« {nom} » est supprimé."), 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
             .child(bouton("accueil/reprendre", Some(&ic::ANNULER), "Le remettre").el(th, |s: &mut Etat| s.reprendre())));
     }
-    c = if s.films.is_empty() {
+    if s.films.is_empty() {
         c.child(mot("Vos films apparaîtront ici. Studio les enregistre tout seul.", 16.0, 500.0, th.attenue).wrap())
     } else {
         c.child(grille)
+    }
+}
+
+fn modeles(s: &Etat) -> El {
+    let th = &s.theme;
+    let mut grille = row().w_full().flex_wrap().gap(16.0);
+    for (i, m) in MODELES.iter().enumerate() {
+        let e = row().w(TUILE).h(80.0).gap(10.0).items_center().fill(th.panneau)
+            .child(scenes::image(s, Sujet::Modele(i), 142.0, 80.0))
+            .child(col().grow(1.0).min_w(0.0).pr(8.0).gap(2.0)
+                .child(mot(m.nom, 16.0, 700.0, th.encre))
+                .child(mot(m.phrase, 13.0, 500.0, th.attenue).wrap()));
+        grille = grille.child(appuyable(e, &format!("modele/{i}"), &format!("Partir du modèle {}", m.nom), true, th, move |s: &mut Etat| s.partir_du_modele(&MODELES[i]))
+            .transition(arrivee(8.0)).motion(POSE).enter_delay((i + 3) as f32 * 0.03));
+    }
+    col().w_full().gap(12.0).child(titre(s, "Partir d'un modèle")).child(grille)
+}
+
+/// Une des trois colonnes du bas.
+fn colonne(s: &Etat, nom: &str) -> El {
+    col().w(TUILE).gap(10.0).child(titre(s, nom))
+}
+
+fn debuter(s: &Etat) -> El {
+    let th = &s.theme;
+    let pas = |numero: &str, quoi: &str, comment: &str| {
+        row().w_full().gap(10.0)
+            .child(el().size(28.0, 28.0).center().fill(th.champ).child(mot(numero, 15.0, 800.0, th.encre)))
+            .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                .child(mot(quoi, 15.0, 700.0, th.encre))
+                .child(mot(comment, 14.0, 500.0, th.attenue).wrap()))
     };
-    col().key("accueil/films").grow(1.0).min_w(0.0).min_h(0.0).fill(th.timeline).scroll(ScrollSpec::default()).child(c)
+    colonne(s, "Pour débuter")
+        .child(pas("1", "Importer", "Glissez vos vidéos et vos photos dans Studio."))
+        .child(pas("2", "Couper", "Cliquez dans la règle, puis « Couper ici »."))
+        .child(pas("3", "Exporter", "En haut à droite : votre MP4 est prêt."))
+}
+
+fn nouveautes(s: &Etat) -> El {
+    let th = &s.theme;
+    let ligne = |t: &str| mot(t, 14.0, 500.0, th.encre).wrap();
+    colonne(s, "Nouveautés")
+        .child(ligne("Des modèles prêts à remplir, juste au-dessus."))
+        .child(ligne("La page IA : demandez, regardez, puis gardez ou refusez."))
+        .child(ligne("Les sons en ligne s'écoutent sans attendre."))
+}
+
+/// Les plugins pas encore installés. « Voir » dit ce qu'il fait ; rien ne s'installe sans accord.
+fn a_essayer(s: &Etat) -> El {
+    let th = &s.theme;
+    let deja = s.plugins.magasin.liste();
+    let restants: Vec<_> = A_ESSAYER.iter().filter(|(p, _)| deja.iter().all(|i| i.id != p.id)).collect();
+    let c = colonne(s, "Plugins à essayer");
+    if restants.is_empty() {
+        return c.child(bouton("accueil/plugins", None, "Voir mes plugins").el(th, |s: &mut Etat| s.voir_les_plugins()));
+    }
+    c.gap(6.0).children(restants.into_iter().map(|(p, texte)| {
+        row().w_full().pl(10.0).gap(10.0).items_center().fill(th.champ)
+            .child(mot(&p.nom, 15.0, 600.0, th.encre).truncate().grow(1.0).min_w(0.0))
+            .child(bouton(&format!("essayer/{}", p.id), None, "Voir").aide("Voir ce qu'il fait avant de l'installer").el(th, move |s: &mut Etat| {
+                s.plugins.examine = Some((p.clone(), texte.as_bytes().to_vec()));
+                s.ouvrir_fenetre(Fenetre::Plugin);
+            }))
+    }))
 }

@@ -1,6 +1,7 @@
 //! Les scènes animées dans Médias : leur image, les poser dans le montage, en prendre une toute prête.
 
 use crate::etat::{Etat, Fenetre, Page};
+use crate::modeles::MODELES;
 use crate::icones as ic;
 use crate::theme::{Allure, appuyable, bouton, mot, temps};
 use crate::timeline::nom_scene;
@@ -262,8 +263,6 @@ pub fn dessiner_pour_la_demo(s: &mut Etat) {
     let format = s.projet().format;
     let mut tous: Vec<_> = s.vu().scenes_de_medias().into_iter().map(|x| (Sujet::Scene(x.cle()), s.vu().scene_seule(x.id), x.id)).collect();
     tous.extend(toutes(s).into_iter().enumerate().filter_map(|(i, x)| essayer(x, format).map(|(p, id)| (Sujet::Prete(i), p.scene_seule(id), id))));
-    let (l, h) = format.taille_apercu();
-    let (l, h) = (l / 4, h / 4);
     tous.extend(MODELES.iter().enumerate().filter_map(|(i, m)| essayer(m.scenes.first()?, m.format).map(|(p, id)| (Sujet::Modele(i), p.scene_seule(id), id))));
     for (sujet, p, id) in tous {
         let (l, h) = p.format.taille_apercu();
