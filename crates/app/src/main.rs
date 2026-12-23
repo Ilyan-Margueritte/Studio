@@ -131,6 +131,8 @@ fn main() {
         }
         s.arreter_export();
         s.ecoute.arreter();
+        // Leurs ffmpeg s'arrêtent avec eux.
+        (s.lecture, s.fixe) = (None, None);
         if let Some(t) = &s.travaux {
             t.arreter(std::time::Duration::from_secs(3));
         }
