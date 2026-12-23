@@ -74,9 +74,16 @@ jobs:
           mkdir captures
           export STUDIO_DONNEES="$PWD/donnees"
           for t in 1366x690 1093x540; do target/debug/studio --snap captures/vide-$t.png --size $t; done
-          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime; do
+          for s in montage titre clair sons exporter aide parole motion motion-clair motion-vide montage-vide motion-texte scene accueil accueil-vide ancrage grand montage-grand montage-serre motion-serre jeter motion-formes motion-continu titre-animations titre-sortie introuvable introuvable-clair preparation sans-son export-son export-fermer export-abime; do
             target/debug/studio --snap captures/$s.png --scene $s --size 1366x768 --at 1
           done
+          for s in effets-1 effets-2 effets-texte effets-titres continus formes; do
+            target/debug/studio --snap captures/$s.png --scene $s --size 2300x1500 --at 1
+          done
+          for s in titre-animations motion-texte; do
+            target/debug/studio --snap captures/$s-haut.png --scene $s --size 1100x1900 --at 1
+          done
+          target/debug/studio --snap captures/titre-petit.png --scene titre-animations --size 900x540 --at 1
           target/debug/studio --snap captures/petit.png --scene montage --size 1093x540 --at 1
           target/debug/studio --snap captures/introuvable-petit.png --scene introuvable --size 900x540 --at 1
           target/debug/studio --snap captures/sans-son-petit.png --scene sans-son --size 900x540 --at 1
