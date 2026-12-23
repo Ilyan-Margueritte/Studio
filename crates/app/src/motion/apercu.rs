@@ -109,7 +109,7 @@ fn continu(e: Effet, t: f64, part: f64) -> (Mouvement, [f32; 2]) {
 
 /// L'image fixe : le départ, puis l'arrivée, sans que rien ne se recouvre.
 pub fn dessin(e: Effet, moment: Moment, encre: Color) -> Shape {
-    let [cx, cy] = MILIEU;
+    let [cx, cy] = [MILIEU[0], MILIEU[1] - if e == Effet::Tombe { 2.0 } else { 0.0 }];
     if e.decoupe() {
         return lettres(e, if e == Effet::Compteur { 1.0 } else { 0.6 }, moment == Moment::Sortie, 0.9, encre);
     }
@@ -142,7 +142,8 @@ fn sur_place(e: Effet, moment: Moment) -> [(Vec<[f32; 2]>, f32); 3] {
     let sortie = moment == Moment::Sortie;
     std::array::from_fn(|rang| {
         let i = if sortie { 2 - rang } else { rang };
-        let p = [0.12, 0.4, 1.0][i];
+        // « Se dévoile » démarre lentement : ses premiers instants ne montreraient rien.
+        let p = if e == Effet::Devoile { [0.4, 0.55, 1.0] } else { [0.12, 0.4, 1.0] }[i];
         let (m, [x, y], fois) = if moment == Moment::Continu {
             let t = if e == Effet::Battement { [0.0, 0.42, 0.17] } else { [0.05, 0.3, 0.65] }[i];
             let (m, [x, y]) = continu(e, t, p);
