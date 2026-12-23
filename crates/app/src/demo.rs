@@ -1,6 +1,6 @@
 //! Un film inventé, sans fichiers, pour les captures d'écran de l'interface.
 
-use crate::etat::{Etat, Fenetre, Fichier, Miniature, Onglet, Page};
+use crate::etat::{Etat, Fenetre, Fichier, Glisse, Miniature, Onglet, Page, Prise};
 use crate::fichiers::Copie;
 use crate::ia::demo as ia;
 use crate::motion::Souris;
@@ -89,6 +89,33 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
         motion(s);
         s.gouts.bas = 0.7;
     }),
+    ("montage-zoom", |s| {
+        montage(s);
+        s.zoomer(3.0);
+        s.faire_defiler(260.0);
+        s.aussi = s.projet().titres.iter().map(|t| t.id).chain(s.projet().musiques.first().map(|m| m.id)).collect();
+    }),
+    ("motion-zoom", |s| {
+        motion(s);
+        s.zoomer(3.0);
+    }),
+    ("insertion", |s| {
+        montage(s);
+        let id = s.projet().clips[0].id;
+        s.glisse = Some(Glisse { id, prise: Prise::Milieu, ecart: 0 });
+        s.glisser(520.0);
+    }),
+    ("long-film", |s| {
+        montage(s);
+        for _ in 0..60 {
+            s.agir(Action::Importer { chemin: "Marché.mp4".into(), genre: Genre::Video, duree: 300, a_du_son: true, bruitage: None, proportion: 0.0, calque: None });
+        }
+        for i in 0..500 {
+            s.agir(Action::AjouterTitre { debut: i * 36, texte: format!("Sous-titre {}", i + 1), style: StyleTitre::Simple });
+        }
+        s.zoomer(8.0);
+        s.aller(9000);
+    }),
     ("jeter", |s| {
         s.accueil = true;
         s.films.push("Film 3".into());
@@ -115,6 +142,7 @@ pub const SCENES: &[(&str, fn(&mut Etat))] = &[
     ("ia-erreur", ia::erreur),
     ("ia-assistants", ia::assistants),
     ("ia-installer", ia::installer),
+    ("ia-zoom", ia::zoom),
     ("effets-1", planches::effets_1),
     ("effets-2", planches::effets_2),
     ("effets-texte", planches::effets_texte),
