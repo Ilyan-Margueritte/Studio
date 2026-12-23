@@ -47,6 +47,10 @@ def cliquer(x, y, vers=None, double=False):
     u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.3)
 
 
+def avec_ctrl(x, y):
+    u.keybd_event(CTRL, 0, 0, 0); cliquer(x, y); u.keybd_event(CTRL, 0, 2, 0); time.sleep(0.2)
+
+
 def molette(x, y, crans, ctrl=False):
     p = wintypes.POINT(x, y)
     u.ClientToScreen(fenetre, ctypes.byref(p))
@@ -134,6 +138,14 @@ f = attendre("le morceau est raccourci", lambda: film()["clips"][0]["duree"] < d
 assert f["clips"][0]["depuis"] == duree - f["clips"][0]["duree"], f["clips"]
 touche(CTRL, ord("Z"))
 attendre("Annuler rend le morceau entier", lambda: film()["clips"][0]["duree"] == duree)
+
+# Deux morceaux choisis avec Ctrl, même près d'un bord, s'enlèvent et reviennent ensemble.
+cliquer(260, H - 120)
+avec_ctrl(round(188 + (L - 200) * 0.92) - 8, H - 120)
+touche(SUPPR)
+attendre("les deux morceaux sont enlevés", lambda: not film()["clips"])
+touche(CTRL, ord("Z"))
+attendre("un seul Annuler les remet", lambda: len(film()["clips"]) == 2)
 
 # De tout près, on se balade dans le film : la barre de défilement mène à la fin, la molette au début.
 molette(L // 2, H - 262, 8, ctrl=True)

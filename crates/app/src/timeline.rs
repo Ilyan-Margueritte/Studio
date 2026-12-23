@@ -349,7 +349,10 @@ fn glisser(s: &mut Etat, d: &mut Drag, tx: &mut Tx, id: Id, prise: Prise) {
         // Un double-clic ouvre la scène dans la page Motion.
         Phase::Down if d.clicks == 2 && s.projet().scenes.iter().any(|x| x.id == id) => s.ouvrir_scene(id),
         Phase::Down => {
-            s.prendre(id, prise == Prise::Milieu && avec_les_autres(d));
+            // Avec Ctrl, le bord d'un clip sert à le choisir comme le reste.
+            let ajoute = avec_les_autres(d);
+            let prise = if ajoute { Prise::Milieu } else { prise };
+            s.prendre(id, ajoute);
             if !s.est_choisi(id) {
                 return;
             }

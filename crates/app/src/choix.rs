@@ -250,6 +250,17 @@ mod tests {
     }
 
     #[test]
+    fn la_vue_reste_sur_ce_qu_on_pose_apres_la_fin() {
+        let (mut s, _, t) = etat();
+        s.largeur.set(400.0);
+        s.prendre(t[1], false);
+        tirer(&mut s, t[1], Prise::Milieu, 2000.0);
+        s.faire_defiler(5000.0);
+        s.lacher(false);
+        assert!((0.0..400.0).contains(&s.x(2400)), "le titre posé est en vue : {}", s.x(2400));
+    }
+
+    #[test]
     fn l_apercu_montre_le_bord_tire() {
         let (mut s, c, _) = etat();
         s.prendre(c[1], false);

@@ -489,6 +489,7 @@ impl Etat {
             }
             Err(e) => {
                 self.dire(e.to_string());
+                self.recadrer();
                 T::default()
             }
         }
@@ -947,13 +948,12 @@ impl Etat {
         let m = self.mesures(g.id);
         let place = m.map(|(d, l, ..)| self.place(g.id, d, l));
         self.glisse = None;
-        self.recadrer();
         if g.prise != Prise::Milieu {
             self.montrer();
         }
         let (Some((_, _, depuis, _, file)), Some((debut, duree))) = (m, place) else { return };
         if annule || g.ecart == 0 {
-            return;
+            return self.recadrer();
         }
         let id = g.id;
         if g.prise == Prise::Milieu {
