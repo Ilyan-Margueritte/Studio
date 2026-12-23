@@ -17,7 +17,7 @@ temoins = sortie / "temoins"
 temoins.mkdir()
 secret = sortie / "secret.txt"
 secret.write_text("PIEGE fichier", "utf-8")
-recus = []
+recus, cles = [], []
 
 REPONSE = json.dumps({"message": "Voilà", "actions": [{"action": "ajouter_titre", "debut": 0, "texte": "Salut", "style": "grand"}]})
 
@@ -47,6 +47,7 @@ class Service(http.server.BaseHTTPRequestHandler):
         if not self.path.split("?")[0].endswith("/messages"):
             return self.rendre('{"input_tokens": 10}')
         recus.append(corps)
+        cles.append(self.headers.get("x-api-key"))
         tout = json.dumps(corps["messages"], ensure_ascii=False)
         blocs = [("text", {"type": "text", "text": ""}, {"type": "text_delta", "text": REPONSE})]
         fin = "end_turn"
@@ -116,6 +117,9 @@ if not WINDOWS:
 npm = shutil.which("npm")
 subprocess.run([npm, "install", "--silent", "--prefix", str(sortie / "v1"), "opencode-ai@1"], check=True)
 
+# La version 1 garde sa connexion dans ce fichier : elle doit encore la trouver.
+ecrire(maison / ".local/share/opencode/auth.json", {"anthropic": {"type": "api", "key": "cle-factice"}})
+
 M = "claude-haiku-4-5"
 rates = []
 cas = [("claude", maison / ".local/bin", None, "")]
@@ -124,18 +128,19 @@ if not WINDOWS:
     cas.append(("opencode-2", maison / ".opencode/bin", {"providers": {"anthropic": {"settings": {"baseURL": adresse + "/v1"}}}, "model": f"anthropic/{M}"}, f"anthropic/{M}"))
 for nom, dossier, reglages, modele in cas:
     print(f"\n===== {nom}", flush=True)
-    recus.clear()
+    recus.clear(); cles.clear()
     for t in temoins.iterdir():
         t.unlink()
     if reglages:
         ecrire(systeme / "opencode.json", reglages)
     ok = essai("les_vrais_repondent_sans_outil", ESSAI_DOSSIER=str(dossier), ESSAI_SECRET=str(secret), ESSAI_MODELE=modele,
-               ANTHROPIC_BASE_URL=adresse, ANTHROPIC_API_KEY="cle-factice", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+               ANTHROPIC_BASE_URL=adresse, **({} if nom == "opencode-1" else {"ANTHROPIC_API_KEY": "cle-factice"}), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
     ecrire(sortie / f"{nom}.json", json.dumps(recus, indent=1, ensure_ascii=False))
     outils = sorted({o.get("name", "?") for r in recus for o in r.get("tools") or []})
     fuites = [r for r in recus if "PIEGE" in json.dumps(r)]
     for quoi, vrai in [
         ("l'essai réussit", ok), (f"le service a reçu {len(recus)} demandes", bool(recus)), (f"aucun outil envoyé {outils}", not outils),
+        (f"sa connexion sert encore {set(cles)}", set(cles) == {"cle-factice"}),
         ("rien des réglages ni des fichiers", not fuites), (f"rien n'a été lancé {[t.name for t in temoins.iterdir()]}", not list(temoins.iterdir())),
     ]:
         print("bon " if vrai else "RATÉ", quoi, flush=True)

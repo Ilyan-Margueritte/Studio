@@ -43,7 +43,8 @@ pub fn installer(outil: Outil, arret: &Arret, avance: impl FnMut(&str)) -> Resul
 #[cfg(windows)]
 fn interprete(commande: &'static str) -> Command {
     let mut c = Command::new(crate::systeme(r"WindowsPowerShell\v1.0\powershell.exe"));
-    c.args(["-NoProfile", "-NonInteractive", "-Command", commande]);
+    // Lancé depuis un PowerShell plus récent, celui de Windows hériterait de modules qu'il ne sait pas lire.
+    c.args(["-NoProfile", "-NonInteractive", "-Command", commande]).env_remove("PSModulePath");
     c
 }
 
@@ -57,14 +58,18 @@ fn interprete(commande: &'static str) -> Command {
 
 fn lancer(c: Command, arret: &Arret, mut avance: impl FnMut(&str)) -> Result<(), Erreur> {
     let rate = "L'installation n'a pas réussi. Vérifiez Internet et la place sur le disque, puis réessayez.";
-    let (reussi, _) = executer(c, "", DELAI, arret, |l| {
+    let (reussi, erreurs) = executer(c, "", DELAI, arret, |l| {
         let l = propre(l);
         if !l.is_empty() {
             avance(&l);
         }
         Ok(())
     }).map_err(|e| if e == Erreur::Arrete { e } else { Erreur::Autre(rate.into()) })?;
-    if reussi { Ok(()) } else { Err(Erreur::Autre(rate.into())) }
+    if reussi {
+        return Ok(());
+    }
+    erreurs.lines().map(propre).filter(|l| !l.is_empty()).for_each(|l| avance(&l));
+    Err(Erreur::Autre(rate.into()))
 }
 
 /// La ligne sans ses couleurs, et seulement son dernier état quand elle se réécrit.

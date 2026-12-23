@@ -40,6 +40,7 @@ fn main() {
     } else {
         exiger(a("run") && a("--pure") && suivi("--agent", "studio-film"), "opencode mal lancé");
         let d = std::path::PathBuf::from(std::env::var_os("OPENCODE_CONFIG_DIR").unwrap());
+        exiger(std::env::var_os("HOME").is_some_and(|h| d.starts_with(std::path::Path::new(&h).parent().unwrap())), "son dossier personnel est visible");
         let agent = std::fs::read_to_string(d.join("agents").join("studio-film.md")).unwrap();
         exiger(agent.contains("\"*\": deny") && agent.contains("Tu es « Studio »"), "agent sans verrou");
         let r: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(d.join("opencode.json")).unwrap()).unwrap();

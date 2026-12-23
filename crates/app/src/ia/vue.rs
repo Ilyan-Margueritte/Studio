@@ -70,14 +70,13 @@ pub fn gauche(s: &Etat) -> El {
 
     let mut fil = col().w_full().gap(10.0);
     if i.fil.is_empty() && i.attente.is_none() && i.erreur.is_none() {
-        fil = fil.child(phrase(th, "Écrivez ce que vous voulez. Vous verrez le résultat avant de le garder."))
-            .children(exemples(s.projet()).into_iter().map(|e| {
+        fil = fil.children(exemples(s.projet()).into_iter().map(|e| {
                 let ligne = row().w_full().px(10.0).py(8.0).fill(th.champ).child(mot(e, 15.0, 600.0, th.encre).wrap().grow(1.0).min_w(0.0));
                 appuyable(ligne, &format!("ia/exemple/{e}"), e, true, th, move |s: &mut Etat| {
                     s.ia.champ = TextEdit::new(e);
                     s.ia.champ.focused = true;
                 })
-            }));
+            })).child(mot("Écrivez ce que vous voulez. Vous verrez le résultat avant de le garder.", 14.0, 500.0, th.attenue).wrap());
     }
     let demande = |t: &str| row().w_full().px(10.0).py(8.0).fill(th.champ).child(mot(t, 15.0, 600.0, th.encre).wrap().grow(1.0).min_w(0.0));
     for e in &i.fil {
@@ -149,7 +148,7 @@ fn compte(o: Outil) -> &'static str {
 pub fn fenetre(s: &Etat) -> El {
     let th = &s.theme;
     let i = &s.ia;
-    let c = col().gap(14.0);
+    let c = col().gap(10.0);
     let erreur = || i.erreur_outil.as_ref().map(|e| alerte(th, e));
     let copier = |cle: &'static str, texte: String| {
         bouton(cle, Some(&ic::COPIER), "Copier").aide("Copier la commande").el(th, move |_: &mut Etat, tx: &mut Tx| tx.copy(texte.clone()))
@@ -217,7 +216,7 @@ pub fn fenetre(s: &Etat) -> El {
                         s.ia.erreur_outil = None;
                     }));
                 }
-                col().w_full().padding(12.0).gap(8.0).fill(th.champ)
+                col().w_full().px(12.0).py(10.0).gap(6.0).fill(th.champ)
                     .child(row().w_full().h(38.0).gap(10.0).items_center().child(mot(o.nom(), 16.0, 700.0, th.encre)).child(mot(etat, 14.0, 600.0, th.attenue)).child(spacer()).child(boutons))
                     .child(phrase(th, compte(o)))
             });

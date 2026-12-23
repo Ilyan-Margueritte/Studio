@@ -156,6 +156,10 @@ pub fn executer(mut c: Command, entree: &str, delai: Duration, arret: &Arret, mu
             }
         }
     };
+    // Fini parce qu'on vient de l'arrêter : ce n'est pas une panne.
+    if arret.demande() {
+        return Err(Erreur::Arrete);
+    }
     // Si un enfant garde aussi les erreurs ouvertes, on s'en passe.
     let limite = Instant::now() + Duration::from_millis(500);
     while !erreurs.is_finished() && Instant::now() < limite {

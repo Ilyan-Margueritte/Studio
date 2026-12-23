@@ -10,6 +10,7 @@ use std::time::Duration;
 
 /// Réponse complète, lectures de la demande et réflexion comprises.
 const DELAI: Duration = Duration::from_secs(300);
+const MAISON: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 const DELAI_COURT: Duration = Duration::from_secs(30);
 /// Nom de l'agent dans opencode. Peu probable ailleurs : un agent du même nom s'ajouterait au nôtre.
 const AGENT: &str = "studio-film";
@@ -71,7 +72,7 @@ pub struct Trouve {
 fn dossiers() -> Vec<PathBuf> {
     let env = |nom: &str| std::env::var_os(nom).map(PathBuf::from);
     let mut d: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    if let Some(maison) = env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) {
+    if let Some(maison) = env(MAISON) {
         d.extend([".local/bin", ".opencode/bin", ".npm-global/bin", ".bun/bin"].map(|x| maison.join(x)));
     }
     if cfg!(windows) {
@@ -136,7 +137,9 @@ impl Passage {
         std::os::unix::fs::DirBuilderExt::mode(&mut faire, 0o700);
         faire.create(&d)?;
         let p = Self(d);
-        std::fs::create_dir(p.0.join("vide"))?;
+        for sous in ["vide", "maison"] {
+            std::fs::create_dir(p.0.join(sous))?;
+        }
         Ok(p)
     }
 
@@ -227,6 +230,15 @@ fn opencode(t: &Trouve, p: &Passage, consignes: &str) -> std::io::Result<Command
         .env("OPENCODE_DISABLE_CLAUDE_CODE", "1")
         .env("OPENCODE_DISABLE_EXTERNAL_SKILLS", "1")
         .env("OPENCODE_DISABLE_AUTOUPDATE", "1");
+    if t.majeure == 1 {
+        // La version 1 lit encore `~/.opencode`, et lance les programmes qui y sont inscrits : son dossier
+        // personnel devient le nôtre. Ses identifiants restent où ils sont, lus par lui seul.
+        let maison = std::env::var_os(MAISON).map(PathBuf::from).unwrap_or_default();
+        for (v, d) in [("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")] {
+            c.env(v, std::env::var_os(v).map_or_else(|| maison.join(d), PathBuf::from));
+        }
+        c.env("HOME", p.0.join("maison")).env("USERPROFILE", p.0.join("maison"));
+    }
     for v in ["OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION", "OPENCODE_AUTO_SHARE", "OPENCODE_CONFIG_PROJECT_DISABLE"] {
         c.env_remove(v);
     }

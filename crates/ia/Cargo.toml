@@ -11,5 +11,5 @@ serde_json.workspace = true
 # Imite Claude Code et opencode pendant les essais. Jamais livré.
 [[bin]]
 name = "faux-assistant"
-path = "tests/faux/main.rs"
+path = "faux/main.rs"
 test = false

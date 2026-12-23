@@ -14,8 +14,8 @@ pub fn temps(i: Images) -> String {
 fn court(t: &str) -> String {
     let ligne = t.split_whitespace().collect::<Vec<_>>().join(" ");
     match ligne.char_indices().nth(40) {
-        Some((i, _)) => format!("« {}… »", &ligne[..i]),
-        None => format!("« {ligne} »"),
+        Some((i, _)) => format!("«\u{a0}{}…\u{a0}»", &ligne[..i]),
+        None => format!("«\u{a0}{ligne}\u{a0}»"),
     }
 }
 
@@ -207,9 +207,9 @@ mod tests {
         let coupe = apres(&p, vec![Action::Couper { image: 90, id: None }, Action::Supprimer { id: clip }]);
         assert_eq!(resume(&p, &coupe), ["Enlève 3 s de la vidéo 1.", "Le film dure 7 s au lieu de 10 s."]);
         let titre = apres(&p, vec![Action::AjouterTitre { debut: 45, texte: "Bonjour".into(), style: StyleTitre::Grand }]);
-        assert_eq!(resume(&p, &titre), ["Ajoute le titre « Bonjour » à 1,5 s."]);
+        assert_eq!(resume(&p, &titre), ["Ajoute le titre «\u{a0}Bonjour\u{a0}» à 1,5 s."]);
         assert_eq!(moment(&p, &titre), 90);
-        assert_eq!(resume(&titre, &p), ["Enlève le titre « Bonjour »."]);
+        assert_eq!(resume(&titre, &p), ["Enlève le titre «\u{a0}Bonjour\u{a0}»."]);
         let scene = apres(&p, vec![Action::AjouterCalque { debut: 0, forme: Forme::Rond, scene: None, media: None }]);
         assert_eq!(resume(&p, &scene), ["Ajoute une scène animée à 0 s, de 5 s avec un rond."]);
         let deux = apres(&p, vec![Action::Couper { image: 90, id: None }]);
